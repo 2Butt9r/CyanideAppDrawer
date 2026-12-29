@@ -523,6 +523,15 @@ BOOL krw_duo_remotecall_milestone_is_supported(void) {
     return KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL;
 }
 
+BOOL krw_duo_general_pump_supported(void) {
+    if (!krw_duo_remotecall_milestone_is_supported()) return NO;
+    if (KRWDuoRemoteCallCurrentTarget() ==
+        KRWDuoRemoteCallTarget24A446H18Phone14) return NO;
+    return dlsym(RTLD_DEFAULT, "CFRunLoopRunInMode") != NULL &&
+           dlsym(RTLD_DEFAULT, "ldexp") != NULL &&
+           dlsym(RTLD_DEFAULT, "kCFRunLoopDefaultMode") != NULL;
+}
+
 static void RCLog(krw_log_block_t logger, NSString *format, ...) {
     va_list args;
     va_start(args, format);
@@ -11129,6 +11138,8 @@ typedef struct {
     BOOL commandPending;
     BOOL commandDone;
     BOOL commandOK;
+    BOOL livePump;
+    unsigned livePumpMs;
     RCDuoGeneralCommandKind commandKind;
     char name[256];
     uint64_t address;
@@ -11461,6 +11472,8 @@ static BOOL RCDuoGeneralSessionLoop(
         uint64_t targetAddress = 0;
         void *buffer = NULL;
         size_t size = 0;
+        BOOL pumpSlice = NO;
+        unsigned pumpMs = 0;
 
         pthread_mutex_lock(&gRCDuoGeneral.mutex);
         const double holdAllowed = release.usable ?
@@ -11468,6 +11481,23 @@ static BOOL RCDuoGeneralSessionLoop(
         double holdLeft = holdAllowed - RCDuoHeldSeconds();
         while (!gRCDuoGeneral.commandPending && !gRCDuoGeneral.stop &&
                holdLeft > 0) {
+            if (gRCDuoGeneral.livePump && release.usable) {
+                /* The live pump runs SpringBoard's main run loop between
+                 * remote calls. Give a running call sequence a moment to
+                 * submit its next command before the thread is released. */
+                struct timespec grace = { .tv_sec = 0,
+                                          .tv_nsec = 5 * 1000000L };
+                pthread_cond_timedwait_relative_np(
+                    &gRCDuoGeneral.cond, &gRCDuoGeneral.mutex, &grace);
+                holdLeft = holdAllowed - RCDuoHeldSeconds();
+                if (gRCDuoGeneral.commandPending || gRCDuoGeneral.stop)
+                    break;
+                if (holdLeft > 0) {
+                    pumpSlice = YES;
+                    pumpMs = gRCDuoGeneral.livePumpMs ?: 25;
+                }
+                break;
+            }
             struct timespec wait = {
                 .tv_sec = (time_t)holdLeft,
                 .tv_nsec = (long)((holdLeft - (time_t)holdLeft) * 1e9),
@@ -11480,6 +11510,39 @@ static BOOL RCDuoGeneralSessionLoop(
             gRCDuoGeneral.commandPending = NO;
             pthread_cond_broadcast(&gRCDuoGeneral.cond);
             pthread_mutex_unlock(&gRCDuoGeneral.mutex);
+            break;
+        }
+        if (pumpSlice) {
+            pthread_mutex_unlock(&gRCDuoGeneral.mutex);
+            uint64_t reason = 0;
+            NSError *pumpError = nil;
+            BOOL ok = RCDuoGeneralRunLoop(signer, targetThread,
+                targetOriginalOptions, exceptionPort, pending, pendingActive,
+                &release, pumpMs, &reason, logger, &pumpError);
+            BOOL targetLost = !*pendingActive ||
+                atomic_load(&gRCDuoTargetLoss) != KRWDuoSessionLossNone;
+            if (ok && !targetLost) {
+                /* The root run loop serviced the watchdog and any pending UI
+                 * work, so this hold starts over. */
+                gRCDuoHeldSinceNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+                continue;
+            }
+            NSError *fatal = pumpError ?: RCError(234,
+                @"SpringBoard's main run loop stopped while the live pump ran");
+            pthread_mutex_lock(&gRCDuoGeneral.mutex);
+            gRCDuoGeneral.livePump = NO;
+            gRCDuoGeneral.ready = NO;
+            gRCDuoGeneral.active = NO;
+            if (gRCDuoGeneral.commandPending) {
+                gRCDuoGeneral.commandPending = NO;
+                gRCDuoGeneral.commandOK = NO;
+                RCDuoGeneralStoreErrorLocked((int)fatal.code, fatal);
+                gRCDuoGeneral.commandDone = YES;
+            }
+            pthread_cond_broadcast(&gRCDuoGeneral.cond);
+            pthread_mutex_unlock(&gRCDuoGeneral.mutex);
+            lost = YES;
+            if (error) *error = fatal;
             break;
         }
         if (holdLeft <= 0) {
@@ -12710,6 +12773,8 @@ BOOL krw_duo_general_session_start_for_process(const char *processName,
     gRCDuoGeneral.commandPending = NO;
     gRCDuoGeneral.commandDone = NO;
     gRCDuoGeneral.commandOK = NO;
+    gRCDuoGeneral.livePump = NO;
+    gRCDuoGeneral.livePumpMs = 25;
     gRCDuoGeneral.errorCode = 0;
     gRCDuoGeneral.errorMessage[0] = '\0';
     gRCDuoGeneral.targetPID = 0;
@@ -12913,6 +12978,21 @@ BOOL krw_duo_general_run_loop(unsigned milliseconds, NSError **error) {
     const uint64_t args[8] = {milliseconds, 0, 0, 0, 0, 0, 0, 0};
     return RCDuoGeneralSubmit(RCDuoGeneralCommandRunLoop, NULL, 0, args, 0,
                               NULL, 0, NULL, error);
+}
+
+void krw_duo_general_set_live_pump(BOOL enabled, unsigned sliceMs) {
+    pthread_once(&gRCDuoGeneralInitOnce, RCDuoGeneralInitOnce);
+    pthread_mutex_lock(&gRCDuoGeneral.mutex);
+    if (enabled) {
+        if (sliceMs < 5) sliceMs = 5;
+        if (sliceMs > 200) sliceMs = 200;
+        gRCDuoGeneral.livePump = YES;
+        gRCDuoGeneral.livePumpMs = sliceMs;
+    } else {
+        gRCDuoGeneral.livePump = NO;
+    }
+    pthread_cond_broadcast(&gRCDuoGeneral.cond);
+    pthread_mutex_unlock(&gRCDuoGeneral.mutex);
 }
 
 BOOL krw_duo_general_call_address(uint64_t address, const uint64_t *args,

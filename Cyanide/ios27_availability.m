@@ -31,22 +31,30 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
     static NSDictionary<NSString *, NSString *> *blocked;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        blocked = @{
-            // Everything that keeps the SpringBoard session open or runs a
-            // loop (see settings_each_springboard_cleanup_entry).
-            kSettingsStatBarEnabled:         kLive,
-            kSettingsNSBarEnabled:           kLive,
-            kSettingsNiceBarLiteEnabled:     kLive,
-            kSettingsAxonLiteEnabled:        kLive,
-            kSettingsGravityLiteEnabled:     kLive,
-            kSettingsThemerEnabled:          kLive,
-            kSettingsSnowBoardLiteEnabled:   kLive,
-            kSettingsLiveWPEnabled:          kLive,
-            kSettingsStageStripEnabled:      kLive,
-            kSettingsQuickLoaderEnabled:     kLive,
-            kSettingsRepoTweaksEnabled:      kLive,
-            kSettingsSBToolsWithTweaks:      kAdapt,
-        };
+        NSMutableDictionary<NSString *, NSString *> *map = [NSMutableDictionary dictionary];
+        // Live tweaks keep a SpringBoard session open and call into it while
+        // Cyanide is minimized. They need the local Duo session to be able to
+        // run SpringBoard's main loop in slices between commands; A13, the
+        // file-tools-only beta builds, a helper-hosted session and the A15
+        // target where a nested run loop doesn't refresh the watchdog keep the
+        // old gate.
+        if (!TerminusDuoLiveSessionSupported()) {
+            for (NSString *key in @[
+                kSettingsStatBarEnabled,
+                kSettingsNSBarEnabled,
+                kSettingsNiceBarLiteEnabled,
+                kSettingsAxonLiteEnabled,
+                kSettingsGravityLiteEnabled,
+                kSettingsThemerEnabled,
+                kSettingsSnowBoardLiteEnabled,
+                kSettingsLiveWPEnabled,
+                kSettingsStageStripEnabled,
+                kSettingsQuickLoaderEnabled,
+                kSettingsRepoTweaksEnabled,
+            ]) map[key] = kLive;
+        }
+        map[kSettingsSBToolsWithTweaks] = kAdapt;
+        blocked = [map copy];
     });
     // These connect to a process of their own (thermalmonitord, CarPlay). Only
     // the Duo engine has done that on a device; the A13 one hasn't.

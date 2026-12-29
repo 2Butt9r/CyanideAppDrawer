@@ -7507,6 +7507,49 @@ static void settings_terminus_close_for_background(void)
     });
 }
 
+// The local Duo session traps SpringBoard's main thread. While Cyanide is
+// minimized, let that thread run the main run loop between remote calls so
+// live tweaks remain usable instead of freezing SpringBoard until the
+// watchdog release. Only a session that will stay open for a live tweak
+// needs this; a one-shot run still uses the session's normal hold/release.
+static void settings_terminus_live_pump_set(BOOL enabled)
+{
+    if (!remote_call_duo_session_active()) return;
+    remote_call_set_live_main_loop_pump(enabled, 25);
+}
+
+// A live tweak keeps the Duo SpringBoard session open. While Cyanide may be
+// suspended, the session must be able to give SpringBoard's main run loop
+// back, and Cyanide must stay alive to keep doing that. If Keep Alive was
+// turned off, turn it back on while live tweaks still use the session.
+static void settings_arm_terminus_live_duo_session(void)
+{
+    if (!TerminusDuoLiveSessionSupported() ||
+        !remote_call_duo_session_active()) return;
+    if (!settings_any_registered_live_loop_running() &&
+        !settings_has_persistent_springboard_remote_call_user()) return;
+    NSUserDefaults *liveDefaults = [NSUserDefaults standardUserDefaults];
+    if (![liveDefaults boolForKey:kSettingsKeepAlive]) {
+        [liveDefaults setBool:YES forKey:kSettingsKeepAlive];
+        log_user("[LIVE] Live tweaks need Keep Alive in the background. It has been turned back on.\n");
+    }
+    ds_keepalive_apply_enabled(YES);
+    settings_terminus_live_pump_set(YES);
+}
+
+// Keep the main run loop going as soon as Cyanide stops being the active app.
+// With Keep Alive, a locked screen does not send didEnterBackground; the lock
+// screen is SpringBoard and still needs its main thread while Cyanide is in
+// front of it.
+void settings_application_will_resign_active(void)
+{
+    if (!TerminusDuoLiveSessionSupported() ||
+        !remote_call_duo_session_active()) return;
+    if (!settings_any_registered_live_loop_running() &&
+        !settings_has_persistent_springboard_remote_call_user()) return;
+    settings_terminus_live_pump_set(YES);
+}
+
 void settings_application_did_enter_background(void)
 {
     // Round 21: refuse NEW own-process exception-port traps from this moment
@@ -7523,6 +7566,8 @@ void settings_application_did_enter_background(void)
     log_live_flush();
 
     if (settings_cleanup_in_progress()) return;
+
+    settings_arm_terminus_live_duo_session();
 
     // Round 6: tear down the warm fastkill session on EVERY backgrounding —
     // even when a live tweak keeps KRW in-process and the detach below is
@@ -7621,6 +7666,7 @@ void settings_application_will_enter_foreground(void)
     // gate is a lifecycle fact, not a foreground-work item: open it (and
     // clear the background flag) unconditionally, then gate the rest.
     g_app_in_background = 0;
+    settings_terminus_live_pump_set(NO);
     // Round 35: open the activation settle window — a fresh SpringBoard hijack
     // defers until it elapses (runningboardd task_policy_set ABBA avoidance).
     g_activation_settle_until_ns = settings_settle_until_after_activation();
@@ -9059,6 +9105,7 @@ void settings_application_did_become_active(void)
     // Round 31: same reorder as will_enter_foreground — the gate re-open must
     // not depend on the UIApplicationState early return.
     g_app_in_background = 0;
+    settings_terminus_live_pump_set(NO);
     // Round 35: refresh the activation settle window (covers launch, where
     // didBecomeActive fires without a prior willEnterForeground).
     g_activation_settle_until_ns = settings_settle_until_after_activation();
@@ -11939,6 +11986,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             log_session_run_finished();
             __sync_lock_release(&g_settings_actions_running);
             settings_reconcile_applied_from_defaults();
+            if (g_app_in_background)
+                settings_arm_terminus_live_duo_session();
             // Auto-retry: a clean KRW-acquire miss is fully re-entrant in the
             // same boot, so instead of reporting failure, re-enter the chain
             // until it lands or the attempt cap is hit. No completion posts

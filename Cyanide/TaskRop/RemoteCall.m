@@ -972,6 +972,12 @@ bool remote_call_run_main_loop(unsigned milliseconds) {
            error.localizedDescription.UTF8String ?: "unknown");
     return false;
 }
+
+void remote_call_set_live_main_loop_pump(bool enabled, unsigned sliceMs) {
+    if (!remote_call_duo_session_active()) return;
+    if (terminus_backend_is_helper_client()) return;
+    krw_duo_general_set_live_pump(enabled, sliceMs);
+}
 static uint64_t g_rc_total_calls = 0;
 
 uint64_t remote_call_total_calls(void)
