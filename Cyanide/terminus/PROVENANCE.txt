@@ -10,7 +10,9 @@ the Git history has the date and content of each one.
 Modified in Cyanide (sources/):
 - kaslr/kaslr_slide.c: per-device memory headroom and a capped, gentler memory
   hold on 8 GB iPhones (Terminus PRs #33, #34 and #36), rebased onto upstream's
-  kernel-layout derivation.
+  kernel-layout derivation. The 5 GiB bound on 8 GB phones and the faster
+  release under pressure come from upstream commit 413245e (Terminus #60); the
+  iPhone 16 family has its own cap.
 - krw/krw.m: iOS 27 0x1a0-byte vm_statistics64 shim; kernelcache download
   retry with the grabber's last error; the 24A94232 -> 24A94425 image alias;
   the S9 one-map carrier store proof and completed-load acceptance.
@@ -64,6 +66,9 @@ Added to sources/krw/ (Cyanide-owned, not from this upstream commit):
   provenance check and the target machine-flag restore. A normal successful
   one-shot or general-session end now clears the handler through XNU and does
   not need a reboot when the clear and flag restore are proved.
+- iPhone 15 Pro on 24B156: allproc, the 39-bit pointer width and the live
+  shared-cache slide lookup for 39-bit kernels come from Cyanide-terminus
+  PR #163 by RyoKamui. Here a failed lookup keeps the table value.
 - offsets_24a94425.h: the legacy per-device RemoteCall offset table used by
   the overlay above and by Cyanide's TaskRop layer. Its accessor now returns
   the shared effective table that can be overlaid by rc_layout.m.

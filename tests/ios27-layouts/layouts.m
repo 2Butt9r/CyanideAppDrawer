@@ -34,15 +34,22 @@ static NSString *TerminusSysctl(NSString *name) {
     char v[64]; size_t n = sizeof(v);
     return sysctlbyname(name.UTF8String, v, &n, NULL, 0) ? nil : @(v);
 }
+#import "terminus_beta_build.h"
 #import "approval.inc" // cut out of terminus_backend.m by the test script
 bool terminus_backend_target_supported(void) {
-    return TerminusCyanideOffsetsSupported(TerminusSysctl(@"hw.machine"), TerminusSysctl(@"kern.osversion"));
+    return TerminusCyanideOffsetsSupported(TerminusSysctl(@"hw.machine"), TerminusSysctl(@"kern.osversion")) ||
+           TerminusIsBetaBuild(gMachine, gBuild);
+}
+bool terminus_backend_file_tools_only(void) {
+    return !TerminusCyanideOffsetsSupported(TerminusSysctl(@"hw.machine"), TerminusSysctl(@"kern.osversion")) &&
+           TerminusIsBetaBuild(gMachine, gBuild);
 }
 
 int main(int argc, char **argv) { @autoreleasepool {
     gMachine = argv[1]; gBuild = argv[2]; gVersion = argv[3]; gFamily = (uint32_t)strtoul(argv[4], NULL, 0);
     if (!terminus_backend_target_supported()) { fputs("blocked\n", stdout); return 0; }
     offsets_init();
+    fprintf(stdout, "files_only=0x%x\n", terminus_backend_file_tools_only());
 #define P(x) fprintf(stdout, #x "=0x%llx\n", (unsigned long long)(x))
     P(VM_MIN_KERNEL_ADDRESS); P(VM_MAX_KERNEL_ADDRESS); P(t1sz_boot); P(smr_base);
     P(off_thread_machine_flags); P(off_thread_machine_contextdata); P(off_thread_machine_upcb);

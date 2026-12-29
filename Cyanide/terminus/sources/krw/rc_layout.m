@@ -428,6 +428,15 @@ BOOL RCDemoResolveTarget(NSString **error)
         gLayoutReady = NO;
         return NO;
     }
+    // 39-bit kernels have a table value for the slide field, but it was wrong
+    // on the iPhone 15 Pro (24B156, issue #49, PR #163). Prefer the field that
+    // holds the live slide. Without exactly one match the table value stays, and
+    // the session still compares both slides before it touches SpringBoard. The
+    // A13 field is outside the searched range, so that path is left alone.
+    if (layout.target != RCDemoTargetDuo &&
+        !KRWDuoRemoteCallTargetIsA13(KRWDuoRemoteCallCurrentTarget())) {
+        (void)RCResolveSharedCacheSlide(&layout, NULL);
+    }
     gLayout = layout;
     gLayoutReady = YES;
     return YES;

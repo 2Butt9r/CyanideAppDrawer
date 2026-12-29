@@ -635,8 +635,12 @@ static NSString * const kSettingsFastLockXLiteRetryInterval = @"FastLockXLiteRet
 // so the two can never drift apart.
 NSString * const kSettingsRunKRWFailedMessage =
     @"Failed: kernel primitives were not acquired. Please try running chain again.";
-static NSString * const kSettingsSpringBoardUnsupportedMessage =
-    @"This isn't supported on the iPhone 11 family and iPhone SE (2nd generation) on iOS 27 yet. Nothing was changed.";
+static NSString *settings_springboard_unsupported_message(void)
+{
+    if (terminus_backend_file_tools_only())
+        return @"Tweaks don't work on iOS betas yet. File Browser, System Cleanup and other tools that change files do. Nothing was changed.";
+    return @"This isn't supported on the iPhone 11 family and iPhone SE (2nd generation) on iOS 27 yet. Nothing was changed.";
+}
 // Duo's general SpringBoard session is not supported on A13. Beta 5 has its own
 // 39-bit Legacy session for supported A13 builds, so only block when neither
 // path is available.
@@ -3035,6 +3039,15 @@ BOOL settings_device_supported(void)
     return NO;
 }
 
+NSString *settings_ios_beta_notice(void)
+{
+    if (!terminus_backend_file_tools_only()) return nil;
+    return @"This iPhone runs a beta of iOS 27. Cyanide hasn't been tested on it, and a run can restart the phone.\n\n"
+            "Kernel access and tools that change files are available, such as File Browser and System Cleanup. "
+            "Tweaks don't work on betas yet.\n\n"
+            "Whether it works or not, please send the log.";
+}
+
 // iOS 27 support grows one device/build profile at a time, so an unsupported
 // iOS 27 device may be added later; anything older will not change.
 BOOL settings_unsupported_may_change(void)
@@ -3476,7 +3489,7 @@ static BOOL settings_ensure_springboard_remote_call_locked(void)
         return YES;
     }
     if (settings_springboard_session_blocked()) {
-        log_user("[SESSION] %s\n", kSettingsSpringBoardUnsupportedMessage.UTF8String);
+        log_user("[SESSION] %s\n", settings_springboard_unsupported_message().UTF8String);
         return NO;
     }
 
@@ -7769,7 +7782,7 @@ void settings_location_services_set_async(int desired, BOOL allowFullExploit,
                 return;
             }
             if (settings_springboard_session_blocked()) {
-                message = kSettingsSpringBoardUnsupportedMessage;
+                message = settings_springboard_unsupported_message();
                 return;
             }
             log_user("[LOCSVC] Turning Location Services %s…\n", enable ? "on" : "off");
@@ -8408,7 +8421,7 @@ void settings_springboard_tool_async(const char *tag, BOOL (^work)(void),
         if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(ok, message); });
     };
     if (!settings_device_supported()) { finish(NO, settings_unsupported_message()); return; }
-    if (settings_springboard_session_blocked()) { finish(NO, kSettingsSpringBoardUnsupportedMessage); return; }
+    if (settings_springboard_session_blocked()) { finish(NO, settings_springboard_unsupported_message()); return; }
     NSString *owner = [NSString stringWithUTF8String:tag ?: "Tool"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         if (!settings_try_claim_actions_lock(owner.UTF8String, "[LARA] Another action is already running.")) {
@@ -10539,7 +10552,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             // `devicectl device process launch` acquires the primitive and
             // verifies the kernel base without applying any tweak.
             static BOOL g_terminusSelfTestConsumed = NO;
-            BOOL terminusSelfTest = [d boolForKey:@"TerminusSelfTest"] &&
+            BOOL terminusSelfTest = !terminus_backend_file_tools_only() &&
+                [d boolForKey:@"TerminusSelfTest"] &&
                                     !g_terminusSelfTestConsumed;
             BOOL runPowercuff = settings_enabled_tweak_should_run(d, kSettingsPowercuffEnabled, pendingOnly);
             // Removed after it was applied: put thermalmonitord back to "off".
@@ -10702,7 +10716,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             }
 
             if (needsSpringBoard && settings_springboard_session_blocked()) {
-                runCompletionMessage = kSettingsSpringBoardUnsupportedMessage;
+                runCompletionMessage = settings_springboard_unsupported_message();
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
             }
@@ -16293,7 +16307,7 @@ static NSString * const kGlassChoicePrefix = @"GlassChoice.";
         return;
     }
     if (settings_springboard_session_blocked()) {
-        settings_simple_alert(self, @"Remove Update Notice", kSettingsSpringBoardUnsupportedMessage);
+        settings_simple_alert(self, @"Remove Update Notice", settings_springboard_unsupported_message());
         return;
     }
     __weak typeof(self) weakSelf = self;
@@ -16487,7 +16501,7 @@ static NSString * const kGlassChoicePrefix = @"GlassChoice.";
 - (void)runAutomationBannersOp:(SettingsAutomationBannersOp)op
 {
     if (settings_springboard_session_blocked()) {
-        settings_simple_alert(self, @"Automation Banners", kSettingsSpringBoardUnsupportedMessage);
+        settings_simple_alert(self, @"Automation Banners", settings_springboard_unsupported_message());
         return;
     }
     __weak typeof(self) weakSelf = self;

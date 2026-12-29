@@ -41,6 +41,16 @@
     title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
     title.adjustsFontForContentSizeCategory = YES;
 
+    // People send screenshots of this screen: show which version refused.
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    UILabel *appVersion = [UILabel new];
+    appVersion.text = [NSString stringWithFormat:@"Cyanide %@ (%@)",
+                       info[@"CFBundleShortVersionString"] ?: @"?",
+                       info[@"CFBundleVersion"] ?: @"?"];
+    appVersion.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    appVersion.adjustsFontForContentSizeCategory = YES;
+    appVersion.textColor = UIColor.secondaryLabelColor;
+
     UILabel *message = [UILabel new];
     message.text = [settings_unsupported_message() stringByAppendingString:
                     settings_unsupported_may_change()
@@ -52,7 +62,7 @@
     message.textAlignment = NSTextAlignmentCenter;
     message.numberOfLines = 0;
 
-    NSMutableArray<UIView *> *views = [@[ icon, title, message ] mutableCopy];
+    NSMutableArray<UIView *> *views = [@[ icon, title, appVersion, message ] mutableCopy];
     if (settings_unsupported_may_change()) {
         // iOS 27: support is added per device/build. Let the owner hand a
         // contributor exactly what is needed to fetch the right kernelcache

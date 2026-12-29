@@ -407,6 +407,26 @@ typedef enum {
     KRWDuoRemoteCallTarget24A446M1,
 } KRWDuoRemoteCallTarget;
 
+/* These run the A13 Legacy path (terminus_a13_legacy.m). From PR #163. */
+static inline int KRWDuoRemoteCallTargetIsA13(KRWDuoRemoteCallTarget target)
+{
+    switch (target) {
+        case KRWDuoRemoteCallTarget24B156A13:
+        case KRWDuoRemoteCallTarget24B119A13:
+        case KRWDuoRemoteCallTarget24B119A13Pro:
+        case KRWDuoRemoteCallTarget24B119A13_8:
+        case KRWDuoRemoteCallTarget24B156A13_1:
+        case KRWDuoRemoteCallTarget24B156A13Pro:
+        case KRWDuoRemoteCallTarget24B156A13_8:
+        case KRWDuoRemoteCallTarget24A446A13:
+        case KRWDuoRemoteCallTarget24A446A13Pro:
+        case KRWDuoRemoteCallTarget24A446A13_8:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 static inline int KRWDuoSystemValueEquals(const char *name,
                                           const char *expected)
 {
@@ -2321,13 +2341,15 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
         }
         return &offsets;
     }
-    /* KRWDuoRemoteCallTarget24B156A17 — exact 24B156 globals; layout reference 24A446H18Phone16; unverified. */
+    /* KRWDuoRemoteCallTarget24B156A17 — iPhone16,1 and iPhone16,2. allproc from
+     * PR #163 by RyoKamui, who ran it on an iPhone16,1 (it replaces the 24A446
+     * address); iPhone16,2 is untested. rc_layout.m finds the slide field live. */
     if (target == KRWDuoRemoteCallTarget24B156A17) {
         static dispatch_once_t once;
         static KRWDuoRemoteCallOffsets offsets;
         dispatch_once(&once, ^{
             offsets = kKRWDuoRemoteCallOffsets24A94425;
-            offsets.allproc = UINT64_C(0xfffffff00b31da48);
+            offsets.allproc = UINT64_C(0xfffffff00b3b0640);
             offsets.pid_hash_descriptor = UINT64_C(0xfffffff00b3f02e8);
             offsets.platform_task_policy = 0;
             offsets.proc_pid_hash_link = 0xa0;

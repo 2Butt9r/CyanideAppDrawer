@@ -49,7 +49,7 @@ CASES = [("iPhone12,1", "24B156", "27.2.1", LIGHTNING, A13), ("iPhone12,3", "24B
          ("iPhone19,2", "24A446", "27.0.1", NEW, A20), ("iPhone19,7", "24A446", "27.0.1", NEW, A20),
          ("iPhone19,4", "24A94425", "27.1", NEW, A20),
          ("iPhone19,4", "24A94232", "27.1", NEW, A20),
-         ("iPhone15,3", "24B156", "27.2.1", NEW, A16), ("iPhone15,3", "24B5089g", "27.2", NEW, None),
+         ("iPhone15,3", "24B156", "27.2.1", NEW, A16),
          ("iPhone18,1", "24B156", "27.2.1", NEW, A19),
          ("iPhone17,3", "24B156", "27.2.1", NEW, A18),
          ("iPhone12,1", "24B119", "27.2", NEW, A13), ("iPhone12,3", "24B119", "27.2", NEW, A13),
@@ -105,12 +105,32 @@ with tempfile.TemporaryDirectory() as tmp:
             ok, why = want is None and blocked, "blocked" if blocked else "should be blocked"
         else:
             got = {k: int(v, 16) for k, v in re.findall(r"^(\w+)=(0x\w+)$", out, re.M)}
+            if got["files_only"]: bad += 1; print("FAIL", machine, build, "is a final build")
             wrong = [k for k, name in KEYS.items() if got[name] != want[k]]
             window = (0xFFFFFE0000000000, 0x11) if want["wide"] else (0xFFFFFFDC00000000, 0x19)
             if (got["VM_MIN_KERNEL_ADDRESS"], got["t1sz_boot"]) != window: wrong.append("address range")
             ok, why = not wrong, "own layout" if not wrong else "wrong: " + ", ".join(wrong)
         bad += not ok
         print("ok  " if ok else "FAIL", machine, build, why)
+    # iOS betas: kernel access and file tools only, with the right address
+    # window and the process fields of iOS 27. 27.3 betas and iPads stay out.
+    for machine, build, ios, wide in (("iPhone12,1", "24A5390f", "27.0", 0), ("iPhone15,3", "24B5089g", "27.2", 0),
+                                      ("iPhone17,2", "24A5380h", "27.0", 0), ("iPhone18,3", "24A5390f", "27.0", 1),
+                                      ("iPhone19,3", "24B5099f", "27.2", 1)):
+        out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
+        got = {k: int(v, 16) for k, v in re.findall(r"^(\w+)=(0x\w+)$", out, re.M)}
+        window = (0xFFFFFE0000000000, 0x11) if wide else (0xFFFFFFDC00000000, 0x19)
+        ok = (got.get("files_only") == 1 and (got["VM_MIN_KERNEL_ADDRESS"], got["t1sz_boot"]) == window and
+              (got["off_proc_p_pid"], got["off_proc_ro_p_ucred"]) == (0x60, 0x28))
+        bad += not ok
+        print("ok  " if ok else "FAIL", machine, build, "beta: files only")
+    for machine, build, ios in (("iPhone18,3", "24C5037i", "27.3"), ("iPad13,17", "24A5390f", "27.0"),
+                                ("iPhone19,2", "24A8428", "27.0"), ("iPhone19,7", "24A427", "27.0"),
+                                ("iPhone11,8", "24A5390f", "27.0")):
+        out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
+        ok = out.strip().endswith("blocked")
+        bad += not ok
+        print("ok  " if ok else "FAIL", machine, build, "stays blocked")
     M1_WANT = {
         "VM_MIN_KERNEL_ADDRESS": 0xFFFFFE0000000000,
         "off_thread_ctid": 0x4e0, "off_thread_machine_rop_pid": 0x1c0,
