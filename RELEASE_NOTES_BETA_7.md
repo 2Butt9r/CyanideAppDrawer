@@ -101,7 +101,7 @@ Start with one simple tweak, such as Disable App Library, and tell us whether it
 
 Thank you to everyone who sent code or values for this beta:
 
-- [LoveRecompWithAI](https://github.com/LoveRecompWithAI): the iOS 27 fix for kolbicz's CarPlay without Siri tweak and for Powercuff
+- [LoveRecompWithAI](https://github.com/LoveRecompWithAI): the iOS 27 fixes for CarPlay without Siri (kolbicz's tweak) and Powercuff ([rpetrich](https://github.com/rpetrich)'s tweak)
 - [vishalvinjapuri](https://github.com/vishalvinjapuri): Carrier Alias
 - [dylldev](https://github.com/dylldev): the 3-App Limit fix
 - [SamZong233](https://github.com/SamZong233): Sources and System Cleanup
