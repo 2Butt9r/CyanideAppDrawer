@@ -4,6 +4,7 @@
 #import "grabkernel.h"
 #import "cy_vm_stats.h"
 #import "build_alias.h"
+#import "../../../kexploit/os_version_gate.h"
 #import "kernel_manifest.h"
 
 #import <CommonCrypto/CommonDigest.h>
@@ -730,6 +731,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
 }
 
 - (BOOL)initializeWithError:(NSError **)error {
+    // Cyanide: the last check before any kernel work; see os_version_gate.h.
+    if (!CyanideOSAllowed()) {
+        return [self fail:@"blocked: Cyanide only runs on iOS 27.0 to 27.2.1"
+                         code:11 error:error];
+    }
     if (self.ready) return YES;
     _kaslrRecoveryFailed = NO;
     NSString *machine = SysctlString("hw.machine") ?: @"";

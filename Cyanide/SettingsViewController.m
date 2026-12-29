@@ -3035,6 +3035,7 @@ BOOL settings_device_supported(void)
 
     // Served by the Terminus ANE backend: a profile proves the exact
     // machine/build, and the backend checks its own offset table.
+    // os_version_gate.h blocks every version but iOS 27.0 to 27.2.1 first.
     if (terminus_backend_target_supported()) return YES;
 
     // This version of Cyanide runs on iOS 27.0 to 27.2.1 only. The DarkSword
