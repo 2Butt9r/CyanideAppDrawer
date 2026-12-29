@@ -597,6 +597,10 @@
 		<string>Tema arşivini içe aktar (ZIP/DEB)…</string>
 		<key>Import Theme Folder…</key>
 		<string>Tema klasörünü içe aktar…</string>
+		<key>One-Time Changes</key>
+		<string>Tek seferlik değişiklikler</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>Değişikliği kendi sayfalarından bir kez kaydeder. Kuyruğu veya ince ayar uygulama adımını kullanmazlar.</string>
 		<key>In Development</key>
 		<string>Geliştiriliyor</string>
 		<key>Include Dock</key>

@@ -597,6 +597,10 @@
 		<string>Импортировать архив темы (ZIP/DEB)…</string>
 		<key>Import Theme Folder…</key>
 		<string>Импортировать папку темы…</string>
+		<key>One-Time Changes</key>
+		<string>Разовые изменения</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>Сохраняют изменение один раз прямо на своей странице. Не используют очередь и применение твиков.</string>
 		<key>In Development</key>
 		<string>В разработке</string>
 		<key>Include Dock</key>

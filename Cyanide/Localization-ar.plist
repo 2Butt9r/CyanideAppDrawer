@@ -597,6 +597,10 @@
 		<string>استيراد أرشيف سمة (ZIP/DEB)…</string>
 		<key>Import Theme Folder…</key>
 		<string>استيراد مجلد السمة…</string>
+		<key>One-Time Changes</key>
+		<string>تغييرات لمرة واحدة</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>تحفظ هذه العناصر التغيير مرة واحدة مباشرةً من صفحتها. ولا تمر عبر قائمة الانتظار أو تطبيق التعديلات.</string>
 		<key>In Development</key>
 		<string>قيد التطوير</string>
 		<key>Include Dock</key>

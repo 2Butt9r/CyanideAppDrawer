@@ -597,6 +597,10 @@
 		<string>Importar archivo de tema (ZIP/DEB)…</string>
 		<key>Import Theme Folder…</key>
 		<string>Importar carpeta de tema…</string>
+		<key>One-Time Changes</key>
+		<string>Cambios únicos</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>Guardan un cambio una sola vez, directamente desde su propia página. No pasan por la cola ni por la aplicación de tweaks.</string>
 		<key>In Development</key>
 		<string>En desarrollo</string>
 		<key>Include Dock</key>

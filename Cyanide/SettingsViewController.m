@@ -11983,6 +11983,7 @@ typedef NS_ENUM(NSInteger, RootSection) {
     RootSectionChangelog = 0,
     RootSectionActions,
     RootSectionTweakBundles,
+    RootSectionOneTimeBundles,    // write a file or setting once; nothing to keep applied
     RootSectionInDev,
     RootSectionSystemBundles,
     RootSectionLara,              // tools ported from lara by rooootdev
@@ -12046,6 +12047,7 @@ static NSString *settings_pretty_date_for_iso(NSString *iso)
 {
     // Root bundle lists for the current table data pass (see tweakBundleRows).
     NSArray<NSDictionary *> *_cachedTweakBundleRows;
+    NSArray<NSDictionary *> *_cachedOneTimeBundleRows;
     NSArray<NSDictionary *> *_cachedSystemBundleRows;
     BOOL _bundleRowsExpiryScheduled;
 }
@@ -15919,7 +15921,7 @@ BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **err
 
 #pragma mark Parallax, AirDrop and Liquid Glass
 // Liquid Glass is off for now (CYANIDE_LIQUID_GLASS_AVAILABLE): only its entry
-// in Settings → Tweaks is left out, the code stays.
+// in Settings → One-Time Changes is left out, the code stays.
 
 // The switches on the Liquid Glass page only choose; Apply writes them.
 static NSString * const kGlassChoicePrefix = @"GlassChoice.";
@@ -17760,7 +17762,7 @@ static const NSInteger kPasscodePreviewRow = 1;
 
 - (NSArray<NSDictionary *> *)allTweakBundleRows
 {
-    NSArray<NSDictionary *> *rows = @[
+    return @[
         @{ @"title": @"Launch Options",     @"icon": @"bolt.fill",                          @"color": [UIColor systemRedColor],    @"section": @(SectionLaunch) },
         @{ @"title": @"SBCustomizer",       @"icon": @"square.grid.3x3.fill",                @"color": [UIColor systemBlueColor],   @"section": @(SectionSBC) },
         @{ @"title": @"StatBar",            @"icon": @"thermometer.medium",                  @"color": [UIColor systemRedColor],    @"section": @(SectionStatBar) },
@@ -17782,6 +17784,12 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"Powercuff",          @"icon": @"bolt.slash.fill",                     @"color": [UIColor systemOrangeColor], @"section": @(SectionPowercuff) },
         @{ @"title": @"Drag Coefficient",   @"icon": @"dial.medium.fill",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionDragCoefficient) },
         @{ @"title": @"Home Layout Extras", @"icon": @"square.dashed.inset.filled",          @"color": [UIColor systemPurpleColor], @"section": @(SectionLayoutExtras) },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)allOneTimeBundleRows
+{
+    NSArray<NSDictionary *> *rows = @[
         @{ @"title": @"Lock Screen Duration", @"icon": @"lock.rectangle.on.rectangle",       @"color": [UIColor systemIndigoColor], @"section": @(SectionLockScreenDuration) },
         @{ @"title": @"Automation Banners", @"icon": @"bell.slash.fill",      @"color": [UIColor systemOrangeColor], @"section": @(SectionAutomationBanners) },
         @{ @"title": @"Passcode Style",     @"icon": @"circle.grid.3x3.fill",                @"color": [UIColor systemPinkColor],   @"section": @(SectionPasscodeTheme) },
@@ -17926,7 +17934,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     return out;
 }
 
-// The two root lists are asked for by every data-source call (row counts,
+// The root lists are asked for by every data-source call (row counts,
 // section titles, header heights and each cell), and each answer used to
 // rebuild the row model of every detail page to decide which bundles to show:
 // about 25 full rebuilds for one reload of the root screen. They are now built
@@ -17936,6 +17944,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
 - (void)invalidateBundleRowsCache
 {
     _cachedTweakBundleRows = nil;
+    _cachedOneTimeBundleRows = nil;
     _cachedSystemBundleRows = nil;
 }
 
@@ -17962,6 +17971,16 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     return _cachedTweakBundleRows;
 }
 
+- (NSArray<NSDictionary *> *)oneTimeBundleRows
+{
+    if (!NSThread.isMainThread) return [self filterBundles:[self allOneTimeBundleRows]];
+    if (!_cachedOneTimeBundleRows) {
+        _cachedOneTimeBundleRows = [self filterBundles:[self allOneTimeBundleRows]];
+        [self scheduleBundleRowsCacheExpiry];
+    }
+    return _cachedOneTimeBundleRows;
+}
+
 - (NSArray<NSDictionary *> *)systemBundleRows
 {
     if (!NSThread.isMainThread) return [self filterBundles:[self allSystemBundleRows]];
@@ -17975,6 +17994,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
 - (NSArray<NSDictionary *> *)bundleRowsForRootSection:(RootSection)section
 {
     if (section == RootSectionTweakBundles)  return self.tweakBundleRows;
+    if (section == RootSectionOneTimeBundles) return self.oneTimeBundleRows;
     if (section == RootSectionInDev)        return self.inDevBundleRows;
     if (section == RootSectionSystemBundles) return self.systemBundleRows;
     return @[];
@@ -18002,6 +18022,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         case RootSectionActions:
             return 5;
         case RootSectionTweakBundles:   return (NSInteger)self.tweakBundleRows.count;
+        case RootSectionOneTimeBundles: return (NSInteger)self.oneTimeBundleRows.count;
         case RootSectionInDev:         return (NSInteger)self.inDevBundleRows.count;
         case RootSectionSystemBundles:  return (NSInteger)self.systemBundleRows.count;
         case RootSectionLara:           return settings_device_supported() ? (NSInteger)self.laraRows.count : 0;
@@ -18019,6 +18040,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         case RootSectionChangelog:      return self.changelogExpanded ? @"What's New" : nil;
         case RootSectionActions:        return @"Quick Actions";
         case RootSectionTweakBundles:   return self.tweakBundleRows.count   > 0 ? @"Tweaks" : nil;
+        case RootSectionOneTimeBundles: return self.oneTimeBundleRows.count > 0 ? @"One-Time Changes" : nil;
         case RootSectionInDev:         return self.inDevBundleRows.count   > 0 ? @"In Development" : nil;
         case RootSectionSystemBundles:  return self.systemBundleRows.count  > 0 ? @"System" : nil;
         case RootSectionLara:           return settings_device_supported() ? @"Lara" : nil;
@@ -18037,6 +18059,9 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     if (!self.detailMode) {
+        if ((RootSection)section == RootSectionOneTimeBundles && self.oneTimeBundleRows.count > 0) {
+            return @"These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.";
+        }
         if ((RootSection)section == RootSectionInDev && self.inDevBundleRows.count > 0) {
             return @"These entries are not installable because they do not work yet. They remain visible so the unfinished settings/source paths are discoverable for anyone who wants to continue them.";
         }
@@ -18221,6 +18246,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         if ((RootSection)section == RootSectionWarning) return CGFLOAT_MIN;
         if ((RootSection)section == RootSectionChangelog     && settings_changelog_entries().count == 0) return CGFLOAT_MIN;
         if ((RootSection)section == RootSectionTweakBundles  && self.tweakBundleRows.count  == 0) return CGFLOAT_MIN;
+        if ((RootSection)section == RootSectionOneTimeBundles && self.oneTimeBundleRows.count == 0) return CGFLOAT_MIN;
         if ((RootSection)section == RootSectionInDev        && self.inDevBundleRows.count  == 0) return CGFLOAT_MIN;
         if ((RootSection)section == RootSectionSystemBundles && self.systemBundleRows.count == 0) return CGFLOAT_MIN;
         if ((RootSection)section == RootSectionLara && !settings_device_supported()) return CGFLOAT_MIN;
@@ -20624,6 +20650,8 @@ void cyanide_present_contact(UIViewController *host)
                 break;
             case RootSectionTweakBundles:
                 return [self buildBundleCellWithRow:self.tweakBundleRows[indexPath.row] tableView:tableView];
+            case RootSectionOneTimeBundles:
+                return [self buildBundleCellWithRow:self.oneTimeBundleRows[indexPath.row] tableView:tableView];
             case RootSectionInDev:
                 return [self buildInDevCellWithRow:self.inDevBundleRows[indexPath.row] tableView:tableView];
             case RootSectionSystemBundles:
@@ -22476,12 +22504,9 @@ void cyanide_present_contact(UIViewController *host)
                 break;
             case RootSectionInDev:
             case RootSectionTweakBundles:
+            case RootSectionOneTimeBundles:
             case RootSectionSystemBundles: {
-                NSArray<NSDictionary *> *bundles = (RootSection)indexPath.section == RootSectionInDev
-                    ? self.inDevBundleRows
-                    : ((RootSection)indexPath.section == RootSectionTweakBundles
-                        ? self.tweakBundleRows
-                        : self.systemBundleRows);
+                NSArray<NSDictionary *> *bundles = [self bundleRowsForRootSection:(RootSection)indexPath.section];
                 NSDictionary *bundle = bundles[indexPath.row];
                 if ([bundle[@"custom"] isEqualToString:@"procmgr"]) {
                     [self.navigationController pushViewController:settings_make_process_viewer()

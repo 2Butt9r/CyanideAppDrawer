@@ -603,6 +603,10 @@
 		<string>Theme-Ordner importieren…</string>
 		<key>Import failed.</key>
 		<string>Import fehlgeschlagen.</string>
+		<key>One-Time Changes</key>
+		<string>Einmalige Änderungen</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>Diese speichern eine Änderung einmalig direkt auf ihrer eigenen Seite. Sie laufen nicht über die Warteschlange oder „Tweaks anwenden“.</string>
 		<key>In Development</key>
 		<string>In Entwicklung</string>
 		<key>Include Dock</key>

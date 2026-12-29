@@ -603,6 +603,10 @@
 		<string>Importovat složku tématu…</string>
 		<key>Import failed.</key>
 		<string>Import selhal.</string>
+		<key>One-Time Changes</key>
+		<string>Jednorázové změny</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>Uloží změnu jednou, přímo na své vlastní stránce. Neprocházejí frontou ani použitím tweaků.</string>
 		<key>In Development</key>
 		<string>Ve vývoji</string>
 		<key>Include Dock</key>

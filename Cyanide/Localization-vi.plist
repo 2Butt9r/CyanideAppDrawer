@@ -597,6 +597,10 @@
 		<string>Nhập gói chủ đề (ZIP/DEB)…</string>
 		<key>Import Theme Folder…</key>
 		<string>Nhập thư mục chủ đề…</string>
+		<key>One-Time Changes</key>
+		<string>Thay đổi một lần</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>Các mục này lưu thay đổi một lần, ngay trên trang riêng. Chúng không qua hàng đợi hay bước áp dụng tinh chỉnh.</string>
 		<key>In Development</key>
 		<string>Đang phát triển</string>
 		<key>Include Dock</key>

@@ -597,6 +597,10 @@
 		<string>Importuj archiwum motywu (ZIP/DEB)…</string>
 		<key>Import Theme Folder…</key>
 		<string>Importuj folder motywu…</string>
+		<key>One-Time Changes</key>
+		<string>Jednorazowe zmiany</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>Zapisują zmianę jeden raz, bezpośrednio na własnej stronie. Nie korzystają z kolejki ani ze stosowania modyfikacji.</string>
 		<key>In Development</key>
 		<string>W opracowaniu</string>
 		<key>Include Dock</key>

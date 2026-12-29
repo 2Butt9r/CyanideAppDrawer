@@ -597,6 +597,10 @@
 		<string>นำเข้าไฟล์เก็บถาวรของธีม (ZIP/DEB)…</string>
 		<key>Import Theme Folder…</key>
 		<string>นำเข้าโฟลเดอร์ธีม…</string>
+		<key>One-Time Changes</key>
+		<string>การเปลี่ยนแปลงครั้งเดียว</string>
+		<key>These save a change once, straight from their own page. They don't go through the queue or Apply Tweaks.</key>
+		<string>รายการเหล่านี้บันทึกการเปลี่ยนแปลงเพียงครั้งเดียวจากหน้าของตัวเอง โดยไม่ผ่านคิวหรือขั้นตอนการใช้ทวีค</string>
 		<key>In Development</key>
 		<string>กำลังพัฒนา</string>
 		<key>Include Dock</key>

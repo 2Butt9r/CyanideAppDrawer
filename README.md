@@ -29,7 +29,7 @@ on anything else.
 ## Tweaks
 
 Installed from the in-app Installer, except the one-shot tweaks under
-[Settings → Tweaks](#settings--tweaks). Most tweaks are applied in memory for the
+[Settings → One-Time Changes](#settings--one-time-changes). Most tweaks are applied in memory for the
 current boot, and a respring undoes them. A few write files or system settings
 that last beyond a respring or reboot: the OTA blocker, the call recording
 sound, Passcode Style, Lock Screen Duration, Parallax, AirDrop for
@@ -139,7 +139,7 @@ his permission.
 Make home-screen icons fall with physics, steered by tilting the device. Not
 an Installer package: Activate and Deactivate on its Settings page.
 
-### Settings → Tweaks
+### Settings → One-Time Changes
 
 These write a file or setting once, so they are not in the Installer.
 
