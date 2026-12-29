@@ -575,6 +575,14 @@
 		<string>خيارات إضافية لتخطيط الشاشة الرئيسية</string>
 		<key>Home rows</key>
 		<string>صفوف الشاشة الرئيسية</string>
+		<key>Separate landscape grid</key>
+		<string>شبكة منفصلة للوضع الأفقي</string>
+		<key>Landscape columns</key>
+		<string>أعمدة الوضع الأفقي</string>
+		<key>Landscape rows</key>
+		<string>صفوف الوضع الأفقي</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>عند الإيقاف: يستخدم الوضع الأفقي شبكة الوضع العمودي بعد تدويرها.</string>
 		<key>Home scale %</key>
 		<string>مقياس الشاشة الرئيسية (%)</string>
 		<key>How to write Cyanide tweaks</key>

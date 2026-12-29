@@ -201,7 +201,7 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
         Package *sbc = [[Package alloc] initWithIdentifier:@"com.darksword.sbcustomizer"
                                            name:@"SBCustomizer"
                                shortDescription:@"Custom dock, grid, app placement, and page counts"
-                                longDescription:@"Customizes the dock icon count and the home screen icon grid (columns and rows). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.\n\nThe Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it."
+                                longDescription:@"Customizes the dock icon count and the home screen icon grid (columns and rows; on iPad also separately for landscape). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.\n\nThe Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it."
                                         version:@"1.1"
                                          author:@"zeroxjf / Kolbicz"
                                        category:@"Home Screen"

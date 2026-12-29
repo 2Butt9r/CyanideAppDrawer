@@ -575,6 +575,14 @@
 		<string>홈 화면 레이아웃 추가 옵션</string>
 		<key>Home rows</key>
 		<string>홈 화면 행 수</string>
+		<key>Separate landscape grid</key>
+		<string>가로 모드 별도 격자</string>
+		<key>Landscape columns</key>
+		<string>가로 모드 열 수</string>
+		<key>Landscape rows</key>
+		<string>가로 모드 행 수</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>끔: 가로 모드에서 세로 모드 격자를 회전하여 사용합니다.</string>
 		<key>Home scale %</key>
 		<string>홈 화면 배율(%)</string>
 		<key>How to write Cyanide tweaks</key>

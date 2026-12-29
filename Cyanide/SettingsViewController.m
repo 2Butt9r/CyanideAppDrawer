@@ -467,6 +467,9 @@ NSString * const kSettingsSBCEnabled    = @"SBCEnabled";
 NSString * const kSettingsSBCDockIcons  = @"SBCDockIcons";
 NSString * const kSettingsSBCCols       = @"SBCCols";
 NSString * const kSettingsSBCRows       = @"SBCRows";
+NSString * const kSettingsSBCLandscapeEnabled = @"SBCLandscapeEnabled";
+NSString * const kSettingsSBCLandscapeCols = @"SBCLandscapeCols";
+NSString * const kSettingsSBCLandscapeRows = @"SBCLandscapeRows";
 NSString * const kSettingsSBCHideLabels = @"SBCHideLabels";
 NSString * const kSettingsSBCDockLabels = @"SBCDockLabels";
 NSString * const kSettingsSBCArrangePages = @"SBCArrangePages";
@@ -1319,6 +1322,13 @@ static int g_springboard_frontmost_notify_token = NOTIFY_TOKEN_INVALID;
 static const NSInteger kSBCDefaultDockIcons = 4;
 static const NSInteger kSBCDefaultCols = 4;
 static const NSInteger kSBCDefaultRows = 6;
+// Off: the portrait grid turned around. Only an iPad's Home Screen rotates.
+static const NSInteger kSBCDefaultLandscapeCols = 6;
+static const NSInteger kSBCDefaultLandscapeRows = 5;
+static BOOL settings_home_screen_rotates(void)
+{
+    return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+}
 static const BOOL kSBCDefaultHideLabels = NO;
 // Stock iOS draws no dock labels, so off matches the system.
 static const BOOL kSBCDefaultDockLabels = NO;
@@ -4314,9 +4324,12 @@ static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
 {
     if (![d boolForKey:kSettingsSBCEnabled]) return false;
 
+    BOOL landscape = settings_home_screen_rotates() && [d boolForKey:kSettingsSBCLandscapeEnabled];
     return sbcustomizer_apply_in_session((int)[d integerForKey:kSettingsSBCDockIcons],
                                          (int)[d integerForKey:kSettingsSBCCols],
                                          (int)[d integerForKey:kSettingsSBCRows],
+                                         landscape ? (int)[d integerForKey:kSettingsSBCLandscapeCols] : 0,
+                                         landscape ? (int)[d integerForKey:kSettingsSBCLandscapeRows] : 0,
                                          [d boolForKey:kSettingsSBCHideLabels],
                                          [d boolForKey:kSettingsSBCArrangePages],
                                          (int)[d integerForKey:kSettingsSBCFirstPageIcons],
@@ -5768,6 +5781,9 @@ static void settings_reset_sbc_defaults(void)
     [d setInteger:kSBCDefaultDockIcons forKey:kSettingsSBCDockIcons];
     [d setInteger:kSBCDefaultCols forKey:kSettingsSBCCols];
     [d setInteger:kSBCDefaultRows forKey:kSettingsSBCRows];
+    [d setBool:NO forKey:kSettingsSBCLandscapeEnabled];
+    [d setInteger:kSBCDefaultLandscapeCols forKey:kSettingsSBCLandscapeCols];
+    [d setInteger:kSBCDefaultLandscapeRows forKey:kSettingsSBCLandscapeRows];
     [d setBool:kSBCDefaultHideLabels forKey:kSettingsSBCHideLabels];
     [d setBool:kSBCDefaultDockLabels forKey:kSettingsSBCDockLabels];
     [d setBool:kSBCDefaultArrangePages forKey:kSettingsSBCArrangePages];
@@ -9071,6 +9087,9 @@ static BOOL settings_key_is_sbc(NSString *key)
            [key isEqualToString:kSettingsSBCDockIcons] ||
            [key isEqualToString:kSettingsSBCCols] ||
            [key isEqualToString:kSettingsSBCRows] ||
+           [key isEqualToString:kSettingsSBCLandscapeEnabled] ||
+           [key isEqualToString:kSettingsSBCLandscapeCols] ||
+           [key isEqualToString:kSettingsSBCLandscapeRows] ||
            [key isEqualToString:kSettingsSBCHideLabels] ||
            [key isEqualToString:kSettingsSBCDockLabels] ||
            [key isEqualToString:kSettingsSBCArrangePages] ||
@@ -9085,6 +9104,9 @@ static BOOL settings_key_is_sbc_configuration(NSString *key)
     return [key isEqualToString:kSettingsSBCDockIcons] ||
            [key isEqualToString:kSettingsSBCCols] ||
            [key isEqualToString:kSettingsSBCRows] ||
+           [key isEqualToString:kSettingsSBCLandscapeEnabled] ||
+           [key isEqualToString:kSettingsSBCLandscapeCols] ||
+           [key isEqualToString:kSettingsSBCLandscapeRows] ||
            [key isEqualToString:kSettingsSBCHideLabels] ||
            [key isEqualToString:kSettingsSBCDockLabels] ||
            [key isEqualToString:kSettingsSBCArrangePages] ||
@@ -10264,6 +10286,9 @@ void settings_register_defaults(void)
         kSettingsSBCDockIcons:  @(kSBCDefaultDockIcons),
         kSettingsSBCCols:       @(kSBCDefaultCols),
         kSettingsSBCRows:       @(kSBCDefaultRows),
+        kSettingsSBCLandscapeEnabled: @NO,
+        kSettingsSBCLandscapeCols: @(kSBCDefaultLandscapeCols),
+        kSettingsSBCLandscapeRows: @(kSBCDefaultLandscapeRows),
         kSettingsSBCHideLabels: @(kSBCDefaultHideLabels),
         kSettingsSBCDockLabels: @(kSBCDefaultDockLabels),
         kSettingsSBCArrangePages: @(kSBCDefaultArrangePages),
@@ -16891,7 +16916,11 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     // follows the home screen, so offering the switch would promise something
     // the run will not do.
     BOOL hidingLabels = [NSUserDefaults.standardUserDefaults boolForKey:kSettingsSBCHideLabels];
-    return @[
+    BOOL pad = settings_home_screen_rotates();
+    BOOL ownLandscape = [NSUserDefaults.standardUserDefaults boolForKey:kSettingsSBCLandscapeEnabled];
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
+    // An iPad's Dock sizes itself to its icons; there is nothing to set.
+    if (!pad) [rows addObjectsFromArray:@[
         @{ @"kind": @"stepper", @"key": kSettingsSBCDockIcons,  @"title": @"Dock icons", @"min": @4, @"max": @7, @"default": @(kSBCDefaultDockIcons) },
         @{ @"kind": @"toggle",  @"key": kSettingsSBCAutoDockApp, @"title": @"Auto-add selected app to Dock",
            @"subtitle": @"Moves the selected Home Screen app into a newly available Dock slot when SBCustomizer is applied." },
@@ -16899,8 +16928,20 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
            @"placeholder": kSBCDefaultDockAppBundleID,
            @"subtitle": @"Defaults to the Watusi WhatsApp duplicate." },
         @{ @"kind": @"button",  @"title": @"Choose Dock App…", @"action": @"sbc-dock-app-pick" },
+    ]];
+    [rows addObjectsFromArray:@[
         @{ @"kind": @"stepper", @"key": kSettingsSBCCols,       @"title": @"Home columns", @"min": @3, @"max": @7, @"default": @(kSBCDefaultCols) },
         @{ @"kind": @"stepper", @"key": kSettingsSBCRows,       @"title": @"Home rows", @"min": @4, @"max": @8, @"default": @(kSBCDefaultRows) },
+    ]];
+    if (pad) [rows addObjectsFromArray:@[
+        @{ @"kind": @"toggle",  @"key": kSettingsSBCLandscapeEnabled, @"title": @"Separate landscape grid",
+           @"subtitle": @"Off: landscape uses the portrait grid turned around." },
+        @{ @"kind": @"stepper", @"key": kSettingsSBCLandscapeCols, @"title": @"Landscape columns", @"min": @3, @"max": @10,
+           @"default": @(kSBCDefaultLandscapeCols), @"disabled": @(!ownLandscape) },
+        @{ @"kind": @"stepper", @"key": kSettingsSBCLandscapeRows, @"title": @"Landscape rows", @"min": @3, @"max": @8,
+           @"default": @(kSBCDefaultLandscapeRows), @"disabled": @(!ownLandscape) },
+    ]];
+    [rows addObjectsFromArray:@[
         @{ @"kind": @"toggle",  @"key": kSettingsSBCHideLabels, @"title": @"Hide icon labels" },
         @{ @"kind": @"toggle",  @"key": kSettingsSBCDockLabels, @"title": @"Show dock labels",
            @"disabled": @(hidingLabels),
@@ -16909,7 +16950,8 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
         @{ @"kind": @"stepper", @"key": kSettingsSBCFirstPageIcons, @"title": @"First page icons", @"min": @12, @"max": @49, @"default": @(kSBCDefaultFirstPageIcons) },
         @{ @"kind": @"stepper", @"key": kSettingsSBCOtherPageIcons, @"title": @"Other page icons", @"min": @12, @"max": @49, @"default": @(kSBCDefaultOtherPageIcons) },
         @{ @"kind": @"button",  @"title": @"Reset to Defaults", @"action": @"sbc-reset" },
-    ];
+    ]];
+    return rows;
 }
 
 - (void)presentSBCDockAppPicker
@@ -17664,14 +17706,21 @@ static const NSInteger kPasscodePreviewRow = 1;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     NSMutableArray *out = [NSMutableArray array];
     if (section == SectionSBC) {
-        [out addObject:@{@"title": @"Dock icons",       @"value": [@([d integerForKey:kSettingsSBCDockIcons])  stringValue]}];
-        [out addObject:@{@"title": @"Auto-add Dock app", @"value": [d boolForKey:kSettingsSBCAutoDockApp] ? @"On" : @"Off"}];
-        if ([d boolForKey:kSettingsSBCAutoDockApp]) {
-            [out addObject:@{@"title": @"Selected Dock app",
-                             @"value": [d stringForKey:kSettingsSBCDockAppBundleID] ?: kSBCDefaultDockAppBundleID}];
+        BOOL pad = settings_home_screen_rotates();
+        if (!pad) {
+            [out addObject:@{@"title": @"Dock icons",       @"value": [@([d integerForKey:kSettingsSBCDockIcons])  stringValue]}];
+            [out addObject:@{@"title": @"Auto-add Dock app", @"value": [d boolForKey:kSettingsSBCAutoDockApp] ? @"On" : @"Off"}];
+            if ([d boolForKey:kSettingsSBCAutoDockApp]) {
+                [out addObject:@{@"title": @"Selected Dock app",
+                                 @"value": [d stringForKey:kSettingsSBCDockAppBundleID] ?: kSBCDefaultDockAppBundleID}];
+            }
         }
         [out addObject:@{@"title": @"Home columns",     @"value": [@([d integerForKey:kSettingsSBCCols])        stringValue]}];
         [out addObject:@{@"title": @"Home rows",        @"value": [@([d integerForKey:kSettingsSBCRows])        stringValue]}];
+        if (pad && [d boolForKey:kSettingsSBCLandscapeEnabled]) {
+            [out addObject:@{@"title": @"Landscape columns", @"value": [@([d integerForKey:kSettingsSBCLandscapeCols]) stringValue]}];
+            [out addObject:@{@"title": @"Landscape rows",    @"value": [@([d integerForKey:kSettingsSBCLandscapeRows]) stringValue]}];
+        }
         [out addObject:@{@"title": @"Hide icon labels", @"value": [d boolForKey:kSettingsSBCHideLabels] ? @"On" : @"Off"}];
         [out addObject:@{@"title": @"Arrange pages", @"value": [d boolForKey:kSettingsSBCArrangePages] ? @"On" : @"Off"}];
         if ([d boolForKey:kSettingsSBCArrangePages]) {
@@ -18123,6 +18172,10 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     NSInteger s = self.underlyingSection;
     if (s == SectionLaunch) {
         return @"kexploit_opa334 runs once per app lifetime. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.";
+    }
+    if (s == SectionSBC && settings_home_screen_rotates()) {
+        return [NSString stringWithFormat:@"A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself. Page defaults are %ld icons on page one and %ld on later pages.",
+                (long)kSBCDefaultFirstPageIcons, (long)kSBCDefaultOtherPageIcons];
     }
     if (s == SectionSBC) {
         return [NSString stringWithFormat:@"Stock iOS defaults: dock %ld, columns %ld, rows %ld. The optional Dock app move runs after Dock expansion and before page arrangement; the Watusi WhatsApp duplicate is the initial selection. Page defaults are %ld icons on page one and %ld on later pages.",
@@ -21654,8 +21707,9 @@ void cyanide_present_contact(UIViewController *host)
         }
         [self.tableView reloadData];
     }
-    if ([key isEqualToString:kSettingsRunAutoRetry]) {
-        // Grey out / re-enable the attempt-cap stepper immediately.
+    if ([key isEqualToString:kSettingsRunAutoRetry] ||
+        [key isEqualToString:kSettingsSBCLandscapeEnabled]) {
+        // Grey out / re-enable the dependent steppers immediately.
         [self.tableView reloadData];
     }
 

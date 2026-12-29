@@ -575,6 +575,14 @@
 		<string>Opções extras do layout da Tela de Início</string>
 		<key>Home rows</key>
 		<string>Linhas da Tela de Início</string>
+		<key>Separate landscape grid</key>
+		<string>Grade separada na horizontal</string>
+		<key>Landscape columns</key>
+		<string>Colunas na horizontal</string>
+		<key>Landscape rows</key>
+		<string>Linhas na horizontal</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Desativado: na horizontal, usa a grade vertical girada.</string>
 		<key>Home scale %</key>
 		<string>Escala da Tela de Início (%)</string>
 		<key>How to write Cyanide tweaks</key>

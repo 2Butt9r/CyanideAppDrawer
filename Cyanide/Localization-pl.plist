@@ -575,6 +575,14 @@
 		<string>Dodatkowe opcje układu ekranu początkowego</string>
 		<key>Home rows</key>
 		<string>Wiersze ekranu początkowego</string>
+		<key>Separate landscape grid</key>
+		<string>Osobna siatka w poziomie</string>
+		<key>Landscape columns</key>
+		<string>Kolumny w poziomie</string>
+		<key>Landscape rows</key>
+		<string>Wiersze w poziomie</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Wył.: w poziomie używana jest obrócona siatka pionowa.</string>
 		<key>Home scale %</key>
 		<string>Skala ekranu początkowego (%)</string>
 		<key>How to write Cyanide tweaks</key>

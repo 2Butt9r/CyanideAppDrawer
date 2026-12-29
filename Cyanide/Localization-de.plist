@@ -575,6 +575,14 @@
 		<string>Start-Symbolskalierung</string>
 		<key>Home rows</key>
 		<string>Startbildschirm-Zeilen</string>
+		<key>Separate landscape grid</key>
+		<string>Eigenes Raster im Querformat</string>
+		<key>Landscape columns</key>
+		<string>Spalten im Querformat</string>
+		<key>Landscape rows</key>
+		<string>Zeilen im Querformat</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Aus: Im Querformat wird das gedrehte Hochformat-Raster verwendet.</string>
 		<key>Home scale %</key>
 		<string>Start-Skalierung %</string>
 		<key>How to write Cyanide tweaks</key>

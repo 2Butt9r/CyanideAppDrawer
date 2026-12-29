@@ -575,6 +575,14 @@
 		<string>Tùy chọn bố cục Màn hình chính bổ sung</string>
 		<key>Home rows</key>
 		<string>Số hàng Màn hình chính</string>
+		<key>Separate landscape grid</key>
+		<string>Lưới ngang riêng</string>
+		<key>Landscape columns</key>
+		<string>Số cột khi xoay ngang</string>
+		<key>Landscape rows</key>
+		<string>Số hàng khi xoay ngang</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Tắt: khi xoay ngang sẽ dùng lưới dọc đã xoay.</string>
 		<key>Home scale %</key>
 		<string>Tỷ lệ Màn hình chính (%)</string>
 		<key>How to write Cyanide tweaks</key>

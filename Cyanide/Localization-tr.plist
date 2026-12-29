@@ -575,6 +575,14 @@
 		<string>Ek ana ekran yerleşimi ayarları</string>
 		<key>Home rows</key>
 		<string>Ana ekran satırları</string>
+		<key>Separate landscape grid</key>
+		<string>Ayrı yatay ızgara</string>
+		<key>Landscape columns</key>
+		<string>Yatay sütunlar</string>
+		<key>Landscape rows</key>
+		<string>Yatay satırlar</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Kapalı: Yatay konumda döndürülmüş dikey ızgara kullanılır.</string>
 		<key>Home scale %</key>
 		<string>Ana ekran ölçeği (%)</string>
 		<key>How to write Cyanide tweaks</key>

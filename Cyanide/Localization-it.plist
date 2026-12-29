@@ -575,6 +575,14 @@
 		<string>Opzioni aggiuntive della schermata Home</string>
 		<key>Home rows</key>
 		<string>Righe della schermata Home</string>
+		<key>Separate landscape grid</key>
+		<string>Griglia orizzontale separata</string>
+		<key>Landscape columns</key>
+		<string>Colonne in orizzontale</string>
+		<key>Landscape rows</key>
+		<string>Righe in orizzontale</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Disattivato: in orizzontale si usa la griglia verticale ruotata.</string>
 		<key>Home scale %</key>
 		<string>Scala della Home (%)</string>
 		<key>How to write Cyanide tweaks</key>

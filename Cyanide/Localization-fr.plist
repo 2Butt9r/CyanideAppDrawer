@@ -575,6 +575,14 @@
 		<string>Échelle des icônes de l’accueil</string>
 		<key>Home rows</key>
 		<string>Lignes de l’accueil</string>
+		<key>Separate landscape grid</key>
+		<string>Grille paysage séparée</string>
+		<key>Landscape columns</key>
+		<string>Colonnes en paysage</string>
+		<key>Landscape rows</key>
+		<string>Rangées en paysage</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Désactivé : le mode paysage utilise la grille portrait tournée.</string>
 		<key>Home scale %</key>
 		<string>Échelle de l’accueil %</string>
 		<key>How to write Cyanide tweaks</key>

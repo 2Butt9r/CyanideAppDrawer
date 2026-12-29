@@ -294,8 +294,8 @@ SpringBoard and related daemons to break things on other releases.
 
 ### Home Screen Layout
 
-- **SBCustomizer**: dock icon count, home-screen columns/rows, and hidden icon
-  labels.
+- **SBCustomizer**: dock icon count (iPhone), home-screen columns/rows with an
+  optional separate landscape grid on iPad, and hidden icon labels.
 - **Home Layout Extras**: extra padding around the home grid and dock, plus
   per-icon scale for home and dock icons. Stacks on top of SBCustomizer.
 

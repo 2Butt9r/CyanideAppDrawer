@@ -575,6 +575,14 @@
 		<string>Opciones adicionales de la pantalla de inicio</string>
 		<key>Home rows</key>
 		<string>Filas de la pantalla de inicio</string>
+		<key>Separate landscape grid</key>
+		<string>Cuadrícula horizontal independiente</string>
+		<key>Landscape columns</key>
+		<string>Columnas en horizontal</string>
+		<key>Landscape rows</key>
+		<string>Filas en horizontal</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>Desactivado: en horizontal se usa la cuadrícula vertical girada.</string>
 		<key>Home scale %</key>
 		<string>Escala de inicio (%)</string>
 		<key>How to write Cyanide tweaks</key>

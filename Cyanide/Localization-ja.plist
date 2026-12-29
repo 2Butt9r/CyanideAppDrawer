@@ -575,6 +575,14 @@
 		<string>ホーム画面の追加レイアウト設定</string>
 		<key>Home rows</key>
 		<string>ホーム画面の行数</string>
+		<key>Separate landscape grid</key>
+		<string>横向き専用のグリッド</string>
+		<key>Landscape columns</key>
+		<string>横向きの列数</string>
+		<key>Landscape rows</key>
+		<string>横向きの行数</string>
+		<key>Off: landscape uses the portrait grid turned around.</key>
+		<string>オフ: 横向きでは縦向きのグリッドを回転して使用します。</string>
 		<key>Home scale %</key>
 		<string>ホーム画面の拡大率（%）</string>
 		<key>How to write Cyanide tweaks</key>
