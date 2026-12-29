@@ -2,7 +2,7 @@
 
 > ⚠️ **Still an early beta.** On iOS 27, a tweak run can crash or restart your device. Most tweaks last until the next respring or reboot, but tools that change files or settings, such as Block Updates and Lock Screen Duration, stay on until you undo them. Back up anything important first.
 
-Beta 6 brings tweaks to the iPhone 16 family and the iPhone 15 Pro Max on iOS 27.2.1, and to a first iPad, the iPad Air 5. It also adds an Experimental mode for devices nobody has confirmed yet.
+Beta 6 brings tweaks to the iPhone 16 family and the iPhone 15 Pro Max on iOS 27.2.1, and to a first iPad, the iPad Air 5. iPad Dock works on iOS 27, the iPad gets its own landscape grid, and an Experimental mode lets you try devices nobody has confirmed yet.
 
 The app shows this beta as version 2.0.8. Beta 5 was 2.0.7.
 
@@ -34,24 +34,43 @@ Some devices have everything Cyanide needs, but nobody has confirmed them. They 
 | iPhone 12 models | 27.0 (`24A435`, `24A437`) | Kernel access only |
 | iPhone 18 Pro, 18 Pro Max | 27.0 (`24A435`) | Kernel access only |
 
-## Changed
+## New and changed
 
+- **iPad Dock** works on iOS 27, tested on an iPhone 17 Pro Max with 27.0.1. It is for iPhone only, since iPads already have this Dock.
+- **Landscape grid on iPad:** SBCustomizer can use its own number of columns and rows in landscape. Choose at least as many places as in portrait. Otherwise the last icons on a full page only appear in portrait.
 - **One-Time Changes** is a new section in Settings. It holds the tweaks that save a change once, such as Automation Banners, Lock Screen Duration and OTA Updates.
+- **FastLockX Lite and JIT Enabler** can be used on iOS 27 again. Neither has been confirmed there yet, so try them one at a time.
 - **System Cleanup** selects crash logs for you.
 - **System Info** shows whether your device is supported.
 - **Not Supported** now shows your Cyanide version and tells you when iOS 27.3 is the reason.
-- **iPad Dock** works on iOS 27, tested on an iPhone 17 Pro Max with 27.0.1. It is for iPhone only, since iPads already have this Dock.
-- **FastLockX Lite and JIT Enabler** can be used on iOS 27 again. Neither has been confirmed there yet, so try them one at a time.
 
 ## Fixed
 
-- **Empty Home Screen pages:** a larger grid no longer leaves empty pages at the end.
+**Home Screen and Lock Screen**
+
+- **Empty pages:** a larger grid no longer leaves empty pages at the end.
+- **SBCustomizer on iPad** no longer reports that the Home Screen layout did not apply. The Dock settings are for iPhone only and are hidden on iPad.
 - **Double-Tap to Lock** works on the whole Lock Screen on iPad, including the corners.
-- **Undoing a tweak:** if Cyanide couldn't reach the Home Screen, it forgot the change. It now keeps it, so you can try again.
-- **Call Recording Sound** could fail because the original sound files are locked.
 - **Drag Coefficient** now finds the right place in the Home Screen process on the iPhone 18 models.
+
+**Runs and queue**
+
+- **Undoing a tweak:** if Cyanide couldn't reach the Home Screen, it forgot the change. It now keeps it, so you can try again.
+- **Queue:** the list stays correct when a run ends or your sources refresh while it is open. An old timer can no longer unlock the queue in the middle of a later run.
 - **Finding apps and processes** no longer relies only on recorded addresses. This should fix file access, including Daemon Manager, on the iPhone 13 models with 27.0.1.
 - **Kernelcache download** could crash Cyanide when the download list had an unexpected format.
+
+**File Browser and Plist Editor**
+
+- **File, folder and app names** are no longer translated when they match a word in Cyanide's own menus.
+- **Copy and move** stop if the file was replaced after you selected it, so you don't paste the wrong one.
+- **Subfolder search** tells you when it is incomplete, for example because it couldn't read a folder. It also searches again when the folder reloads.
+- **Plist Editor** no longer changes numbers that are too large for it. It tells you the allowed range instead.
+
+**Other**
+
+- **Call Recording Sound** could fail because the original sound files are locked.
+- **What's New** lists the beta versions again.
 - **Logs:** Share Log also works for tools you use without a tweak run, and the log screens look right in Light Mode.
 
 ## Supported devices
