@@ -16,10 +16,10 @@ The app shows this beta as version 2.0.9. Beta 6 was 2.0.8. On the Home Screen i
 
 Most of these haven't been confirmed on many devices yet. Try them one at a time and tell us how it went.
 
-- **Live tweaks:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite, Themer, SnowBoard Lite, LiveWP, Stage Strip, QuickLoader and repo tweaks can be turned on again. Cyanide has to stay open in the background for them, so it turns Keep Alive back on. **Turn live tweaks off before you close Cyanide.** Otherwise the Home Screen can freeze until iOS restarts it. Start with a single one: they haven't been tested on a device with this version yet.
+- **Live tweaks:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite, Themer, SnowBoard Lite, LiveWP, Stage Strip, QuickLoader and repo tweaks can be turned on again. Cyanide has to stay open in the background for them, so it turns Keep Alive back on. **Turn live tweaks off before you close Cyanide.** Otherwise the Home Screen can freeze until iOS restarts it. Start with a single one: so far only Gravity Lite has been confirmed, in a short test on the iPhone 17 Pro Max with 27.0.1.
 - **CarPlay without Siri:** use CarPlay while Siri is turned off. Apply it once per connection, while the car is connected.
 - **Powercuff:** slows down the CPU and GPU to keep the device cooler. Apply it on its own, not together with other tweaks. It lasts until you restart.
-- **App Decrypt:** makes a decrypted copy (IPA) of an App Store app you have installed. It may open the app in the background to do this, so stay in Cyanide until it finishes. Confirmed with one small app on the iPhone 11 Pro with 27.2.1.
+- **App Decrypt:** makes a decrypted copy (IPA) of an App Store app you have installed. It may open the app in the background to do this, so stay in Cyanide until it finishes. A progress sheet shows the current step and how far it is. If the app doesn't start by itself, open it once, go back to Cyanide and try again. Confirmed with one small app each on the iPhone 11 Pro with 27.2.1 and the iPhone 17 Pro Max with 27.0.1.
 - **Carrier Alias:** shows your own names for your carriers, on one or two lines. The first run finds your carriers. Then set the names and run it again.
 
 None of these work on iOS betas. On the iPhone 11 models, only Carrier Alias and App Decrypt are available. Live tweaks are also off on the iPhone 13 Pro with 27.0.1.
