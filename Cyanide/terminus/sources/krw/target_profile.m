@@ -569,6 +569,13 @@ static const KRWTargetProfile kProfiles[] = {
     { .identifier = "iphone19,7-24B5099f", .machine = "iPhone19,7", .build = "24B5099f" },
     { .identifier = "iphone19,7-24B5110a", .machine = "iPhone19,7", .build = "24B5110a" },
     // MANIFEST-ROWS end
+    // Devices without a profile JSON. The generator leaves these alone;
+    // without a row the app refuses the device, whatever the allowlist says.
+    { .identifier = "iphone19,4-24A94425", .machine = "iPhone19,4", .build = "24A94425" },
+    { .identifier = "iphone19,4-24A94232", .machine = "iPhone19,4", .build = "24A94232" },
+    { .identifier = "iphone19,4-24B91034", .machine = "iPhone19,4", .build = "24B91034" },
+    { .identifier = "ipad13,17-24A446", .machine = "iPad13,17", .build = "24A446" },
+    { .identifier = "ipad16,1-24B156", .machine = "iPad16,1", .build = "24B156" },
 };
 
 const KRWTargetProfile *KRWTargetProfileFind(NSString *machine,
