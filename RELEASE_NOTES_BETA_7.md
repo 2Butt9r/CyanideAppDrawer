@@ -19,7 +19,7 @@ Most of these haven't been confirmed on many devices yet. Try them one at a time
 - **Live tweaks:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite, Themer, SnowBoard Lite, LiveWP, Stage Strip, QuickLoader and repo tweaks can be turned on again. Cyanide has to stay open in the background for them, so it turns Keep Alive back on. **Turn live tweaks off before you close Cyanide.** Otherwise the Home Screen can freeze until iOS restarts it. Start with a single one: so far only Gravity Lite has been confirmed, in a short test on the iPhone 17 Pro Max with 27.0.1.
 - **CarPlay without Siri:** use CarPlay while Siri is turned off. Apply it once per connection, while the car is connected.
 - **Powercuff:** slows down the CPU and GPU to keep the device cooler. Apply it on its own, not together with other tweaks. It lasts until you restart.
-- **App Decrypt:** makes a decrypted copy (IPA) of an App Store app you have installed. It may open the app in the background to do this, so stay in Cyanide until it finishes. A progress sheet shows the current step and how far it is. If the app doesn't start by itself, open it once, go back to Cyanide and try again. Confirmed with small apps on the iPhone 11 Pro with 27.2.1 and the iPhone 17 Pro Max with 27.0.1.
+- **App Decrypt:** makes a decrypted copy (IPA) of an App Store app you have installed. It may open the app in the background to do this, so stay in Cyanide until it finishes. A sheet shows each step, the progress and the result. App extensions and Watch apps are left out of the IPA. If the app doesn't start by itself, open it once, go back to Cyanide and try again. Confirmed with small apps on the iPhone 11 Pro with 27.2.1 and the iPhone 17 Pro Max with 27.0.1.
 - **Carrier Alias:** shows your own names for your carriers, on one or two lines. The first run finds your carriers. Then set the names and run it again.
 
 None of these work on iOS betas. On the iPhone 11 models, only Carrier Alias and App Decrypt are available. Live tweaks are also off on the iPhone 13 Pro with 27.0.1.
@@ -45,6 +45,9 @@ None of these work on iOS betas. On the iPhone 11 models, only Carrier Alias and
 - **3-App Limit** now asks for access to each app, so Remove Limit Marks should also work for apps other than Cyanide ([#142](https://github.com/kolbicz/Cyanide-terminus/issues/142), [#220](https://github.com/kolbicz/Cyanide-terminus/issues/220)).
 - **Passcode Style** tries a second way when it can't change its files ([#165](https://github.com/kolbicz/Cyanide-terminus/issues/165)), and locked files are unlocked for the change and locked again.
 - **FastLockX Lite** should now apply on iOS 27.2.1 ([#236](https://github.com/kolbicz/Cyanide-terminus/issues/236)). Not confirmed on a device yet.
+- **Applying a single tweak** from the queue no longer hides the icon labels as well. They stay hidden if your Home Screen layout, with labels hidden, is already active.
+- **iPhone Duo:** a five-icon Dock should no longer overlap on the inner screen, and the queue bar should stay visible ([#161](https://github.com/kolbicz/Cyanide-terminus/pull/161)). Not confirmed with this build yet.
+- **Runs that stopped with** `PACIA produced no signature in this process` should now continue ([#237](https://github.com/kolbicz/Cyanide-terminus/issues/237)). This also happens in LiveContainer. Not confirmed with this build yet.
 - **iPhone 17 on 27.2.1 and iPhone Air on 27.0:** added a missing value that Cyanide uses to find apps and processes.
 
 ## Supported devices
@@ -82,6 +85,7 @@ Both the model and the exact iOS build must match. The [support matrix](https://
 - **Powercuff:** an earlier version hung on an iPhone 16 Pro. If that happens, restart the iPhone.
 - **iOS 27.0 betas:** some builds stop before getting kernel access, reported on `24A5370h`, `24A5380h` and `24A5390f` ([#133](https://github.com/kolbicz/Cyanide-terminus/issues/133), [#179](https://github.com/kolbicz/Cyanide-terminus/issues/179), [#212](https://github.com/kolbicz/Cyanide-terminus/issues/212), [#229](https://github.com/kolbicz/Cyanide-terminus/issues/229)).
 - **iPhone 11 on 27.0.1:** runs stop before getting kernel access ([#53](https://github.com/kolbicz/Cyanide-terminus/issues/53), [#184](https://github.com/kolbicz/Cyanide-terminus/issues/184)). The other iPhone 11 models may have the same problem on 27.0 and 27.0.1.
+- **FastLockX Lite:** on an iPhone 18 Pro Max with 27.0.1, Beta 6 applied it without an error, but the iPhone didn't unlock by itself ([#238](https://github.com/kolbicz/Cyanide-terminus/issues/238)). We don't know the cause yet.
 - **iPhone 12 Pro Max:** kernel access failed with Beta 3 ([#88](https://github.com/kolbicz/Cyanide-terminus/issues/88)). You can try again in Experimental mode.
 - **iPhone 14 on 27.2.1:** App Switcher Grid leaves the App Switcher empty ([#123](https://github.com/kolbicz/Cyanide-terminus/issues/123)).
 - **iPhone 16 Pro Max on 27.2.1:** one iPhone had a respring after a successful run ([#101](https://github.com/kolbicz/Cyanide-terminus/issues/101)).
@@ -91,7 +95,7 @@ Both the model and the exact iOS build must match. The [support matrix](https://
 
 ## Help us confirm your device
 
-Start with one simple tweak, such as Disable App Library, and tell us whether it applied. Reports from the iPhone 12 models in Experimental mode, the iPhone 15 Pro models on 27.0.1 and the iPhone 11 help most. For App Decrypt, larger apps and apps with extensions are the most useful tests. For live tweaks, please also tell us whether the device got warm. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
+Start with one simple tweak, such as Disable App Library, and tell us whether it applied. Reports from the iPhone 12 models in Experimental mode, the iPhone 15 Pro models on 27.0.1 and the iPhone 11 help most. For App Decrypt, larger apps are the most useful tests. If you use a larger Dock, please check that it still looks right, because that code changed for every device. For live tweaks, please also tell us whether the device got warm. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
 
 ## Credits
 
@@ -102,7 +106,9 @@ Thank you to everyone who sent code or values for this beta:
 - [dylldev](https://github.com/dylldev): the 3-App Limit fix
 - [SamZong233](https://github.com/SamZong233): Sources and System Cleanup
 - [RahilBhavan](https://github.com/RahilBhavan): the language list
-- [Chromitsune](https://github.com/Chromitsune) and [Zichao-xu](https://github.com/Zichao-xu): values for the iPhone 17 and iPhone Air
+- [danperks](https://github.com/danperks): the Dock and queue bar on the iPhone Duo
+- [Chromitsune](https://github.com/Chromitsune): values for the iPhone 17 and the fix for runs in LiveContainer
+- [Zichao-xu](https://github.com/Zichao-xu): values for the iPhone Air
 
 Thank you also to everyone who tested Beta 6 and sent logs.
 
