@@ -15,10 +15,21 @@ with tempfile.TemporaryDirectory() as tmp:
         base = look(m, "24A446")
         for b in ("24A435", "24A437"):
             shared = m in BOTH or (m in RELEASE_ONLY and b == "24A437")
-            ok = look(m, b) == (base if shared else "unsupported 0") and (not shared or not base.endswith(" 0"))
+            got = look(m, b)
+            if shared:
+                ok = got == base and not base.endswith(" 0")
+            else:
+                # Non-aliased builds must never resolve to 24A446 or inherit its
+                # RemoteCall target; they either have no profile or their own
+                # exact <machine>-<build> profile with target 0.
+                ok = got in ("unsupported 0", f"{m.lower()}-{b} 0")
             bad += not ok
-            print("ok  " if ok else "FAIL", m, b, "same as 24A446" if shared else "no profile")
-        ok = look(m, "24A5390f") == "unsupported 0"
+            print("ok  " if ok else "FAIL", m, b, "same as 24A446" if shared else f"not aliased ({got})")
+        got_beta = look(m, "24A5390f")
+        ok = got_beta in ("unsupported 0", f"{m.lower()}-24A5390f 0")
         bad += not ok
-        if not ok: print("FAIL", m, "a 27.0 beta must not match")
+        if not ok: print("FAIL", m, "a 27.0 beta must not alias 24A446", got_beta)
+        ok = look(m, "24A5999z") == "unsupported 0"
+        bad += not ok
+        if not ok: print("FAIL", m, "an unprofiled 27.0 beta must not match")
 sys.exit(bool(bad))
