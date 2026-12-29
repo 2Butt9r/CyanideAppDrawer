@@ -1240,7 +1240,7 @@ bool darksword_ota_set_disabled(bool disabled)
         }
     }
 
-    if (disabled || !krw_persistence_launchd_holds_krw()) {
+    if (disabled || !krw_persistence_helper_available()) {
         // Live KRW: try direct /private/var access first for both directions.
         bool noRootAccess = false;
         bool plistOK = ota_set_local_with_launchd_krw(disabled, &noRootAccess);

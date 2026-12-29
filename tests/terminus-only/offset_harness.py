@@ -37,13 +37,11 @@ static bool terminus_backend_target_supported(void) { return true; }
 static bool terminus_backend_file_tools_only(void) { return beta; }
 static bool CyanideOSAllowed(void) { return true; }
 '''
-    # Include retained declarations even when legacy globals disappear.
-    declarations = '\n'.join(f'extern uint64_t {f};' for f in [])
     main = '\nint main(int argc, char **argv) { machine=argv[1]; build=argv[2]; family=strtoul(argv[3],NULL,0); beta=atoi(argv[4]); offsets_init();\n'
     main += '\n'.join(f'printf("{f}=%llu\\n", (unsigned long long){f});' for f in FIELDS if re.search(r'\b'+f+r'\s*=', source))
     main += '\nreturn 0; }\n'
     path = pathlib.Path(directory, 'offsets.c')
-    path.write_text(prefix + declarations + source + main)
+    path.write_text(prefix + source + main)
     exe = pathlib.Path(directory, 'offsets')
     subprocess.run(['clang','-w','-fblocks', '-I'+str(ROOT/'Cyanide/kexploit'), '-I'+str(ROOT/'Cyanide/terminus/sources/krw'), str(path), '-o', str(exe)], check=True)
     return exe

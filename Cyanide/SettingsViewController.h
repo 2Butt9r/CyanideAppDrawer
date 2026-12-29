@@ -52,16 +52,8 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
 
 void settings_park_krw_filter_for_background(void);
 void settings_detach_krw_for_background(void);
-// True when the KRW primitive can be handed to launchd without anything in
-// the app immediately taking it back: no live tweak loop is running and no
-// applied tweak is holding the SpringBoard session open. Consulted by the
-// kexploit layer before it parks the primitive in launchd.
+// True once no live feature requires the application-owned session.
 BOOL settings_krw_idle_detach_allowed(void);
-// True when lazy reattach-from-launchd should be suppressed (app backgrounded /
-// screen off and no live tweak needs KRW). Stops the Process Viewer's in-flight
-// poll from thrashing detach/reattach right after a background detach.
-BOOL settings_krw_reattach_suppressed(void);
-void settings_reattach_krw_for_foreground(void);
 
 // File Browser listing options (both off by default; set from the browser's
 // options button).

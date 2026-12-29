@@ -10,6 +10,6 @@ with tempfile.TemporaryDirectory() as tmp:
     for machine, build, family, beta, state in fixture['cases']:
         got = values(exe, machine, build, family, beta)
         expected = fixture['states'][state]
-        expected = {k:v for k,v in expected.items() if k in got}
+        expected = {k:v for k,v in expected.items() if k not in fixture['retired_fields']}
         assert got == expected, (machine, build, family, beta, {k:(v, expected.get(k)) for k,v in got.items() if v != expected.get(k)})
 print(f"ok {len(fixture['cases'])} captured iOS 27 offset cases")

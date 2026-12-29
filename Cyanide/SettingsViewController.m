@@ -2167,7 +2167,7 @@ static void settings_krw_follow_screen_transition(void)
     } else if (prev == 0) {
         // Screen awake after a sleep we saw. (A no-op today; the next kernel
         // access re-makes the fds. Skipped on first observation.)
-        settings_reattach_krw_for_foreground();
+
     }
 }
 
@@ -2522,7 +2522,7 @@ static void settings_install_screen_awake_observers(void)
             (void)note;
             // Re-make the KRW fds from launchd if we detached them on background,
             // before anything tries to use the primitive again.
-            settings_reattach_krw_for_foreground();
+
             (void)settings_refresh_screen_awake_state("app became active");
             settings_apply_statbar_once_async("app became active");
             settings_schedule_themer_quiet_repair_burst("app became active");
@@ -3464,7 +3464,7 @@ static BOOL settings_nano_load_override_enabled(void)
     if (!settings_device_supported()) return NO;
     // On iOS 27 tapping Load asks for a Terminus run when no session is live.
     if (file_access_applies()) return YES;
-    return krw_persistence_launchd_holds_krw() || krw_persistence_has_saved_recovery();
+    return krw_persistence_helper_available() || krw_persistence_has_saved_recovery();
 }
 
 static BOOL settings_ensure_kexploit_recovery_only(void)
@@ -3476,7 +3476,7 @@ static BOOL settings_ensure_kexploit_recovery_only(void)
     }
 
     if (g_kexploit_done) {
-        if (kernel_session_ready() && krw_persistence_launchd_holds_krw()) {
+        if (kernel_session_ready() && krw_persistence_helper_available()) {
             log_user("[KRW] Reusing parked/recovered KRW for NanoRegistry load.\n");
             return YES;
         }
@@ -4123,29 +4123,15 @@ void settings_best_effort_termination_cleanup(const char *reason)
     }
 }
 
-// Last-ditch safety net for the kill paths that never reach the cleanup above:
-// jetsam, force-quit, or a crash. Parks the RW PCB's filter at an address that
-// stays mapped, leaving the session otherwise intact and re-armable.
+// Compatibility lifecycle notification. Terminus owns the carrier state.
 void settings_park_krw_filter_for_background(void)
 {
     if (!g_kexploit_done) return;
     bool parked = kernel_session_preserve();
-    printf("[SETTINGS] background KRW filter park: %d\n", parked);
+    printf("[SETTINGS] background Terminus session retained: %d\n", parked);
 }
 
-// Whether handing the sockets to launchd is worth doing right now.
-//
-// It is always *safe*: every KRW access funnels through early_kread /
-// early_kwrite32bytes, which re-make the fds via krw_lock_for_access() before
-// taking krwLock, and the detach closes them under that same lock. But it is
-// only *useful* when nothing is about to take them straight back. A live tweak
-// loop reattaches on its next tick, so detaching around one is pure churn --
-// and for a loop slower than the idle threshold it would detach and reattach
-// on every cycle, logging a line each time.
-//
-// So while live tweaks hold the session, the primitive stays in this process
-// and dies with it. Screen-lock and backgrounding are still covered: those
-// paths stop the loops first, then detach.
+// Background cleanup may proceed once no live feature owns the app session.
 BOOL settings_krw_idle_detach_allowed(void)
 {
     if (settings_any_registered_live_loop_running()) return NO;
@@ -4153,24 +4139,8 @@ BOOL settings_krw_idle_detach_allowed(void)
     return YES;
 }
 
-// True when lazy reattach-from-launchd should be SUPPRESSED: the app is
-// backgrounded or the screen is off, and no live tweak needs KRW there.
-//
-// Without this, a Process Viewer poll that was already in flight when the app
-// backgrounded reattaches the socket ~1 ms after the background detach — then
-// the next transition detaches again, thrashing detach/reattach many times a
-// second. That churn is what leaves the primitive fragile enough to die across
-// a suspend (the tweak flow survives because after ONE session-end detach
-// nothing reattaches until the next run). Suppressing reattach here makes the
-// backgrounded viewer behave like the tweak flow: detach once, rest untouched
-// in launchd, reattach only on the next foreground access. Live tweaks
-// (idle_detach NOT allowed) still reattach — they legitimately use KRW in the
-// background.
-BOOL settings_krw_reattach_suppressed(void)
-{
-    if (!settings_krw_idle_detach_allowed()) return NO;   // a live tweak needs KRW
-    return (g_app_in_background != 0 || g_screen_awake == 0);
-}
+
+
 
 // iOS 27 Terminus: on background/screen sleep, install the persistent helper
 // while the local KRW is still available. The helper waits for this process to
@@ -4188,101 +4158,29 @@ static void settings_install_terminus_helper_for_background(void)
     (void)terminus_backend_install_helper();
 }
 
-// Detach the KRW sockets to launchd on backgrounding so the primitive survives
-// device sleep (a session still held live by a suspended Cyanide dies across
-// sleep; one resting only in launchd's fileports does not). Live loops must be
-// stopped first: early_kread/kwrite abort hard if their socket fd disappears
-// mid-op. Falls back to the plain filter park when detach isn't available
-// (launchd not yet anchoring, or no live session).
+
+// Drain app-owned remote calls, then arrange Terminus helper recovery.
 void settings_detach_krw_for_background(void)
 {
     if (!g_kexploit_done) return;
-    // Round 25 (A): hold the exception-port teardown bypass for the WHOLE
-    // background-detach episode — the fastkill teardown below, the stop
-    // request, the gate drain-wait, and the detach itself. The bypass is
-    // PER-THREAD (owner model, F-04/F-07): excport_gate_blocked_for_caller()
-    // admits only exception-port ops/signs issued on the thread that holds
-    // it, so this hold covers the teardown work THIS thread runs (and the
-    // destroy/abandon internals it calls, which nest — depth-counted). Any
-    // other thread — a live tweak call, or the first-port responder, which
-    // only replies own-state and never signs — stays refused behind the
-    // closed gate (the runningboardd ABBA window); its late traps fall back
-    // to replied-unmodified and are repaired by the teardown drain.
     excport_teardown_bypass_begin("background-detach");
-    // Round 6: a suspended app is SIGKILLed without applicationWillTerminate,
-    // so the warm fastkill session must not outlive ANY backgrounding or screen
-    // blank — its trapped thread, orphaned at app death, watchdogs launchd ~22 s
-    // later (panic-full-2026-09-29-195243: swipe-kill of the suspended app, no
-    // terminate cleanup ran). Tear it down HERE, while KRW is still live; the
-    // session is rebuilt LAZILY by the first kill after each foreground return
-    // (round 8: pre-warm removed — per-cycle hijack churn caused
-    // panic-full-2026-09-29-215904; self-parking inside launchd is infeasible
-    // on arm64e, see kFastKillSelfParking). Runs BEFORE the
-    // already-detached early return on purpose: the teardown force-reattaches
-    // idle-detached sockets, and the flow below then re-parks them — end state
-    // unchanged (sockets resting in launchd, filter parked).
     if (kFastKillTeardownOnBackground)
         pm_teardown_fastkill_session_for_terminate("backgrounding/screen-blank");
-    if (kernel_session_sockets_detached()) {
-        // The idle parker already handed the fds over; nothing left to do.
-        printf("[SETTINGS] background: KRW already detached to launchd\n");
-        excport_teardown_bypass_end("background-detach");
-        return;
-    }
     settings_request_all_live_loops_stop("background KRW detach");
     settings_wait_live_loops_stopped_for_switch("background KRW detach");
-    // A Process Viewer launchd kill (or its one-time warm-up hijack) is NOT a
-    // registered live loop, so the wait above does not cover it. Detaching the
-    // KRW sockets underneath an in-flight hijack strands a corrupted thread
-    // inside launchd and black-screens the device (live 9.log; and live 10.log
-    // 17:50:30 proved a drain-wait alone still races the NEXT acquisition —
-    // the kill acquired the guard in the same millisecond the detach ran).
-    //
-    // Gate protocol: CLOSE the detach gate first — new RemoteCall acquisitions
-    // fail-fast from here, so no kill can slip into the drain→detach gap —
-    // then wait (bounded; warm-up is ~2 s) for the in-flight op to finish
-    // restoring launchd's thread, then detach while the gate is still held.
-    // If it can't finish in 4 s, DO NOT detach: the SOF_NODEFUNCT-parked
-    // primitive survives backgrounding in-process, and the in-flight op keeps
-    // the sockets it needs to put launchd's thread back.
     remote_call_request_stop("background KRW detach");
     if (remote_call_detach_gate_acquire(4000, "background KRW detach")) {
-        if (krw_persistence_detach_for_background()) {
-            printf("[SETTINGS] background: KRW sockets detached to launchd\n");
-        } else {
-            bool parked = kernel_session_preserve();
-            printf("[SETTINGS] background: detach unavailable; filter park=%d\n", parked);
-        }
+        // The backend owns the carrier. No application socket detach is needed.
         remote_call_detach_gate_release("background KRW detach (done)");
     } else {
-        bool parked = kernel_session_preserve();
-        printf("[SETTINGS] background: RemoteCall STILL in flight after 4 s — "
-               "SKIPPING detach (parked=%d); KRW stays in-process so the "
-               "hijacked launchd thread can be restored\n", parked);
+        printf("[SETTINGS] background: remote call still active; retaining Terminus carrier\n");
     }
     excport_teardown_bypass_end("background-detach");
-
     settings_install_terminus_helper_for_background();
 }
 
-// Deliberately does NOT pull the fds back on wake any more.
-//
-// It used to reattach eagerly, because the wake re-apply (StatBar and friends)
-// needed live fds. krw_lock_for_access() now re-makes them on the next kernel
-// access instead, so the eager version only put the primitive back in the
-// app's hands for no reason -- and that is where it dies. 20260916-134338 is
-// the whole story in one log: handed to launchd at 13:43:44, survived the
-// screen sleeping at 13:43:46, then reattached on wake at 13:46:11 with
-// nothing asking for it, and was dead by 13:50:31. The next Run re-exploited.
-//
-// Leaving it detached costs one bootstrap_look_up on the next access and keeps
-// the primitive where it demonstrably survives.
-void settings_reattach_krw_for_foreground(void)
-{
-    if (!kernel_session_sockets_detached()) return;
-    printf("[SETTINGS] foreground: KRW left resting in launchd; "
-           "next kernel access re-makes the fds\n");
-}
+
+
 
 void settings_destroy_springboard_remote_call_sync(void)
 {
@@ -7528,7 +7426,7 @@ static BOOL settings_background_needs_keepalive(void)
            remote_call_helper_unaccounted_count() != 0 ||
            // Never blocks. A warm-up it reports as cold counts as in flight above.
            pm_fastkill_warm_session_hint() ||
-           (g_kexploit_done && !kernel_session_sockets_detached());
+           (g_kexploit_done);
 }
 
 // Releases Keep Alive after this many idle checks in a row (30 s), so a run's
@@ -8787,7 +8685,7 @@ void settings_daemons_read_async(BOOL allowFullExploit,
 NSDictionary *settings_kernel_access_status(void)
 {
     BOOL live = g_kexploit_done && kernel_session_active();
-    BOOL parked = krw_persistence_launchd_holds_krw() || krw_persistence_has_saved_recovery();
+    BOOL parked = krw_persistence_helper_available() || krw_persistence_has_saved_recovery();
     BOOL springboard = g_springboard_rc_ready != 0;
     NSString *state, *detail;
     if (live) {
@@ -13143,23 +13041,8 @@ static NSString *pm_chip_name(NSString *machine) {
 // block's authoritative re-check can reach it without duplicating logic.
 - (void)pm_presentKrwNotReadyUI
 {
-    // Detached-but-anchored (resting in launchd; reattach flapping or in
-    // progress) is NOT "gone": keep the current rows, show a neutral
-    // restoring state, and kick the silent restore — never empty the list
-    // or flash the arm cell for a transient (the "rearm during usage"
-    // complaint). Only genuinely-gone state falls through to the arm UI.
-    if (kernel_session_sockets_detached() &&
-        (krw_persistence_launchd_holds_krw() || krw_persistence_has_saved_recovery())) {
-        printf("[PROCMGR] refresh: skipped (KRW detached, anchored in "
-               "launchd — restoring)\n");
-        self.navigationItem.prompt = @"Restoring kernel access…";
-        [self.refreshControl endRefreshing];
-        // Round 8: routine restore must NOT flash "Arming kernel access…" —
-        // it goes through restoreKRWSilently (no arming state; the neutral
-        // prompt above stays). "Arming…" is reserved for an actual exploit.
-        if (!self.arming && !self.silentRestoring) [self restoreKRWSilently];
-        return;
-    }
+
+
     self.krwReady = NO;
     self.allProcs = @[];
     self.procs = @[];
@@ -13415,7 +13298,7 @@ static NSString *pm_chip_name(NSString *machine) {
         // after the idle worker notices — closing the window the viewer's steady
         // polling otherwise leaves open. (Detach-before-suspend still does the
         // real save; this just keeps the resting state safe in between.)
-        if (kernel_session_active() && !kernel_session_sockets_detached())
+        if (kernel_session_active())
             kernel_session_preserve();
         [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
             return [a[@"pid"] compare:b[@"pid"]];
@@ -14525,7 +14408,7 @@ static BOOL pm_with_launchd_session(const char *what, NSString **errorOut,
             g_pm_root_session_suspect = NO;
             block(gPMKillSession);
             ran = YES;
-            if (kernel_session_active() && !kernel_session_sockets_detached())
+            if (kernel_session_active())
                 kernel_session_preserve();
             if ([gPMKillSession isAnomalous] || g_pm_root_session_suspect) {
                 printf("[FILES] root: launchd session %s — tearing it down\n",
@@ -15387,7 +15270,7 @@ BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **err
            (unsigned long long)ms);
     // Park the RW filter right after our kernel accesses — same hygiene as the
     // reloadProcs poll — so the socket never rests armed between kills.
-    if (kernel_session_active() && !kernel_session_sockets_detached())
+    if (kernel_session_active())
         kernel_session_preserve();
 
     // Verdict with grace. The remote return slot is NOT proof (a wedged warm

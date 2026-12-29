@@ -5305,5 +5305,21 @@
       "VM_MIN_KERNEL_ADDRESS": 18446741874686296064,
       "VM_MAX_KERNEL_ADDRESS": 18446742974197923839
     }
+  ],
+  "retired_fields": [
+    "off_arm_saved_state64_lr",
+    "off_arm_saved_state64_pc",
+    "off_inpcb_inp_depend6_inp6_chksum",
+    "off_inpcb_inp_depend6_inp6_icmp6filt",
+    "off_inpcb_inp_list_le_next",
+    "off_inpcb_inp_pcbinfo",
+    "off_inpcb_inp_socket",
+    "off_inpcbinfo_ipi_zone",
+    "off_kalloc_type_view_kt_zv_zv_name",
+    "off_socket_so_background_thread",
+    "off_socket_so_flags",
+    "off_socket_so_proto",
+    "off_thread_guard_exc_info_code",
+    "off_vnode_v_nclinks_lh_first"
   ]
 }

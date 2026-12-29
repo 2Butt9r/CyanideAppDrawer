@@ -387,9 +387,6 @@ compute_extra_bullets() {
     if printf '%s\n' "$changed_files" | grep -Fxq 'Cyanide/LogTextView.m'; then
         add_bullet "Tighten Log tab typography for dense verbose traces" "log view"
     fi
-    if printf '%s\n' "$changed_files" | grep -Fxq 'Cyanide/tweaks/darksword_tweaks.m'; then
-        add_bullet "Improve Disable App Library handling with an iOS 17 fallback path" "darksword"
-    fi
     if printf '%s\n' "$changed_files" | grep -Fxq 'scripts/release.sh'; then
         add_bullet "Capture dirty submodule commits during release packaging" "release script"
     fi
@@ -442,7 +439,7 @@ CHANGELOG_PENDING_SKIP_LOG="$CHANGELOG_SKIP_LOG" \
 #     refreshes a build/Cyanide.ipa symlink. We build *before* committing so the
 #     actual IPA size can be baked into source.json in the same commit.
 # Build through the root ./build.sh, exactly like every tested build: Release,
-# ARCHS=arm64e, deployment target 16.0. Calling scripts/build.sh directly fell
+# ARCHS=arm64e, deployment target 27.0. Calling scripts/build.sh directly fell
 # back to the project defaults -- Debug (-O0, ~2x the code, differently timed
 # exploit/RemoteCall code) or, with CONFIG=Release, a fat arm64+arm64e binary
 # (v1.7.3's first upload) whose arm64 slice has no PAC and was never tested.
@@ -512,6 +509,7 @@ ver["version"]     = "$VERSION"
 # IPA under the same version (a replaced build) is never offered to people
 # who already have that version.
 ver["buildVersion"] = "$BUILD_VERSION"
+ver["minOSVersion"] = "27.0"
 ver["date"]        = "$RELEASE_DATE"
 ver["size"]        = $IPA_BYTES
 ver["downloadURL"] = "$DOWNLOAD_URL"

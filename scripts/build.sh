@@ -20,6 +20,20 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Both build entry points enforce the Terminus installation floor.
+export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-27.0}"
+if ! python3 - "$IPHONEOS_DEPLOYMENT_TARGET" <<'PY_MIN_OS'
+import re, sys
+version = sys.argv[1]
+if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", version):
+    sys.exit(1)
+sys.exit(0 if int(version.split(".")[0]) >= 27 else 1)
+PY_MIN_OS
+then
+    echo "error: Cyanide Terminus requires IPHONEOS_DEPLOYMENT_TARGET >= 27.0" >&2
+    exit 1
+fi
+
 BUILD_VERSION=""
 if [ -f "$PWD/Cyanide.xcodeproj/project.pbxproj" ]; then
     BUILD_VERSION="$(grep -m1 'MARKETING_VERSION' "$PWD/Cyanide.xcodeproj/project.pbxproj" \
@@ -162,7 +176,7 @@ if [ "$SDK_PLATFORM" = "iphonesimulator" ]; then
 fi
 
 if [ "$SCHEME" = "CyanideVPhone" ]; then
-    VPHONE_BRIDGE_SRC="$PWD/vphone-assets/vphone_springboard_bridge.dylib"
+    VPHONE_BRIDGE_SRC="$PWD/build/vphone-bridge/vphone_springboard_bridge.dylib"
     VPHONE_BRIDGE_SOURCE="$PWD/vphone-assets/vphone_springboard_bridge.m"
     VPHONE_BRIDGE_DST="$APP_PATH/vphone_springboard_bridge.dylib"
     if [ -f "$VPHONE_BRIDGE_SOURCE" ]; then
@@ -172,7 +186,7 @@ if [ "$SCHEME" = "CyanideVPhone" ]; then
         mkdir -p "$VPHONE_BRIDGE_BUILD"
         xcrun --sdk iphoneos clang -arch arm64 \
             -isysroot "$VPHONE_BRIDGE_SDK" \
-            -miphoneos-version-min=15.0 \
+            -miphoneos-version-min="$IPHONEOS_DEPLOYMENT_TARGET" \
             -dynamiclib \
             "$VPHONE_BRIDGE_SOURCE" \
             -framework Foundation -framework CoreFoundation -lobjc \
@@ -180,7 +194,7 @@ if [ "$SCHEME" = "CyanideVPhone" ]; then
             -o "$VPHONE_BRIDGE_BUILD/vphone_springboard_bridge.arm64.dylib"
         xcrun --sdk iphoneos clang -arch arm64e \
             -isysroot "$VPHONE_BRIDGE_SDK" \
-            -miphoneos-version-min=15.0 \
+            -miphoneos-version-min="$IPHONEOS_DEPLOYMENT_TARGET" \
             -dynamiclib \
             "$VPHONE_BRIDGE_SOURCE" \
             -framework Foundation -framework CoreFoundation -lobjc \
