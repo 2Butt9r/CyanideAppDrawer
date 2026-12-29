@@ -10,6 +10,7 @@
 #import "SceneDelegate.h"
 #import "Localization/CyanideLanguage.h"
 #import "SettingsViewController.h"
+#import "utils/legacy_release.h"
 #import "kexploit/terminus_backend.h"
 #import "kexploit/os_version_gate.h"
 #import "kexploit/terminus_prober.h"
@@ -18,10 +19,9 @@
 
 // On an unsupported iOS version or device nothing of Cyanide runs: not the
 // app delegate (exploit auto-run, kernel setup), not the settings screen.
-// Only this screen, with the reason. The app is built for iOS 16 and up so
-// iOS 16 gets here at all (frameworks newer than that are linked weakly);
-// installers that skip the minimum version check let it install there, and
-// it used to crash at launch.
+// Only this screen, with the reason. The app is built for iOS 17 and up so
+// people on the versions Cyanide 1.x covers get here and are sent to it. The
+// download source still lists iOS 27.0 (scripts/release.sh).
 
 @interface CYUnsupportedViewController : UIViewController
 @end
@@ -43,7 +43,10 @@
     const BOOL experimental = terminus_backend_experimental_available();
 
     UILabel *title = [UILabel new];
-    title.text = experimental ? @"Not Tested Yet" : @"Not Supported";
+    // Older iOS that the separate Cyanide 1.x covers: send people there.
+    const BOOL legacy = !experimental && settings_legacy_release_supported();
+    title.text = experimental ? @"Not Tested Yet"
+        : legacy ? @"You Need Cyanide 1.x" : @"Not Supported";
     title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
     title.adjustsFontForContentSizeCategory = YES;
 
@@ -61,6 +64,7 @@
     NSString *outcome = settings_unsupported_may_change()
         ? @"\n\nCyanide can't run on this device yet."
         : @"\n\nCyanide can't run here. Please uninstall it.";
+    if (legacy) outcome = @"\n\nInstalling it replaces this app.";   // same bundle identifier
     message.text = [settings_unsupported_message()
         stringByAppendingString:experimental ? @"" : outcome];
     message.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -78,6 +82,15 @@
         [enable addTarget:self action:@selector(enableExperimental:)
          forControlEvents:UIControlEventTouchUpInside];
         [views addObject:enable];
+    }
+    if (legacy) {
+        UIButton *get = [UIButton buttonWithType:UIButtonTypeSystem];
+        UIButtonConfiguration *cfg = [UIButtonConfiguration filledButtonConfiguration];
+        cfg.title = @"Get Cyanide 1.x";
+        get.configuration = cfg;
+        [get addTarget:self action:@selector(openLegacyRelease:)
+      forControlEvents:UIControlEventTouchUpInside];
+        [views addObject:get];
     }
     if (settings_unsupported_may_change()) {
         // iOS 27: support is added per device/build. Let the owner hand a
@@ -160,6 +173,12 @@
         exit(0);
     }]];
     [self presentViewController:ac animated:YES completion:nil];
+}
+
+- (void)openLegacyRelease:(UIButton *)sender
+{
+    [UIApplication.sharedApplication openURL:[NSURL URLWithString:@CYANIDE_LEGACY_RELEASE_URL]
+                                     options:@{} completionHandler:nil];
 }
 
 - (void)shareDeviceInfo:(UIButton *)sender

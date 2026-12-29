@@ -4,6 +4,7 @@
 //
 
 #include <stdatomic.h>
+#import "utils/legacy_release.h"
 #import "SettingsViewController.h"
 #import "ProcessTelemetryViewController.h"
 #import "ios27_availability.h"
@@ -3080,6 +3081,14 @@ BOOL settings_unsupported_may_change(void)
            settings_compare_system_version(@"27.2.1") != NSOrderedDescending;
 }
 
+BOOL settings_legacy_release_supported(void)
+{
+    char machine[64] = {0};
+    size_t machineSize = sizeof(machine) - 1;
+    if (sysctlbyname("hw.machine", machine, &machineSize, NULL, 0) != 0) return NO;
+    return CyanideLegacyReleaseSupports(UIDevice.currentDevice.systemVersion.UTF8String, machine);
+}
+
 NSString *settings_unsupported_message(void)
 {
     NSString *version = UIDevice.currentDevice.systemVersion ?: @"unknown";
@@ -3116,6 +3125,12 @@ NSString *settings_unsupported_message(void)
              "has kernel offsets for. This one isn't included yet.\n\n"
              "The supported list is at github.com/kolbicz/Cyanide-terminus.",
             machine, version, build];
+    }
+    if (settings_legacy_release_supported()) {
+        return [NSString stringWithFormat:
+            @"This is Cyanide Terminus. It only runs on iOS 27.0 to 27.2.1.\n\n"
+             "Your device has iOS %@. Please use Cyanide 1.x instead: "
+             "github.com/kolbicz/Cyanide", version];
     }
     return [NSString stringWithFormat:
         @"Not supported on iOS %@.\n\nThis version of Cyanide needs iOS or iPadOS 27.0 to 27.2.1.", version];

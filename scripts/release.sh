@@ -511,9 +511,12 @@ ver["version"]     = "$VERSION"
 ver["buildVersion"] = "$BUILD_VERSION"
 with open("$APP_PATH/Info.plist", "rb") as bundle_plist:
     minimum = plistlib.load(bundle_plist)["MinimumOSVersion"]
-if int(minimum.split(".")[0]) < 27:
-    raise SystemExit("Cyanide Terminus cannot publish an IPA targeting an OS below 27.0")
-ver["minOSVersion"] = minimum
+# The IPA installs from 17.0 to show the Cyanide 1.x referral. The feed stays at
+# 27.0: both apps share a bundle identifier, so offering this one on older iOS
+# would replace a working Cyanide 1.x.
+if minimum != "17.0":
+    raise SystemExit("Cyanide Terminus must be built for iOS 17.0, not " + minimum)
+ver["minOSVersion"] = "27.0"
 ver["date"]        = "$RELEASE_DATE"
 ver["size"]        = $IPA_BYTES
 ver["downloadURL"] = "$DOWNLOAD_URL"
