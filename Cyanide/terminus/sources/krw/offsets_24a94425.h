@@ -1486,10 +1486,12 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
              *     stores in the guard AST path.
              * p_comm is at +0x55c and the 32-byte p_name at +0x56d; use
              * p_comm (always populated, 17 bytes) rather than p_name.
-             * allproc: no direct allproc consumer was found in this cache;
-             * keep it zero and use the verified PID hash path.  The
-             * by-name fallback therefore requires --rc-target-pid. */
-            offsets.allproc = 0;
+             * allproc: 0xfffffff00ad74580, from the proc_iterate
+             * allproc/zombproc loops in this exact kernelcache (zombies are
+             * walked from the adjacent 0xfffffff00ad74588 head), from
+             * kolbicz/Cyanide-terminus #159 by @KirillxC; live-verified on
+             * iPhone14,4/24A446 (sandbox escape and OTA writes). */
+            offsets.allproc = UINT64_C(0xfffffff00ad74580);
             offsets.pid_hash_descriptor = UINT64_C(0xfffffff00adb41f8);
             offsets.platform_task_policy = 0;
             offsets.proc_pid_hash_link = 0xa0;
@@ -1787,6 +1789,11 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             // shared_region_update_task stores the 32-bit slide at +0x640
             // on this build; the inherited +0x644 reads zero.
             offsets.task_shared_region_slide = 0x640;
+            // proc+0x56d is p_name on this kernel (the fatal-signal
+            // initproc check reads that string); Cyanide's by-name lookup
+            // wants p_comm, 17 bytes before it at +0x55c, as on the other
+            // 24B156 rows. kolbicz/Cyanide-terminus #103.
+            offsets.proc_name = 0x55c;
             offsets.thread_control_port = 0x458;
             offsets.thread_t_tro = 0x420;
             offsets.thread_task_threads = 0x410;

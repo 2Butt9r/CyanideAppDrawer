@@ -77,6 +77,7 @@ CASES = [("iPhone12,1", "24B156", "27.2.1", LIGHTNING, A13), ("iPhone12,3", "24B
          ("iPhone17,3", "24B156", "27.2.1", NEW, A18), ("iPhone17,4", "24B156", "27.2.1", NEW, A18),
          ("iPhone17,5", "24B156", "27.2.1", NEW, A18),
          ("iPhone18,5", "24B156", "27.2.1", NEW, A19),
+         ("iPhone18,3", "24B156", "27.2.1", NEW, A19_PCOMM),
          ("iPhone19,2", "24B156", "27.2.1", NEW, A20), ("iPhone19,3", "24B156", "27.2.1", NEW, A20),
          ("iPhone19,7", "24B156", "27.2.1", NEW, A20)]
 # iOS 27.0 (24A437) and its RC (24A435) use the 27.0.1 rows, except on phones that are
