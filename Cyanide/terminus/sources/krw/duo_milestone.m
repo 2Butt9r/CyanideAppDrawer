@@ -11397,6 +11397,20 @@ static BOOL RCDuoGeneralRunLoop(
             @"general-session:loop-run");
 }
 
+/*
+ * How long the live pump lets SpringBoard run before it takes the thread back.
+ * Starts at base after a remote call and doubles while no call comes in: an
+ * idle live tweak then costs about five stops a second instead of thirty. The
+ * limit is also the longest a new call can wait for its turn.
+ */
+enum { RCDuoLivePumpMaxMs = 200 };
+static unsigned RCDuoLivePumpNextSlice(unsigned previous, unsigned base) {
+    if (!base) base = 25;
+    if (!previous || previous < base) return base;
+    return previous >= RCDuoLivePumpMaxMs / 2 ? RCDuoLivePumpMaxMs
+                                             : previous * 2;
+}
+
 static BOOL RCDuoGeneralSessionLoop(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -11460,6 +11474,9 @@ static BOOL RCDuoGeneralSessionLoop(
     pthread_cond_broadcast(&gRCDuoGeneral.cond);
     pthread_mutex_unlock(&gRCDuoGeneral.mutex);
 
+    unsigned pumpLastMs = 0;
+    uint64_t pumpSlices = 0, pumpEarly = 0;
+
     RCLog(logger,
           @"RC DUO GENERAL_READY pid=%d gadget=0x%016llx arg=x%u",
           (int)targetPID, gadget, (unsigned)gadgetArg);
@@ -11494,7 +11511,8 @@ static BOOL RCDuoGeneralSessionLoop(
                     break;
                 if (holdLeft > 0) {
                     pumpSlice = YES;
-                    pumpMs = gRCDuoGeneral.livePumpMs ?: 25;
+                    pumpMs = RCDuoLivePumpNextSlice(pumpLastMs,
+                                                    gRCDuoGeneral.livePumpMs);
                 }
                 break;
             }
@@ -11516,15 +11534,24 @@ static BOOL RCDuoGeneralSessionLoop(
             pthread_mutex_unlock(&gRCDuoGeneral.mutex);
             uint64_t reason = 0;
             NSError *pumpError = nil;
+            const uint64_t pumpStart = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
             BOOL ok = RCDuoGeneralRunLoop(signer, targetThread,
                 targetOriginalOptions, exceptionPort, pending, pendingActive,
                 &release, pumpMs, &reason, logger, &pumpError);
             BOOL targetLost = !*pendingActive ||
                 atomic_load(&gRCDuoTargetLoss) != KRWDuoSessionLossNone;
             if (ok && !targetLost) {
+                const uint64_t pumpEnd = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+                pumpLastMs = pumpMs;
+                pumpSlices++;
                 /* The root run loop serviced the watchdog and any pending UI
-                 * work, so this hold starts over. */
-                gRCDuoHeldSinceNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+                 * work, so this hold starts over. A run loop that returned at
+                 * once served nothing: the time held then keeps counting, and
+                 * the hold limit checks the main queue for real. */
+                if ((pumpEnd - pumpStart) / 1000000ULL >= pumpMs / 2)
+                    gRCDuoHeldSinceNs = pumpEnd;
+                else
+                    pumpEarly++;
                 continue;
             }
             NSError *fatal = pumpError ?: RCError(234,
@@ -11568,6 +11595,7 @@ static BOOL RCDuoGeneralSessionLoop(
             pthread_mutex_unlock(&gRCDuoGeneral.mutex);
             break;
         }
+        pumpLastMs = 0;
         kind = gRCDuoGeneral.commandKind;
         memcpy(name, gRCDuoGeneral.name, sizeof(name));
         address = gRCDuoGeneral.address;
@@ -11675,6 +11703,10 @@ static BOOL RCDuoGeneralSessionLoop(
         if (lost) break;
     }
     gRCDuoHoldLimitActive = NO;
+    if (pumpSlices) {
+        RCLog(logger, @"RC DUO GENERAL_PUMP slices=%llu early=%llu",
+              pumpSlices, pumpEarly);
+    }
     if (lost) {
         RCLog(logger, @"RC DUO GENERAL_LOST reason=%d held_s=%.1f",
               atomic_load(&gRCDuoTargetLoss), RCDuoHeldSeconds());
@@ -12985,13 +13017,14 @@ void krw_duo_general_set_live_pump(BOOL enabled, unsigned sliceMs) {
     pthread_mutex_lock(&gRCDuoGeneral.mutex);
     if (enabled) {
         if (sliceMs < 5) sliceMs = 5;
-        if (sliceMs > 200) sliceMs = 200;
-        gRCDuoGeneral.livePump = YES;
+        if (sliceMs > RCDuoLivePumpMaxMs) sliceMs = RCDuoLivePumpMaxMs;
         gRCDuoGeneral.livePumpMs = sliceMs;
-    } else {
-        gRCDuoGeneral.livePump = NO;
     }
-    pthread_cond_broadcast(&gRCDuoGeneral.cond);
+    /* Asked for once a second: only a change has to wake the session. */
+    if (gRCDuoGeneral.livePump != enabled) {
+        gRCDuoGeneral.livePump = enabled;
+        pthread_cond_broadcast(&gRCDuoGeneral.cond);
+    }
     pthread_mutex_unlock(&gRCDuoGeneral.mutex);
 }
 

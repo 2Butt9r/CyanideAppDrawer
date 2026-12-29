@@ -8,6 +8,8 @@ watchdog release is the only time SpringBoard's run loop runs. Only a local
 Duo session on a target that can run the loop on request may offer them.
 """
 import pathlib
+import subprocess
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -73,10 +75,8 @@ class LiveSessionPumpTests(unittest.TestCase):
         session = body(self.duo, "static BOOL RCDuoGeneralSessionLoop(")
         self.assertIn("gRCDuoGeneral.livePump && release.usable", session)
         self.assertIn("RCDuoGeneralRunLoop(", session)
-        self.assertIn("gRCDuoHeldSinceNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);", session)
         setter = body(self.duo, "void krw_duo_general_set_live_pump(BOOL enabled, unsigned sliceMs)")
-        self.assertIn("gRCDuoGeneral.livePump = YES;", setter)
-        self.assertIn("gRCDuoGeneral.livePump = NO;", setter)
+        self.assertIn("gRCDuoGeneral.livePump = enabled;", setter)
         start = body(self.duo, "BOOL krw_duo_general_session_start_for_process(const char *processName,")
         self.assertIn("gRCDuoGeneral.livePump = NO;", start)
 
@@ -86,32 +86,90 @@ class LiveSessionPumpTests(unittest.TestCase):
         self.assertIn("krw_duo_general_set_live_pump(enabled, sliceMs)", wrapper)
         self.assertIn("terminus_backend_is_helper_client()", wrapper)
 
-        helper = body(self.settings, "static void settings_terminus_live_pump_set(BOOL enabled)")
-        self.assertIn("remote_call_set_live_main_loop_pump(enabled, 25)", helper)
-        self.assertIn("settings_terminus_live_pump_set(YES)", self.settings)
-        self.assertIn("settings_terminus_live_pump_set(NO)", self.settings)
-
         arm = body(self.settings, "static void settings_arm_terminus_live_duo_session(void)")
         self.assertIn("kSettingsKeepAlive", arm)
         self.assertIn("ds_keepalive_apply_enabled(YES)", arm)
-        self.assertIn("settings_terminus_live_pump_set(YES)", arm)
+        self.assertIn("settings_terminus_live_pump_refresh();", arm)
         bg = self.settings[self.settings.index("void settings_application_did_enter_background(void)"):]
         self.assertIn("settings_arm_terminus_live_duo_session();", bg)
         # Backgrounding and a run that finishes while already minimized.
         self.assertGreaterEqual(
             self.settings.count("settings_arm_terminus_live_duo_session();"), 2)
 
-    def test_pump_covers_resign_active_and_stops_when_active_again(self):
+    def test_lifecycle_refreshes_the_pump_and_never_forces_it_off(self):
         self.assertIn("void settings_application_will_resign_active(void);", self.settings_h)
         resign = body(self.settings, "void settings_application_will_resign_active(void)")
-        self.assertIn("TerminusDuoLiveSessionSupported()", resign)
-        self.assertIn("settings_has_persistent_springboard_remote_call_user()", resign)
-        self.assertIn("settings_terminus_live_pump_set(YES)", resign)
+        self.assertLess(resign.index("g_terminus_app_inactive = 1;"),
+                        resign.index("settings_terminus_live_pump_refresh();"))
         active = body(self.settings, "void settings_application_did_become_active(void)")
-        self.assertLess(active.index("g_app_in_background = 0;"),
-                        active.index("settings_terminus_live_pump_set(NO);"))
+        self.assertLess(active.index("g_terminus_app_inactive = 0;"),
+                        active.index("settings_terminus_live_pump_refresh();"))
+        # The rule is the only place that switches the pump.
+        self.assertEqual(self.settings.count("remote_call_set_live_main_loop_pump("), 1)
         self.assertIn("settings_application_will_resign_active();", self.appdelegate)
         self.assertIn("settings_application_will_resign_active();", self.scenedelegate)
+        opened = body(self.settings, "static BOOL settings_ensure_springboard_remote_call_locked(void)\n{")
+        self.assertIn("settings_terminus_live_pump_watch_start();", opened)
+
+    def run_c(self, source):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, exe = pathlib.Path(tmp, "t.c"), pathlib.Path(tmp, "t")
+            src.write_text(source)
+            subprocess.run(["clang", "-Wall", "-Werror", "-o", exe, src], check=True)
+            return subprocess.run([exe], check=True, capture_output=True, text=True).stdout
+
+    def test_springboard_runs_whenever_a_live_tweak_holds_it(self):
+        rule = body(self.settings, "static BOOL settings_terminus_live_pump_needed(void)")
+        out = self.run_c("""
+#include <stdio.h>
+typedef int BOOL;
+#define YES 1
+#define NO 0
+enum { kSettingsLockFree, kSettingsLockAction, kSettingsLockRun };
+static int g_springboard_rc_ready, g_settings_actions_running,
+           g_app_in_background, g_terminus_app_inactive, loops, persistent;
+static BOOL settings_any_registered_live_loop_running(void) { return loops; }
+static BOOL settings_has_persistent_springboard_remote_call_user(void) { return persistent; }
+""" + rule + """
+static void t(int ready, int loop, int keep, int lock, int bg, int inactive) {
+    g_springboard_rc_ready = ready; loops = loop; persistent = keep;
+    g_settings_actions_running = lock; g_app_in_background = bg;
+    g_terminus_app_inactive = inactive;
+    printf("%d", settings_terminus_live_pump_needed());
+}
+int main(void) {
+    t(1,1,0,0,0,0); t(1,0,1,0,0,0); t(1,1,0,1,0,0); /* Cyanide in front */
+    t(1,1,0,0,1,1); t(1,1,0,2,1,1); t(1,1,0,2,0,1); /* minimized, also in a run */
+    printf(" ");
+    t(1,1,0,2,0,0);   /* run with Cyanide in front */
+    t(1,0,0,0,0,0);   /* no live tweak */
+    t(0,1,1,0,1,1);   /* no SpringBoard session */
+}
+""")
+        self.assertEqual(out, "111111 000")
+
+    def test_slices_grow_while_idle_and_restart_after_a_call(self):
+        fn = body(self.duo, "static unsigned RCDuoLivePumpNextSlice(unsigned previous, unsigned base)")
+        out = self.run_c("#include <stdio.h>\nenum { RCDuoLivePumpMaxMs = 200 };\n" + fn + """
+int main(void) {
+    unsigned ms = 0;
+    for (int i = 0; i < 6; i++) printf("%u ", ms = RCDuoLivePumpNextSlice(ms, 25));
+    printf("%u %u %u", RCDuoLivePumpNextSlice(0, 25), RCDuoLivePumpNextSlice(0, 0),
+           RCDuoLivePumpNextSlice(150, 200));
+}
+""")
+        self.assertEqual(out, "25 50 100 200 200 200 25 25 200")
+        session = body(self.duo, "static BOOL RCDuoGeneralSessionLoop(")
+        self.assertIn("enum { RCDuoLivePumpMaxMs = 200 };", self.duo)
+        self.assertLess(session.index("pumpLastMs = 0;\n        kind = "),
+                        session.index("switch (kind)"))
+
+    def test_an_early_return_does_not_restart_the_hold_time(self):
+        session = body(self.duo, "static BOOL RCDuoGeneralSessionLoop(")
+        self.assertIn("""if ((pumpEnd - pumpStart) / 1000000ULL >= pumpMs / 2)
+                    gRCDuoHeldSinceNs = pumpEnd;
+                else
+                    pumpEarly++;""", session)
 
 
 if __name__ == "__main__":

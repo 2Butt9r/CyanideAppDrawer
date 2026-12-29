@@ -3,6 +3,7 @@
 //  Cyanide
 //
 
+#include <stdatomic.h>
 #import "SettingsViewController.h"
 #import "ProcessTelemetryViewController.h"
 #import "ios27_availability.h"
@@ -3519,6 +3520,8 @@ static BOOL settings_ensure_kexploit_recovery_only(void)
 
 static NSString * const kSettingsVerboseLoggingEnabled;
 
+static void settings_terminus_live_pump_watch_start(void);
+
 static BOOL settings_ensure_springboard_remote_call_locked(void)
 {
     r_settle_set_mode((int)[[NSUserDefaults standardUserDefaults] integerForKey:kSettingsRemoteSettleMode]);
@@ -3622,6 +3625,7 @@ static BOOL settings_ensure_springboard_remote_call_locked(void)
             settings_notify_remote_call_state_changed();
             log_user("[SESSION] Duo SpringBoard session opened (pid=%d)\n",
                      remote_call_current_pid());
+            settings_terminus_live_pump_watch_start();
             return YES;
         }
         log_user("[SESSION] Duo SpringBoard session failed: %s\n",
@@ -7523,15 +7527,54 @@ static void settings_terminus_close_for_background(void)
     });
 }
 
-// The local Duo session traps SpringBoard's main thread. While Cyanide is
-// minimized, let that thread run the main run loop between remote calls so
-// live tweaks remain usable instead of freezing SpringBoard until the
-// watchdog release. Only a session that will stay open for a live tweak
-// needs this; a one-shot run still uses the session's normal hold/release.
-static void settings_terminus_live_pump_set(BOOL enabled)
+// The local Duo session traps SpringBoard's main thread. A session that stays
+// open for a live tweak lets that thread run the main run loop between remote
+// calls. That matters with Cyanide in front too: SpringBoard handles the Home
+// gesture, Control Center and notifications, and would otherwise answer only
+// in the hold limit's breaks (3 s in every 15).
+static volatile int g_terminus_app_inactive = 0;
+
+static BOOL settings_terminus_live_pump_needed(void)
 {
-    if (!remote_call_duo_session_active()) return;
-    remote_call_set_live_main_loop_pump(enabled, 25);
+    // Another process' session (CarPlay, thermalmonitord) is not pumped.
+    if (!g_springboard_rc_ready) return NO;
+    if (!settings_any_registered_live_loop_running() &&
+        !settings_has_persistent_springboard_remote_call_user()) return NO;
+    // A run with Cyanide in front keeps the usual hold and release, so
+    // SpringBoard doesn't change between the calls of one step.
+    return g_settings_actions_running != kSettingsLockRun ||
+           g_app_in_background || g_terminus_app_inactive;
+}
+
+static void settings_terminus_live_pump_refresh(void)
+{
+    if (!TerminusDuoLiveSessionSupported() ||
+        !remote_call_duo_session_active()) return;
+    static _Atomic int lastLogged = 0;
+    BOOL needed = settings_terminus_live_pump_needed();
+    remote_call_set_live_main_loop_pump(needed, 25);
+    if (atomic_exchange(&lastLogged, needed ? 1 : 0) != (needed ? 1 : 0))
+        printf("[LIVE] SpringBoard run loop between calls: %s (background=%d inactive=%d)\n",
+               needed ? "on" : "off", g_app_in_background, g_terminus_app_inactive);
+}
+
+// Live tweaks start and stop from many places (runs, switches, wake-ups), so
+// the state is checked once a second for as long as the session is open.
+static _Atomic uint64_t g_terminus_live_pump_watch = 0;
+
+static void settings_terminus_live_pump_watch_tick(uint64_t generation)
+{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)NSEC_PER_SEC),
+                   dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (generation != g_terminus_live_pump_watch || !g_springboard_rc_ready) return;
+        settings_terminus_live_pump_refresh();
+        settings_terminus_live_pump_watch_tick(generation);
+    });
+}
+
+static void settings_terminus_live_pump_watch_start(void)
+{
+    settings_terminus_live_pump_watch_tick(++g_terminus_live_pump_watch);
 }
 
 // A live tweak keeps the Duo SpringBoard session open. While Cyanide may be
@@ -7550,7 +7593,7 @@ static void settings_arm_terminus_live_duo_session(void)
         log_user("[LIVE] Live tweaks need Keep Alive in the background. It has been turned back on.\n");
     }
     ds_keepalive_apply_enabled(YES);
-    settings_terminus_live_pump_set(YES);
+    settings_terminus_live_pump_refresh();
 }
 
 // Keep the main run loop going as soon as Cyanide stops being the active app.
@@ -7559,11 +7602,8 @@ static void settings_arm_terminus_live_duo_session(void)
 // front of it.
 void settings_application_will_resign_active(void)
 {
-    if (!TerminusDuoLiveSessionSupported() ||
-        !remote_call_duo_session_active()) return;
-    if (!settings_any_registered_live_loop_running() &&
-        !settings_has_persistent_springboard_remote_call_user()) return;
-    settings_terminus_live_pump_set(YES);
+    g_terminus_app_inactive = 1;
+    settings_terminus_live_pump_refresh();
 }
 
 void settings_application_did_enter_background(void)
@@ -7682,7 +7722,7 @@ void settings_application_will_enter_foreground(void)
     // gate is a lifecycle fact, not a foreground-work item: open it (and
     // clear the background flag) unconditionally, then gate the rest.
     g_app_in_background = 0;
-    settings_terminus_live_pump_set(NO);
+    settings_terminus_live_pump_refresh();
     // Round 35: open the activation settle window — a fresh SpringBoard hijack
     // defers until it elapses (runningboardd task_policy_set ABBA avoidance).
     g_activation_settle_until_ns = settings_settle_until_after_activation();
@@ -9121,7 +9161,8 @@ void settings_application_did_become_active(void)
     // Round 31: same reorder as will_enter_foreground — the gate re-open must
     // not depend on the UIApplicationState early return.
     g_app_in_background = 0;
-    settings_terminus_live_pump_set(NO);
+    g_terminus_app_inactive = 0;
+    settings_terminus_live_pump_refresh();
     // Round 35: refresh the activation settle window (covers launch, where
     // didBecomeActive fires without a prior willEnterForeground).
     g_activation_settle_until_ns = settings_settle_until_after_activation();
@@ -12057,6 +12098,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             settings_reconcile_applied_from_defaults();
             if (g_app_in_background)
                 settings_arm_terminus_live_duo_session();
+            else
+                settings_terminus_live_pump_refresh();
             // Auto-retry: a clean KRW-acquire miss is fully re-entrant in the
             // same boot, so instead of reporting failure, re-enter the chain
             // until it lands or the attempt cap is hit. No completion posts
