@@ -12,6 +12,15 @@
 #import "../tweaks/RepoTweaks.h"
 #import "../tweaks/remote_objc.h"
 #import "../LogTextView.h"
+#import <sys/sysctl.h>
+
+static NSString *home_sysctl_string(const char *name)
+{
+    char value[128] = {0};
+    size_t size = sizeof(value) - 1;
+    if (sysctlbyname(name, value, &size, NULL, 0) != 0 || !value[0]) return nil;
+    return [NSString stringWithUTF8String:value];
+}
 
 static NSString * const kGitHubIssuesURL = @"https://github.com/kolbicz/Cyanide-terminus/issues";
 static NSString * const kGitHubRepoURL   = @"https://github.com/kolbicz/Cyanide-terminus";
@@ -218,6 +227,21 @@ static const BOOL kHomeToolsAvailable = NO;
     sub.numberOfLines = 0;
     [hero addSubview:sub];
 
+    UIDevice *device = UIDevice.currentDevice;
+    NSString *model = home_sysctl_string("hw.machine") ?: device.model;
+    NSString *os = device.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"iPadOS" : @"iOS";
+    NSString *build = home_sysctl_string("kern.osversion");
+    UILabel *deviceInfo = [[UILabel alloc] init];
+    deviceInfo.translatesAutoresizingMaskIntoConstraints = NO;
+    deviceInfo.text = build.length
+        ? [NSString stringWithFormat:@"%@ · %@ %@ (%@)", model, os, device.systemVersion, build]
+        : [NSString stringWithFormat:@"%@ · %@ %@", model, os, device.systemVersion];
+    deviceInfo.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
+    deviceInfo.textColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+    deviceInfo.textAlignment = NSTextAlignmentCenter;
+    deviceInfo.numberOfLines = 0;
+    [hero addSubview:deviceInfo];
+
     [NSLayoutConstraint activateConstraints:@[
         [icon.centerXAnchor  constraintEqualToAnchor:hero.centerXAnchor],
         [icon.topAnchor      constraintEqualToAnchor:hero.topAnchor constant:20.0],
@@ -231,7 +255,10 @@ static const BOOL kHomeToolsAvailable = NO;
         [sub.leadingAnchor  constraintEqualToAnchor:hero.leadingAnchor constant:16.0],
         [sub.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-16.0],
         [sub.topAnchor      constraintEqualToAnchor:tagline.bottomAnchor constant:4.0],
-        [sub.bottomAnchor   constraintEqualToAnchor:hero.bottomAnchor constant:-18.0],
+        [deviceInfo.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor constant:16.0],
+        [deviceInfo.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-16.0],
+        [deviceInfo.topAnchor constraintEqualToAnchor:sub.bottomAnchor constant:6.0],
+        [deviceInfo.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor constant:-18.0],
     ]];
 
     self.heroGrad = grad;
