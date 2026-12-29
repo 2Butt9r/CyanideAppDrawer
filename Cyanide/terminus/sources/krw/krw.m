@@ -489,14 +489,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     NSString *os = [machine.lowercaseString hasPrefix:@"ipad"] ?
         @"iPadOS" : @"iOS";
     NSString *imageBuild = build;
-    // Builds without a firmware image of their own use the image that carries
-    // their kernelcache: iPhone 11 on 27.2 reports 24B120 (OTA only; appledb
-    // lists it with a prerequisite build), but ships the 24B119
-    // kernelcache.release.iphone12b (Revealer-team/Terminus #62).
-    const char *aliasedBuild = KRWOffsetsBuild(machine.UTF8String,
-                                               build.UTF8String);
-    if (aliasedBuild && strcmp(aliasedBuild, build.UTF8String) != 0) {
-        imageBuild = @(aliasedBuild);
+    if ([machine isEqualToString:@"iPhone12,1"] &&
+        [build isEqualToString:@"24B120"]) {
+        // iPhone 11 on 27.2 reports 24B120 (OTA only; appledb lists it with a
+        // prerequisite build), but ships the 24B119
+        // kernelcache.release.iphone12b (Revealer-team/Terminus #62).
+        imageBuild = @"24B119";
     }
     if ([machine isEqualToString:@"iPhone19,4"] &&
         [build isEqualToString:@"24A94232"]) {
