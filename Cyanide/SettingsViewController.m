@@ -51,6 +51,7 @@
 #import "tweaks/snowboardlite.h"
 #import "tweaks/passcode_theme.h"
 #import "utils/file_access.h"
+#import "tweaks/file_protection.h"
 #import "tweaks/lock_duration.h"
 #import "tweaks/preference_switches.h"
 #import "utils/battery_log.h"
@@ -14964,11 +14965,16 @@ static BOOL pm_local_root_remove_app_xattr(NSString *path, const char *name, NSS
         if (errorOut) *errorOut = pm_local_errno_text("removexattr", errno);
         return NO;
     }
-    log_user("[LARA] removexattr %s failed errno=%d; trying temporary owner widen\n", cp, origErr);
+    log_user("[LARA] removexattr %s failed errno=%d flags=%#x; trying temporary owner/mode/flag widen\n",
+             cp, origErr, st.st_flags);
 
     mode_t origPerm = st.st_mode & 07777;
+    const unsigned int origLockFlags =
+        (unsigned int)(st.st_flags & cy_lock_flags_mask());
     BOOL modeWidened = NO, ownerWidened = NO;
     BOOL chownedBack = YES, chmoddedBack = YES;
+    BOOL flagsCleared = YES, flagsRestored = YES;
+    unsigned int clearedFlags = 0;
     int rc = -1, rmErr = 0;
     if (st.st_uid != getuid()) {
         if (terminus_apfs_chown(cp, getuid(), st.st_gid) != 0) {
@@ -14980,25 +14986,38 @@ static BOOL pm_local_root_remove_app_xattr(NSString *path, const char *name, NSS
     if ((origPerm & S_IWUSR) == 0) {
         if (terminus_apfs_chmod(cp, origPerm | S_IWUSR) == 0) modeWidened = YES;
     }
+    if (origLockFlags != 0) {
+        flagsCleared = cy_clear_lock_flags(cp, &clearedFlags);
+        if (!flagsCleared) {
+            log_user("[LARA] removexattr %s could not clear lock flags %#x errno=%d\n",
+                     cp, origLockFlags, errno);
+        }
+    }
     errno = 0;
     rc = removexattr(cp, name, XATTR_NOFOLLOW);
     rmErr = errno;
     if (rc != 0 && rmErr == ENOATTR) rc = 0;
 
+    // Restore the lock flags while the bundle is still owned by this app; the
+    // owner widening above is what lets lchflags() set them again.
+    if (clearedFlags != 0)
+        flagsRestored = cy_restore_lock_flags(cp, clearedFlags);
     if (modeWidened) chmoddedBack = (terminus_apfs_chmod(cp, origPerm) == 0);
     if (ownerWidened) chownedBack = (terminus_apfs_chown(cp, st.st_uid, st.st_gid) == 0);
 
     struct stat after;
     BOOL attrsRestored = (lstat(cp, &after) == 0) &&
         after.st_uid == st.st_uid && after.st_gid == st.st_gid &&
-        (after.st_mode & 07777) == origPerm && chownedBack && chmoddedBack;
+        (after.st_mode & 07777) == origPerm &&
+        (after.st_flags & cy_lock_flags_mask()) == origLockFlags &&
+        chownedBack && chmoddedBack && flagsRestored;
     BOOL gone = (getxattr(cp, name, NULL, 0, 0, XATTR_NOFOLLOW) < 0 && errno == ENOATTR);
 
     log_user("[LARA] removexattr %s rc=%d attrsRestored=%d xattrGone=%d\n", cp, rc, attrsRestored, gone);
     if (rc == 0 && gone && attrsRestored) return YES;
     if (errorOut) *errorOut = attrsRestored
         ? pm_local_errno_text("removexattr", rc == 0 ? ENOATTR : rmErr)
-        : @"The app bundle's owner/mode could not be verified after the attempt; restart and check the log.";
+        : @"The app bundle's owner/mode/flags could not be verified after the attempt; restart and check the log.";
     return NO;
 }
 

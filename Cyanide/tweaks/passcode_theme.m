@@ -23,6 +23,7 @@
 #import "../kexploit/vnode.h"
 #import "../utils/sandbox.h"
 #import "../utils/file_access.h"
+#import "../kexploit/terminus_backend.h"
 
 #import <errno.h>
 #import <fcntl.h>
@@ -93,16 +94,38 @@ static double pt_cache_now(void)
     return (double)clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000000000.0;
 }
 
-// Ownership and modes. On iOS 27 the keypad art belongs to mobile, as Cyanide
-// does, and the kernel inode writes aren't ported there: plain calls do.
+// Ownership and modes. The keypad art is usually mobile-owned, but its group
+// can differ from the app's. A plain chown/chmod is tried first; if the
+// process can't set the group (or the kernel refuses), the APFS inode helper
+// applies the same change. This is what keeps a temp file's identity equal to
+// the original without needing uid 0. Only with kernel access open: otherwise
+// the helper would take its pre-iOS 27 kernel path.
 static int pt_chmod(const char *path, mode_t mode)
 {
-    return file_access_applies() ? chmod(path, mode & 07777) : vnode_apfs_chmod(path, mode);
+    int rc = file_access_applies() ? chmod(path, mode & 07777) : vnode_apfs_chmod(path, mode);
+    if (rc != 0 && file_access_applies() && terminus_backend_is_ready()) {
+        int plainErrno = errno;
+        rc = vnode_apfs_chmod(path, mode);
+        if (rc != 0) {
+            log_user("[PASSCODE] chmod %s failed errno=%d; APFS fallback failed.\n",
+                     path, plainErrno);
+        }
+    }
+    return rc;
 }
 
 static int pt_chown(const char *path, uid_t uid, gid_t gid)
 {
-    return file_access_applies() ? chown(path, uid, gid) : vnode_apfs_chown(path, uid, gid);
+    int rc = file_access_applies() ? chown(path, uid, gid) : vnode_apfs_chown(path, uid, gid);
+    if (rc != 0 && file_access_applies() && terminus_backend_is_ready()) {
+        int plainErrno = errno;
+        rc = vnode_apfs_chown(path, uid, gid);
+        if (rc != 0) {
+            log_user("[PASSCODE] chown %s to %u:%u failed errno=%d; APFS fallback failed.\n",
+                     path, (unsigned)uid, (unsigned)gid, plainErrno);
+        }
+    }
+    return rc;
 }
 
 // Caller must hold g_pt_cache_lock.
@@ -405,10 +428,17 @@ static bool pt_write_data_to_target(NSData *data,
                                     NSString *targetPath,
                                     NSMutableDictionary<NSString *, NSNumber *> *lockedDirs)
 {
-    if (data.length == 0 || targetPath.length == 0) return false;
+    if (data.length == 0 || targetPath.length == 0) {
+        log_user("[PASSCODE] Internal error: empty art or target path.\n");
+        return false;
+    }
 
     NSString *dir = targetPath.stringByDeletingLastPathComponent;
-    if (dir.length == 0) return false;
+    if (dir.length == 0) {
+        log_user("[PASSCODE] Could not determine the keypad folder for %s.\n",
+                 targetPath.UTF8String);
+        return false;
+    }
 
     struct stat dirStat = {0};
     if (stat(dir.UTF8String, &dirStat) != 0) {
