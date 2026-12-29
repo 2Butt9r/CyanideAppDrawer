@@ -3067,13 +3067,15 @@ NSString *settings_unsupported_message(void)
 #endif
     const char *experimental = terminus_backend_experimental_identifier();
     if (experimental && experimental[0]) {
+        const char *source = terminus_backend_experimental_imported()
+            ? "a kernel profile for it from the ios-offsets-db project"
+            : "an untested kernel profile for it";
         return [NSString stringWithFormat:
             @"Not tested yet on this device and build (%s).\n\n"
-             "Cyanide has a kernel profile for it from the ios-offsets-db "
-             "project, so Experimental mode can try. It may fail or restart "
-             "the phone; please send the log either way. You can also enable it "
-             "in Settings, System Info.",
-            experimental];
+             "Cyanide has %s, so Experimental mode can try. It may fail or "
+             "restart the phone; please send the log either way. You can also "
+             "enable it in Settings, System Info.",
+            experimental, source];
     }
     if (settings_compare_system_version(@"27.3") != NSOrderedAscending) {
         return [NSString stringWithFormat:

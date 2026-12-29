@@ -511,11 +511,15 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
-    if (section == SISectionTerminus)
-        return self.terminusSwitchShown
+    if (section == SISectionTerminus) {
+        if (!self.terminusSwitchShown)
+            return @"Cyanide runs on exact iOS 27.0 to 27.2.1 device and build pairs with a kernel profile.";
+        return terminus_backend_experimental_imported()
             ? @"Experimental mode runs Cyanide with offsets from the ios-offsets-db project that have "
                "not been tested on a phone yet. It may fail or restart the phone. Please send the log either way."
-            : @"Cyanide runs on exact iOS 27.0 to 27.2.1 device and build pairs with a kernel profile.";
+            : @"Experimental mode runs Cyanide with an untested kernel profile for this device and build. "
+               "It may fail or restart the phone. Please send the log either way.";
+    }
     if (section == SISectionBattery) return self.batteryStatus;
     if (section == SISectionApps)
         return @"Installed apps only, app bundle plus data container. Shared App Group data and system apps are not "
@@ -608,12 +612,15 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     }
     toggle.on = NO;   // re-set below if confirmed
     const char *identifier = terminus_backend_experimental_identifier();
+    const char *source = terminus_backend_experimental_imported()
+        ? " from the ios-offsets-db project"
+        : "";
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Enable Experimental mode?"
         message:[NSString stringWithFormat:
-            @"Cyanide has a kernel profile for this device and build (%s) from the ios-offsets-db "
-             "project, but it has not been tested on a phone yet. A run may fail or restart the "
+            @"Cyanide has a kernel profile for this device and build (%s)%s, "
+             "but it has not been tested on a phone yet. A run may fail or restart the "
              "phone. Please send the log either way. You can turn this off here at any time.",
-            identifier ? identifier : "?"]
+            identifier ? identifier : "?", source]
         preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [ac addAction:[UIAlertAction actionWithTitle:@"Enable" style:UIAlertActionStyleDefault
