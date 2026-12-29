@@ -12,6 +12,7 @@
 #import "../kexploit/offsets.h"
 #import "../kexploit/persistence.h"
 #import "../utils/sandbox.h"
+#import "../utils/file_access.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <Foundation/Foundation.h>
@@ -50,6 +51,15 @@ static NSString *nano_registry_short_value(id value);
 // patch_sandbox_ext → borrow extensions from known-good donors.
 static bool nano_registry_prepare_sandbox(void)
 {
+    // The watch pairing overrides live in mobile's Library/Preferences. On
+    // iOS 27 hotd0g can open that folder without kernel access; if it cannot
+    // (wrong signature, no carrier, ...), the Terminus token paths below still
+    // run. That fallback is the old behavior and needs a run.
+    if (file_access_applies() &&
+        file_access_ensure_path(@"/private/var/mobile/Library/Preferences")) {
+        printf("[NANO] sandbox ok via hotd0g\n");
+        return true;
+    }
     if (check_sandbox_var_rw() == 0) {
         return true;
     }
@@ -205,7 +215,10 @@ bool nano_registry_load(nano_registry_values *out_values, bool *out_present)
 
 bool nano_registry_apply(const nano_registry_values *values)
 {
-    if (!kexploit_krw_ready()) {
+    // hotd0g can write the mobile-owned preference files without a kernel
+    // session on iOS 27; prepare_sandbox() falls back to Terminus tokens if
+    // that route is unavailable.
+    if (!file_access_applies() && !kexploit_krw_ready()) {
         printf("[NANO] refusing apply: KRW is not active/recovered\n");
         log_user("[NANO] Failed: kernel recovery is not active. Run the chain first.\n");
         return false;
@@ -248,7 +261,7 @@ bool nano_registry_apply(const nano_registry_values *values)
 
 bool nano_registry_clear(void)
 {
-    if (!kexploit_krw_ready()) {
+    if (!file_access_applies() && !kexploit_krw_ready()) {
         printf("[NANO] refusing clear: KRW is not active/recovered\n");
         log_user("[NANO] Failed: kernel recovery is not active. Run the chain first.\n");
         return false;

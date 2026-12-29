@@ -106,12 +106,13 @@ in **OTA Updates** was tested on an iPhone 11 Pro with 27.2.1.
 
 ## Tools
 
-On iOS 27, File Browser, Wallet Card Art, Tendies and Passcode Style open files
-through hotd0g, so they need no exploit run. They reach folders under
-`/private/var/mobile` only, and root access in the File Browser is off. Only the
-File Browser has been tried on a phone so far. The other file tools are disabled
-on iOS 27 for now. To back up app data or clean app caches on iOS 27, use
-[WQ Files](https://github.com/kolbicz/WQFiles), which needs no kernel access.
+On iOS 27, Wallet Card Art, Tendies and Passcode Style open files through
+hotd0g under `/private/var/mobile`, so they need no exploit run. The File
+Browser no longer uses hotd0g: it starts at `/` and needs Terminus kernel
+access (or this boot's cached root tokens) to lift its sandbox. Its optional
+read-only Root Access is available on supported devices. To back up app data or
+clean app caches on iOS 27, use [WQ Files](https://github.com/kolbicz/WQFiles),
+which needs no kernel access.
 
 System Info works on iOS 27 without its app sizes list. Its battery details
 need kernel access, and it asks before starting a run. The Reboot button needs a

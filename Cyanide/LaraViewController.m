@@ -233,6 +233,16 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 if (!me) return;
                 me.busy = NO;
                 me.jitApps = cards ?: @[];
+                if (!opened && !terminus_sbx_is_escaped()) {
+                    // Hotd0g failed and no Terminus session is live: offer a
+                    // run as the last resort, then retry with its root tokens.
+                    me.status = kSettingsNoKernelAccessHint;
+                    [me.tableView reloadData];
+                    settings_tool_needs_exploit(me, me.tableView, @"Wallet Card Art", ^{
+                        [weakSelf listJITApps];
+                    });
+                    return;
+                }
                 me.status = cards ? (cards.count ? nil : @"No cards found in Wallet.")
                                   : (listErr ?: error ?: @"Could not read Wallet cards.");
                 [me.tableView reloadData];

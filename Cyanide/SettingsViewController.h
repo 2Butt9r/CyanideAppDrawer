@@ -330,8 +330,7 @@ void settings_best_effort_termination_cleanup(const char *reason);
 void settings_application_did_enter_background(void);
 void settings_application_will_enter_foreground(void);
 void settings_application_did_become_active(void);
-// File Browser: whether this process can read outside its sandbox, and lifting
-// it through SpringBoard if not (`completion` on the main queue).
+// File tools: whether this process can read outside its sandbox.
 BOOL settings_filesystem_access_available(void);
 // allowFullExploit: NO recovers a live or parked kernel session only; when a
 // full exploit run would be needed it fails with
@@ -344,6 +343,12 @@ extern NSString * const kSettingsLocationServicesLinksEnabled;
 extern NSString * const kSettingsPowerLinksEnabled;
 void settings_unlock_filesystem_async(BOOL allowFullExploit,
                                       void (^completion)(BOOL ok, NSString *message));
+// The File Browser's own unlock path: Terminus root tokens on iOS 27 (cached
+// tokens or a live/parked session), the SpringBoard sandbox extension before
+// that. It does not use hotd0g; the other tools keep
+// settings_unlock_filesystem_async.
+void settings_unlock_filesystem_with_root_tokens_async(BOOL allowFullExploit,
+                                                      void (^completion)(BOOL ok, NSString *message));
 // Runs the exploit on its own (no tweaks applied) with the log window shown;
 // a fresh run is confirmed first (it can reboot A18/M4). Completion is on the
 // main queue and is called with NO for cancellation, failure, or an unavailable

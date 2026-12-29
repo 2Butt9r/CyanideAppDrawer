@@ -637,9 +637,8 @@ static bool pt_prepare_sandbox(void)
         NSString *message = nil;
         if (file_access_ensure(&message) &&
             file_access_ensure_path(@"/private/var/mobile/Library/Caches")) return true;
-        log_user("[PASSCODE] Failed: %s\n",
+        log_user("[PASSCODE] hotd0g file access failed: %s; trying Terminus.\n",
                  (message ?: @"iOS refused access to the keypad folder.").UTF8String);
-        return false;
     }
 
     if (check_sandbox_var_rw() == 0) {

@@ -57,6 +57,7 @@ static NSString *gRoot; static int gAsked; static BOOL gGrant, gRefused, gCarrie
 BOOL wq_hotdog_supports(NSString *p) { return ![p containsString:@"outside"]; }
 int64_t wq_hotdog_token(NSString *p) { gAsked++; if (!gGrant) return -4; chmod(p.fileSystemRepresentation, 0700); return 7; }
 NSString *wq_hotdog_identity_problem(void) { return nil; }
+NSString *wq_hotdog_signature_problem(void) { return nil; }
 BOOL wq_hotdog_service_refused(void) { return gRefused; }
 BOOL wq_hotdog_has_carrier(void) { return gCarrier; }
 #include "file_access_under_test.m"

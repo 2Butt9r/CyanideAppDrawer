@@ -5996,7 +5996,11 @@ static BOOL settings_apply_nano_registry_internal(BOOL apply, BOOL *cachePushedO
     }
 
     @try {
-        if (!(file_access_applies() ? settings_ensure_kexploit_for_read() : settings_ensure_kexploit())) {
+        // On iOS 27 the Watch Pairing file actions can run through hotd0g
+        // without kernel access. prepare_sandbox() falls back to Terminus
+        // tokens when hotd0g cannot open the folder, and the UI helper below
+        // offers the usual run prompt in that case.
+        if (!file_access_applies() && !settings_ensure_kexploit()) {
             log_user("[NANO] Failed: kernel primitives were not acquired. Run Terminus first.\n");
             return NO;
         }
@@ -6152,6 +6156,30 @@ static void settings_run_nano_apply_action(void)
         BOOL pushed = YES;
         BOOL ok = settings_apply_nano_registry_internal(YES, &pushed);
         settings_post_nano_action_complete(ok, pushed);
+    });
+}
+
+// Try hotd0g for the file-only Watch Pairing actions before asking for a
+// kernel session. hotd0g needs no App Group; if its signing identity check
+// fails or the Shortcuts service is unavailable, the old Terminus gate runs.
+static void settings_nano_ensure_file_access_async(UIViewController *presenter,
+                                                   void (^completion)(BOOL ready))
+{
+    if (!file_access_applies()) {
+        settings_ensure_explicit_krw_async(presenter, @"Watch Pairing", completion);
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *message = nil;
+        BOOL ok = file_access_ensure(&message);
+        if (!ok) {
+            log_user("[NANO] hotd0g file access is not usable: %s\n",
+                     (message ?: @"unknown reason").UTF8String);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (ok) { completion(YES); return; }
+            settings_ensure_explicit_krw_async(presenter, @"Watch Pairing", completion);
+        });
     });
 }
 
@@ -8120,6 +8148,54 @@ void settings_unlock_filesystem_async(BOOL allowFullExploit,
     });
 }
 
+// The File Browser's old route: Terminus root tokens on iOS 27 (cached tokens
+// for this boot, or a live/parked session), the SpringBoard sandbox extension
+// before that. Unlike settings_unlock_filesystem_async this never calls hotd0g.
+static BOOL pm_local_root_ensure_access(NSString **errorOut);
+
+void settings_unlock_filesystem_with_root_tokens_async(BOOL allowFullExploit,
+                                                      void (^completion)(BOOL ok, NSString *message))
+{
+    void (^finish)(BOOL, NSString *) = ^(BOOL ok, NSString *message) {
+        if (message) log_user("%s %s\n", ok ? "[OK]" : "[WARN]", message.UTF8String);
+        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(ok, message); });
+    };
+    if (settings_filesystem_access_available()) { finish(YES, nil); return; }
+    if (!settings_device_supported()) { finish(NO, settings_unsupported_message()); return; }
+    if (!file_access_applies()) {
+        settings_unlock_filesystem_async(allowFullExploit, completion);
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        if (!settings_try_claim_actions_lock("File Browser",
+                                             "[FILES] Another action is already running.")) {
+            finish(NO, @"Another action is already running. Try again when it has finished.");
+            return;
+        }
+        BOOL ok = NO;
+        NSString *message = nil;
+        @try {
+            log_user("[FILES] Lifting the filesystem sandbox with Terminus root tokens…\n");
+            BOOL escaped = pm_local_root_ensure_access(&message);
+            if (!escaped && allowFullExploit && settings_tool_may_run_exploit(YES) &&
+                settings_ensure_kexploit()) {
+                escaped = pm_local_root_ensure_access(&message);
+            }
+            if (escaped && settings_filesystem_access_available()) {
+                ok = YES;
+                message = @"Filesystem sandbox lifted — File Browser ready.";
+            } else if (!escaped) {
+                message = kSettingsFullExploitRequiredMessage;
+            } else {
+                message = @"The sandbox was lifted, but the file folders still could not be opened. Check the log.";
+            }
+        } @finally {
+            settings_release_actions_lock();
+            finish(ok, message);
+        }
+    });
+}
+
 // Runs the exploit on its own -- no tweaks applied -- with the log window up,
 // so a manual run is never hidden. A parked session is restored without
 // asking; a fresh run (which can reboot A18/M4 devices) is confirmed first.
@@ -8934,12 +9010,6 @@ NSSet<NSString *> *settings_active_process_names(void)
     return names;
 }
 
-// iOS 27 file access starts at mobile's folder; "/" can't be listed there.
-static NSString *settings_file_browser_start_path(void)
-{
-    return file_access_applies() ? @"/private/var/mobile" : @"/";
-}
-
 UIViewController *settings_make_cleaner_viewer(void)
 {
     return [[CleanerViewController alloc] init];
@@ -9054,8 +9124,10 @@ void settings_kernel_file_tool_async(const char *tag, BOOL allowFullExploit,
     });
 }
 
-// File work below /private/var/mobile. On iOS 27 that needs file access only
-// (utils/file_access.h); before it, kernel access like the tools above.
+// File work below /private/var/mobile. On iOS 27 try hotd0g first; if it
+// cannot open the files (wrong signature, missing carrier, service down),
+// fall back to the kernel/Terminus route. Before iOS 27 only kernel access
+// is used, like the tools above.
 void settings_mobile_file_tool_async(const char *tag, BOOL (^work)(NSString **message),
                                      void (^completion)(BOOL ok, NSString *message))
 {
@@ -9065,17 +9137,26 @@ void settings_mobile_file_tool_async(const char *tag, BOOL (^work)(NSString **me
     }
     NSString *name = [NSString stringWithUTF8String:tag ?: "Tool"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        BOOL ok = NO;
-        NSString *message = nil;
         NSString *busy = [NSString stringWithFormat:@"[%@] Another action is already running.", name];
         if (!settings_try_claim_actions_lock(name.UTF8String, busy.UTF8String)) {
-            message = @"Another action is already running. Try again when it has finished.";
-        } else {
-            @try {
-                if (file_access_ensure(&message)) ok = work(&message);
-            } @finally {
-                settings_release_actions_lock();
-            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                completion(NO, @"Another action is already running. Try again when it has finished.");
+            });
+            return;
+        }
+        BOOL ok = NO, access = NO;
+        NSString *message = nil;
+        @try {
+            access = file_access_ensure(&message);
+            if (access) ok = work(&message);
+        } @finally {
+            settings_release_actions_lock();
+        }
+        if (!access) {
+            log_user("[%s] hotd0g file access failed: %s; trying Terminus as a last resort.\n",
+                     tag ?: "Tool", (message ?: @"unknown reason").UTF8String);
+            settings_kernel_file_tool_async(tag, NO, work, completion);
+            return;
         }
         dispatch_async(dispatch_get_main_queue(), ^{ completion(ok, message); });
     });
@@ -18012,7 +18093,7 @@ UIViewController *settings_make_kernel_process_viewer(void)
 
 UIViewController *settings_make_file_browser(void)
 {
-    return [[FileBrowserViewController alloc] initWithPath:settings_file_browser_start_path()];
+    return [[FileBrowserViewController alloc] initWithPath:@"/"];
 }
 
 UIViewController *settings_make_daemons_viewer(void)
@@ -19330,7 +19411,7 @@ static NSString *settings_bundle_row_unavailable(NSDictionary *row)
                                                 style:(apply ? UIAlertActionStyleDefault : UIAlertActionStyleDestructive)
                                               handler:^(UIAlertAction *a) {
         (void)a;
-        [self performPasscodeThemeApply:apply];
+        [self requestPasscodeThemeApply:apply];
     }]];
     [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:confirm animated:YES completion:nil];
@@ -19387,6 +19468,33 @@ static NSString *settings_bundle_row_unavailable(NSDictionary *row)
     };
 
     [self presentActivityLogWithCompletion:startAction];
+}
+
+// On iOS 27 try hotd0g before asking for Terminus. If hotd0g cannot open the
+// keypad cache, a live session's root tokens are still tried first; a fresh
+// run is only offered when neither route works. pt_prepare_sandbox() then
+// reuses whichever access was obtained.
+- (void)requestPasscodeThemeApply:(BOOL)apply
+{
+    if (!file_access_applies()) {
+        [self performPasscodeThemeApply:apply];
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL ready = file_access_ensure(nil);
+        if (!ready && !terminus_sbx_is_escaped()) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                settings_ensure_explicit_krw_async(weakSelf, @"Passcode Style", ^(BOOL ok) {
+                    if (ok) [weakSelf performPasscodeThemeApply:apply];
+                });
+            });
+            return;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf performPasscodeThemeApply:apply];
+        });
+    });
 }
 
 - (void)presentLiveWPVideoPicker
@@ -22191,9 +22299,9 @@ void cyanide_present_contact(UIViewController *host)
         }
         @try {
             if (file_access_applies()) {
-                // Explicit KRW gate already confirmed a live session.
-                if (kexploit_krw_ready()) settings_nano_load_from_plist_into_defaults(YES);
-                else log_user("[NANO] Failed: kernel access not ready after confirmation.\n");
+                // hotd0g first; prepare_sandbox() uses Terminus tokens if the
+                // no-exploit route is unavailable.
+                settings_nano_load_from_plist_into_defaults(YES);
             } else if (!settings_ensure_kexploit_recovery_only()) {
                 log_user("[NANO] Failed: parked KRW recovery was not acquired.\n");
             } else {
@@ -22751,7 +22859,7 @@ void cyanide_present_contact(UIViewController *host)
                     return;
                 }
                 if ([bundle[@"custom"] isEqualToString:@"filebrowser"]) {
-                    FileBrowserViewController *fb = [[FileBrowserViewController alloc] initWithPath:settings_file_browser_start_path()];
+                    FileBrowserViewController *fb = [[FileBrowserViewController alloc] initWithPath:@"/"];
                     [self.navigationController pushViewController:fb animated:YES];
                     return;
                 }
@@ -23015,7 +23123,7 @@ void cyanide_present_contact(UIViewController *host)
 
         if ([action isEqualToString:@"nano-load"]) {
             __weak typeof(self) weakSelf = self;
-            settings_ensure_explicit_krw_async(self, @"Watch Pairing", ^(BOOL ready) {
+            settings_nano_ensure_file_access_async(self, ^(BOOL ready) {
                 if (ready) [weakSelf performNanoLoadFromPlist];
             });
         } else if ([action isEqualToString:@"nano-preset-newer"]) {
@@ -23040,7 +23148,7 @@ void cyanide_present_contact(UIViewController *host)
             [ac addAction:[UIAlertAction actionWithTitle:@"Apply" style:UIAlertActionStyleDefault handler:^(UIAlertAction *_) {
                 __strong typeof(weakSelf) strongSelf = weakSelf;
                 if (!strongSelf) return;
-                settings_ensure_explicit_krw_async(strongSelf, @"Watch Pairing", ^(BOOL ready) {
+                settings_nano_ensure_file_access_async(strongSelf, ^(BOOL ready) {
                     if (ready) settings_run_nano_apply_action();
                 });
             }]];
@@ -23078,7 +23186,7 @@ void cyanide_present_contact(UIViewController *host)
             [ac addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *_) {
                 __strong typeof(weakSelf) strongSelf = weakSelf;
                 if (!strongSelf) return;
-                settings_ensure_explicit_krw_async(strongSelf, @"Watch Pairing", ^(BOOL ready) {
+                settings_nano_ensure_file_access_async(strongSelf, ^(BOOL ready) {
                     if (ready) settings_run_nano_clear_action();
                 });
             }]];
