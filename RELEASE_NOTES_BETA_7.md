@@ -16,10 +16,10 @@ The app shows this beta as version 2.0.9. Beta 6 was 2.0.8. On the Home Screen i
 
 Most of these haven't been confirmed on many devices yet. Try them one at a time and tell us how it went.
 
-- **Live tweaks:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite, Themer, SnowBoard Lite, LiveWP, Stage Strip, QuickLoader and repo tweaks can be turned on again. Cyanide has to stay open in the background for them, so it turns Keep Alive back on. **Turn live tweaks off before you close Cyanide.** Otherwise the Home Screen can freeze until iOS restarts it.
+- **Live tweaks:** StatBar, NSBar, NiceBar Lite, Axon Lite, Gravity Lite, Themer, SnowBoard Lite, LiveWP, Stage Strip, QuickLoader and repo tweaks can be turned on again. Cyanide has to stay open in the background for them, so it turns Keep Alive back on. **Turn live tweaks off before you close Cyanide.** Otherwise the Home Screen can freeze until iOS restarts it. Start with a single one: they haven't been tested on a device with this version yet.
 - **CarPlay without Siri:** use CarPlay while Siri is turned off. Apply it once per connection, while the car is connected.
 - **Powercuff:** slows down the CPU and GPU to keep the device cooler. Apply it on its own, not together with other tweaks. It lasts until you restart.
-- **App Decrypt:** makes a decrypted copy of an App Store app you have installed. Confirmed on the iPhone 11 Pro with 27.2.1.
+- **App Decrypt:** makes a decrypted copy (IPA) of an App Store app you have installed. It may open the app in the background to do this, so stay in Cyanide until it finishes. Confirmed with one small app on the iPhone 11 Pro with 27.2.1.
 - **Carrier Alias:** shows your own names for your carriers, on one or two lines. The first run finds your carriers. Then set the names and run it again.
 
 None of these work on iOS betas. On the iPhone 11 models, only Carrier Alias and App Decrypt are available. Live tweaks are also off on the iPhone 13 Pro with 27.0.1.
@@ -29,6 +29,7 @@ None of these work on iOS betas. On the iPhone 11 models, only Carrier Alias and
 - **Experimental mode:** if your device can try it, the button is now right on the screen that used to say Not Supported.
 - **File Browser** starts at `/` instead of your user folder. It now needs kernel access and asks for it.
 - **Watch Pairing** no longer needs a run. If Tendies, Passcode Style or Wallet Card Art can't open their files, they offer a run.
+- **Home** shows your device model, iOS version and build.
 - **Sources** shows a refresh on its tab and marks sources that failed in the list.
 - **System Cleanup:** the button fills while it cleans, and empty sections are hidden.
 - **Language:** the list grows with your text size, shows the system language, and has a Revert button after a change.
@@ -43,7 +44,7 @@ None of these work on iOS betas. On the iPhone 11 models, only Carrier Alias and
 - **Supervision and MobileGestalt** couldn't write their files ([#168](https://github.com/kolbicz/Cyanide-terminus/issues/168)). Supervision is confirmed on the iPhone 11 Pro with 27.2.1.
 - **3-App Limit** now asks for access to each app, so Remove Limit Marks should also work for apps other than Cyanide ([#142](https://github.com/kolbicz/Cyanide-terminus/issues/142), [#220](https://github.com/kolbicz/Cyanide-terminus/issues/220)).
 - **Passcode Style** tries a second way when it can't change its files ([#165](https://github.com/kolbicz/Cyanide-terminus/issues/165)), and locked files are unlocked for the change and locked again.
-- **FastLockX Lite** didn't apply on iOS 27.2.1 ([#236](https://github.com/kolbicz/Cyanide-terminus/issues/236)). Not confirmed on a device yet.
+- **FastLockX Lite** should now apply on iOS 27.2.1 ([#236](https://github.com/kolbicz/Cyanide-terminus/issues/236)). Not confirmed on a device yet.
 - **iPhone 17 on 27.2.1 and iPhone Air on 27.0:** added a missing value that Cyanide uses to find apps and processes.
 
 ## Supported devices
@@ -90,7 +91,7 @@ Both the model and the exact iOS build must match. The [support matrix](https://
 
 ## Help us confirm your device
 
-Start with one simple tweak, such as Disable App Library, and tell us whether it applied. Reports from the iPhone 12 models in Experimental mode, the iPhone 15 Pro models on 27.0.1 and the iPhone 11 help most. For live tweaks, please also tell us whether the device got warm. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
+Start with one simple tweak, such as Disable App Library, and tell us whether it applied. Reports from the iPhone 12 models in Experimental mode, the iPhone 15 Pro models on 27.0.1 and the iPhone 11 help most. For App Decrypt, larger apps and apps with extensions are the most useful tests. For live tweaks, please also tell us whether the device got warm. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
 
 ## Credits
 
