@@ -8096,7 +8096,7 @@ static void settings_not_supported_alert(UIViewController *presenter)
 {
     if (!presenter) return;
     if (!terminus_backend_experimental_available()) {
-        settings_not_supported_alert(presenter);
+        settings_simple_alert(presenter, @"Not Supported", settings_unsupported_message());
         return;
     }
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Experimental"
