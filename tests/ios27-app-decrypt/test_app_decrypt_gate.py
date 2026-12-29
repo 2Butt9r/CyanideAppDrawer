@@ -4,8 +4,8 @@
 The listing lives under /var/containers/Bundle/Application, outside hotd0g's
 mobile-folder roots. JIT and 3-App Limit already ask Terminus for root sandbox
 tokens before listing there; App Decrypt now does the same and then runs the
-decrypt inside the normal SpringBoard session. It stays gated where there is no
-Duo SpringBoard session (A13 and the file-tools-only beta builds).
+decrypt inside the normal SpringBoard session: Duo, or the Legacy one on A13.
+It stays gated where there is neither (the file-tools-only beta builds).
 """
 import pathlib
 import unittest
@@ -30,7 +30,9 @@ class AppDecryptGateTests(unittest.TestCase):
         fn = body(self.avail, "NSString *ios27_unavailable_tool(NSString *tool)")
         self.assertNotIn("lara(LaraToolDecrypt):", fn)
         self.assertIn("LaraToolDecrypt", fn)
-        self.assertIn("!TerminusDuoRemoteCallSupported()", fn)
+        self.assertIn("!TerminusDuoRemoteCallSupported() && !TerminusA13LegacyDevice()", fn)
+        a13 = (CY / "kexploit/terminus_a13_legacy.m").read_text()
+        self.assertIn("!terminus_backend_file_tools_only()", body(a13, "bool TerminusA13LegacyDevice(void)"))
         self.assertIn("return kProcessA13;", fn)
 
     def test_listing_uses_terminus_root_tokens(self):
@@ -47,6 +49,16 @@ class AppDecryptGateTests(unittest.TestCase):
         fn = body(self.lara, "- (void)decrypt:(NSDictionary *)app customBundleID:(NSString *)customBundleID")
         self.assertIn('settings_springboard_tool_async("App Decrypt"', fn)
         self.assertIn("app_decrypt_make_ipa(app, YES, customBundleID, progress, &error)", fn)
+
+    def test_ios27_finds_the_app_without_the_kernel_map_snapshot(self):
+        # The snapshot-gated process list refuses on iOS 27 ("process N not
+        # found" on an iPhone 11 Pro with 27.2.1).
+        fn = body((CY / "tweaks/app_decrypt.m").read_text(), "static BOOL ad_process_scan(")
+        live = fn.index("if (terminus_backend_is_active()) {")
+        self.assertLess(live, fn.index("kproc = proc_find(proc.pid);"))
+        self.assertLess(fn.index("kproc = proc_find(proc.pid);"),
+                        fn.index("} else if (procmgr_identity_for_pid("))
+        self.assertLess(fn.index("if (!kproc) {"), fn.index("proc_task(kproc)"))
 
 
 if __name__ == "__main__":

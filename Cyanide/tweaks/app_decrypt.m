@@ -19,6 +19,7 @@
 #import "../TaskRop/VM.h"
 #import "../kexploit/kutils.h"
 #import "../kexploit/kernel_session.h"
+#import "../kexploit/terminus_backend.h"
 #import "../utils/process.h"
 #import <UIKit/UIKit.h>
 #import <mach-o/loader.h>
@@ -469,7 +470,17 @@ static BOOL ad_process_scan(ADProcess *proc, NSSet<NSData *> *wanted, NSString *
     if (!kernel_session_ready()) { *why = @"kernel access isn't active"; return NO; }
     char comm[64] = {0};
     uint64_t kproc = 0;
-    if (procmgr_identity_for_pid(proc.pid, comm, sizeof(comm), &kproc) != 0 || !kproc) {
+    if (terminus_backend_is_active()) {
+        // iOS 27: the full process list needs the kernel_map snapshot, which
+        // isn't adapted to 27's layout and always refuses. proc_find reads the
+        // live process table, and the pid is one SpringBoard just returned.
+        kproc = proc_find(proc.pid);
+        const char *name = kproc ? proc_get_p_name(kproc) : NULL;
+        if (name) strlcpy(comm, name, sizeof(comm));
+    } else if (procmgr_identity_for_pid(proc.pid, comm, sizeof(comm), &kproc) != 0) {
+        kproc = 0;
+    }
+    if (!kproc) {
         *why = [NSString stringWithFormat:@"process %d not found", proc.pid];
         return NO;
     }

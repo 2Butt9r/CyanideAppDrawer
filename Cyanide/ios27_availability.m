@@ -8,8 +8,9 @@
 #import "LaraViewController.h"
 #import "kexploit/offsets.h"
 #import "kexploit/terminus_duo_selftest.h"
+#import "kexploit/terminus_a13_legacy.h"
 
-static NSString * const kLive    = @"Live tweaks aren't available on iOS 27 yet.";
+static NSString * const kLive    = @"Live tweaks aren't available on this device yet.";
 static NSString * const kFiles   = @"Needs file access, which isn't available on iOS 27 yet.";
 static NSString * const kProcess = @"Needs access to another system process, which isn't available on iOS 27 yet.";
 static NSString * const kProcessA13 = @"Not tested on this device with iOS 27 yet.";
@@ -34,7 +35,11 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
         NSMutableDictionary<NSString *, NSString *> *map = [NSMutableDictionary dictionary];
         // Live tweaks keep a SpringBoard session open and call into it while
         // Cyanide is minimized. They need the local Duo session to be able to
-        // run SpringBoard's main loop in slices between commands; A13, the
+        // run SpringBoard's main loop in slices between commands. The A13
+        // session leaves the main thread alone, but it parks SpringBoard's
+        // second thread (usually the Wi-Fi callback thread) for its whole
+        // life, doesn't serialize calls from several loops, and its teardown
+        // doesn't check that SpringBoard is still the same process. A13, the
         // file-tools-only beta builds, a helper-hosted session and the A15
         // target where a nested run loop doesn't refresh the watchdog keep the
         // old gate.
@@ -118,6 +123,6 @@ NSString *ios27_unavailable_tool(NSString *tool)
         };
     });
     if ([tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolDecrypt]] &&
-        !TerminusDuoRemoteCallSupported()) return kProcessA13;
+        !TerminusDuoRemoteCallSupported() && !TerminusA13LegacyDevice()) return kProcessA13;
     return blocked[tool];
 }
