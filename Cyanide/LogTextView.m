@@ -831,16 +831,21 @@ static UIColor *colorForLogLine(NSString *line) {
     self.textContainerInset = UIEdgeInsetsMake(14, 16, 24, 16);
     self.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways;
     _followTail = YES;
-
-    _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
-    _displayLink.preferredFramesPerSecond = 60;
-    [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
 }
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (self.window) {
-        _renderedLineCount = 0;
+    // The parent can leave the window without removing this child. A scheduled
+    // display link retains its target, so release it at the window boundary.
+    if (!self.window) {
+        [_displayLink invalidate];
+        _displayLink = nil;
+        return;
+    }
+    if (!_displayLink) {
+        _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
+        _displayLink.preferredFramesPerSecond = 60;
+        [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
         _followTail = YES;
         [self refreshLogTextForced:YES];
     }
@@ -978,12 +983,6 @@ static UIColor *colorForLogLine(NSString *line) {
             }
         });
     }
-}
-
-- (void)removeFromSuperview {
-    [_displayLink invalidate];
-    _displayLink = nil;
-    [super removeFromSuperview];
 }
 
 @end
