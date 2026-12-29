@@ -485,6 +485,8 @@ NSString * const kSettingsPowercuffLevel   = @"PowercuffLevel";
 // Turning Powercuff off sends "off" while this is set: thermalmonitord keeps
 // a simulated level until it restarts.
 static NSString * const kSettingsPowercuffAppliedLevel = @"PowercuffAppliedLevel";
+// Boot that level belongs to: thermalmonitord starts without one.
+static NSString * const kSettingsPowercuffAppliedBoot = @"PowercuffAppliedBootSession";
 static NSString * const kSettingsPowercuffNominalNoticeShown = @"cyanide.powercuff.nominalDefaultNoticeShown.v1";
 
 NSString * const kSettingsDSDisableAppLibrary = @"DSDisableAppLibrary";
@@ -4914,6 +4916,19 @@ void settings_carplay_unlock_async(SettingsProgressBlock progress,
         finish(NO, unavailable);
         return;
     }
+    if (settings_springboard_session_blocked()) {
+        finish(NO, settings_springboard_unsupported_message());
+        return;
+    }
+    if (terminus_backend_needs_restart()) {
+        finish(NO, kSettingsRunNeedsRestartMessage);
+        return;
+    }
+    if (terminus_backend_needs_reopen() ||
+        (TerminusDuoRemoteCallSupported() && TerminusDuoGeneralSessionActive())) {
+        finish(NO, kSettingsRunNeedsReopenMessage);
+        return;
+    }
     dispatch_async(dispatch_get_global_queue(0, 0), ^{
         if (!settings_try_claim_actions_lock("CarPlay without Siri",
                                              "[CARPLAY] Another action is already running.")) {
@@ -4922,19 +4937,32 @@ void settings_carplay_unlock_async(SettingsProgressBlock progress,
         }
         BOOL kernelReady = NO;
         BOOL connected = NO;
+        BOOL terminus = terminus_backend_target_supported();
         @try {
             log_user("[CARPLAY] Requested from a link, shortcut or Control Center.\n");
-            step(0.1f, @"Getting kernel ready", 0);
+            step(0.1f, @"Getting kernel ready", terminus ? 25.0 : 0);
             kernelReady = settings_ensure_kexploit_for_read();
+            if (!kernelReady && terminus) {
+                kernelReady = settings_ensure_kexploit();
+            }
             if (kernelReady) {
-                step(0.3f, @"Waiting for CarPlay", 8.0);
+                step(0.35f, @"Waiting for CarPlay", 8.0);
                 for (int i = 0; i < 16 && !(connected = carplaysiri_connected()); i++) usleep(500000);
             }
         } @finally {
             settings_release_actions_lock();
         }
         if (!kernelReady) {
-            finish(NO, @"Cyanide needs kernel access from an earlier Run. Open Cyanide, tap Run once, then try again.");
+            if (terminus) {
+                NSString *krwMsg = terminus_backend_kaslr_restart_required()
+                    ? kSettingsRunKASLRFailedMessage
+                    : terminus_backend_needs_restart()
+                    ? kSettingsRunNeedsRestartMessage
+                    : kSettingsRunKRWFailedMessage;
+                finish(NO, krwMsg);
+            } else {
+                finish(NO, @"Cyanide needs kernel access from an earlier Run. Open Cyanide, tap Run once, then try again.");
+            }
             return;
         }
         if (!connected) {
@@ -4958,10 +4986,13 @@ void settings_carplay_unlock_async(SettingsProgressBlock progress,
             finish(ok, ok ? @"CarPlay works without Siri until the car disconnects."
                    : result == (int)CarPlaySiriNotConnected ? @"CarPlay isn't connected."
                    : result == (int)CarPlaySiriUnsupported ? @"This iOS version has no CarPlay Siri check Cyanide knows."
+                   : terminus_backend_needs_reopen() ? kSettingsRunNeedsReopenMessage
+                   : terminus_backend_needs_restart() ? kSettingsRunNeedsRestartMessage
                    : (message.length && result < 0 ? message : @"CarPlay didn't change. Check the Log."));
         }];
         // A run already in progress only queues a follow-up: don't wait forever.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        int64_t waitSeconds = terminus ? 90 : 45;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(waitSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (!observer) return;
             [NSNotificationCenter.defaultCenter removeObserver:observer];
             observer = nil;
@@ -10624,6 +10655,15 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL resetPowercuff = !runPowercuff && !ios27_unavailable_key(kSettingsPowercuffEnabled) &&
                                   ![d boolForKey:kSettingsPowercuffEnabled] &&
                                   [d stringForKey:kSettingsPowercuffAppliedLevel].length > 0;
+            // A restart already turned it off, so don't spend a connection on it.
+            NSString *powercuffBoot = [d stringForKey:kSettingsPowercuffAppliedBoot];
+            NSString *currentBoot = settings_boot_session_uuid();
+            if (resetPowercuff && powercuffBoot.length && currentBoot.length &&
+                ![powercuffBoot isEqualToString:currentBoot]) {
+                resetPowercuff = NO;
+                [d removeObjectForKey:kSettingsPowercuffAppliedLevel];
+                [d removeObjectForKey:kSettingsPowercuffAppliedBoot];
+            }
             // CarPlay without Siri is a manual tool: it patches the running
             // CarPlay process (it starts for each connection) only in a run
             // scoped to it (Settings button, Control Center, Shortcuts, link).
@@ -10688,8 +10728,28 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL cleanupDisabledSpringBoardTweaks = settings_disabled_applied_springboard_cleanup_needed(d);
             NSSet<NSString *> *scopedKeys = pendingOnly ? settings_run_only_keys() : nil;
             BOOL undoDarkTweaks = settings_dark_tweaks_undo_needed(d, scopedKeys);
+            // iOS 27: one connection per launch, to one process. A run for
+            // CarPlay or Powercuff alone leaves SpringBoard's leftovers for later.
+            BOOL oneConnection = TerminusDuoRemoteCallSupported();
+            if (oneConnection &&
+                (runCarPlaySiri ||
+                 [scopedKeys isEqualToSet:[NSSet setWithObject:kSettingsPowercuffEnabled]])) {
+                relockPreviews = NO;
+                restoreLayoutExtras = NO;
+                cleanupDisabledSpringBoardTweaks = NO;
+                undoDarkTweaks = NO;
+                forceSpringBoardRefresh = NO;
+                if (runCarPlaySiri) resetPowercuff = NO;
+            }
             BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
+            if (oneConnection && needsSpringBoard && (runPowercuff || resetPowercuff)) {
+                runPowercuff = NO;
+                resetPowercuff = NO;
+                [runWarnings addObject:@"Powercuff (close and reopen Cyanide, then apply it on its own)"];
+                log_user("[POWERCUFF] Powercuff can't share a run with Home Screen tweaks on iOS 27. "
+                         "Close Cyanide, open it again and apply Powercuff on its own.\n");
+            }
 
             BOOL hasRunWork = patchSandboxExt || runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard || terminusSelfTest;
             BOOL skipKernelForVPhoneSpringBoardOnly =
@@ -10784,10 +10844,22 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
             }
+            if ((runCarPlaySiri || runPowercuff || resetPowercuff) && settings_springboard_session_blocked()) {
+                runCompletionMessage = settings_springboard_unsupported_message();
+                log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
+                return;
+            }
 
             // Before the kernel stage: nobody should wait for a run that ends here.
             if (needsSpringBoard && !TerminusDuoGeneralSessionActive() &&
                 terminus_backend_needs_reopen()) {
+                runCompletionMessage = kSettingsRunNeedsReopenMessage;
+                log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
+                return;
+            }
+            if ((runCarPlaySiri || runPowercuff || resetPowercuff) &&
+                (terminus_backend_needs_reopen() ||
+                 (TerminusDuoRemoteCallSupported() && TerminusDuoGeneralSessionActive()))) {
                 runCompletionMessage = kSettingsRunNeedsReopenMessage;
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
@@ -11248,6 +11320,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     if (ok) {
                         if ([lvl isEqualToString:@"off"]) [d removeObjectForKey:kSettingsPowercuffAppliedLevel];
                         else [d setObject:lvl forKey:kSettingsPowercuffAppliedLevel];
+                        [d setObject:settings_boot_session_uuid() forKey:kSettingsPowercuffAppliedBoot];
                     }
                     log_user("%s Powercuff %s through thermalmonitord (%s).\n",
                              ok ? "[OK]" : "[WARN]",
@@ -21917,7 +21990,7 @@ void cyanide_present_contact(UIViewController *host)
 {
     if (!settings_device_supported()) return;
     __weak typeof(self) weakSelf = self;
-    settings_carplay_unlock_async(nil, ^(BOOL ok, NSString *message) {
+    void (^showAlert)(NSString *) = ^(NSString *message) {
         typeof(self) me = weakSelf;
         if (!me) return;
         UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"CarPlay without Siri"
@@ -21925,7 +21998,33 @@ void cyanide_present_contact(UIViewController *host)
                                                              preferredStyle:UIAlertControllerStyleAlert];
         [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         settings_present_controller(ac, me);
-    });
+    };
+    if (settings_springboard_session_blocked()) {
+        showAlert(settings_springboard_unsupported_message());
+        return;
+    }
+    if (terminus_backend_needs_restart()) {
+        showAlert(kSettingsRunNeedsRestartMessage);
+        return;
+    }
+    if (terminus_backend_needs_reopen() ||
+        (TerminusDuoRemoteCallSupported() && TerminusDuoGeneralSessionActive())) {
+        showAlert(kSettingsRunNeedsReopenMessage);
+        return;
+    }
+    void (^runLift)(void) = ^{
+        settings_carplay_unlock_async(nil, ^(BOOL ok, NSString *message) {
+            (void)ok;
+            showAlert(message);
+        });
+    };
+    if (file_access_applies()) {
+        settings_ensure_explicit_krw_async(self, @"CarPlay without Siri", ^(BOOL ready) {
+            if (ready) runLift();
+        });
+        return;
+    }
+    runLift();
 }
 
 // Supervision page: Activate / Deactivate write the flag right away; Read

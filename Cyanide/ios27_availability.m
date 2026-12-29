@@ -7,10 +7,12 @@
 #import "SettingsViewController.h"
 #import "LaraViewController.h"
 #import "kexploit/offsets.h"
+#import "kexploit/terminus_duo_selftest.h"
 
 static NSString * const kLive    = @"Live tweaks aren't available on iOS 27 yet.";
 static NSString * const kFiles   = @"Needs file access, which isn't available on iOS 27 yet.";
 static NSString * const kProcess = @"Needs access to another system process, which isn't available on iOS 27 yet.";
+static NSString * const kProcessA13 = @"Not tested on this device with iOS 27 yet.";
 static NSString * const kAdapt   = @"Not adapted to iOS 27 yet.";
 
 static BOOL ios27_applies(void)
@@ -43,11 +45,14 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
             kSettingsStageStripEnabled:      kLive,
             kSettingsQuickLoaderEnabled:     kLive,
             kSettingsRepoTweaksEnabled:      kLive,
-            kSettingsPowercuffEnabled:          kProcess,   // thermalmonitord
-            kSettingsCarPlayWithoutSiriEnabled: kProcess,   // CarPlay
             kSettingsSBToolsWithTweaks:      kAdapt,
         };
     });
+    // These connect to a process of their own (thermalmonitord, CarPlay). Only
+    // the Duo engine has done that on a device; the A13 one hasn't.
+    if (([enabledKey isEqualToString:kSettingsPowercuffEnabled] ||
+         [enabledKey isEqualToString:kSettingsCarPlayWithoutSiriEnabled]) &&
+        !TerminusDuoRemoteCallSupported()) return kProcessA13;
     return blocked[enabledKey];
 }
 
@@ -67,6 +72,9 @@ NSString *ios27_unavailable_section(NSInteger settingsSection)
         case SectionRepoTweaks:      return ios27_unavailable_key(kSettingsRepoTweaksEnabled);
         case SectionPowercuff:       return ios27_unavailable_key(kSettingsPowercuffEnabled);
         case SectionCarPlay:         return ios27_unavailable_key(kSettingsCarPlayWithoutSiriEnabled);
+        // Needs a host with com.apple.locationd.simulation: SpringBoard has none
+        // on iOS 27. Maps does, but opening it and connecting to it are two
+        // connections, and a launch has one.
         // Its Location Services switch works through SpringBoard and stays on
         // in the Control Center button and the Shortcuts action.
         case SectionLocationSim:     return kProcess;
