@@ -163,13 +163,16 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     self.status = @"Looking for apps…";
     [self.tableView reloadData];
     __weak typeof(self) weakSelf = self;
-    if ((self.tool == LaraToolAppLimit || self.tool == LaraToolJIT) && file_access_applies()) {
+    if ((self.tool == LaraToolAppLimit || self.tool == LaraToolJIT ||
+         self.tool == LaraToolDecrypt) && file_access_applies()) {
         // App bundles live under /var/containers/Bundle/Application, outside
         // hotd0g's mobile-folder roots. Terminus root tokens lift the sandbox
         // for the listing (and for mark removal in settings_root_remove_xattr).
+        // The same is true for App Decrypt: it reads App Store bundles there.
         BOOL isLimit = (self.tool == LaraToolAppLimit);
-        const char *tag = isLimit ? "AppLimit" : "JIT";
-        NSString *toolName = isLimit ? @"3-App Limit" : @"JIT Enabler";
+        BOOL isDecrypt = (self.tool == LaraToolDecrypt);
+        const char *tag = isDecrypt ? "Decrypt" : isLimit ? "AppLimit" : "JIT";
+        NSString *toolName = isDecrypt ? @"App Decrypt" : isLimit ? @"3-App Limit" : @"JIT Enabler";
         settings_kernel_file_tool_async(tag, NO, ^BOOL(NSString **message) {
             NSString *sbxErr = nil;
             if (!terminus_sbx_escape(&sbxErr)) {
@@ -179,7 +182,9 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 return NO;
             }
             NSString *listErr = nil;
-            NSArray *apps = isLimit ? lara_sideloaded_apps(&listErr) : lara_jit_candidate_apps();
+            NSArray *apps = isDecrypt ? app_decrypt_store_apps()
+                          : isLimit ? lara_sideloaded_apps(&listErr)
+                          : lara_jit_candidate_apps();
             if (!apps) {
                 log_user("[LARA] %s listing failed: %s\n",
                          toolName.UTF8String, (listErr ?: @"unknown").UTF8String);
@@ -203,8 +208,9 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 settings_tool_needs_exploit(me, me.tableView, toolName, ^{ [weakSelf listJITApps]; });
                 return;
             }
-            NSString *emptyMsg = isLimit
-                ? @"No sideloaded apps found."
+            NSString *emptyMsg = isDecrypt
+                ? @"No App Store apps found."
+                : isLimit ? @"No sideloaded apps found."
                 : @"No app here can get JIT. It only works for apps installed with a development profile (get-task-allow), e.g. sideloaded with a developer certificate.";
             me.status = ok ? (me.jitApps.count ? nil : emptyMsg)
                            : (message ?: @"The app list could not be read.");

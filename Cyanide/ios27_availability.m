@@ -110,13 +110,14 @@ NSString *ios27_unavailable_tool(NSString *tool)
             // MobileGestalt, Daemon Manager, System Cleanup and 3-App Limit
             // use Terminus root tokens / APFS inode writes.
             @"homebar":       kFiles,
-            // JIT Enabler lists apps via Terminus root tokens and runs ptrace
-            // inside the SpringBoard session; Decrypt still needs VM map reads
-            // on another process and Font Overwrite rewrites system font pages.
-            lara(LaraToolDecrypt):     kProcess,
+            // Font Overwrite still rewrites system font pages. App Decrypt
+            // uses Terminus kernel reads and a SpringBoard session; it stays
+            // blocked only on devices that can't open that session.
             lara(LaraToolFonts):       kFiles,
             lara(LaraToolSpringBoard): kAdapt,
         };
     });
+    if ([tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolDecrypt]] &&
+        !TerminusDuoRemoteCallSupported()) return kProcessA13;
     return blocked[tool];
 }
