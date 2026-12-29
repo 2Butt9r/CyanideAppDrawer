@@ -4546,6 +4546,15 @@ static BOOL settings_enabled_tweak_should_run(NSUserDefaults *d, NSString *key, 
     return !pendingOnly || settings_tweak_needs_apply(key);
 }
 
+// Icon labels belong to the Home Screen layout. A run limited to other tweaks
+// sets them only when that layout is already applied (its own relayout can
+// bring them back), not because the switches happen to be on.
+static BOOL settings_run_sets_icon_labels(NSSet<NSString *> *onlyKeys)
+{
+    return !onlyKeys || [onlyKeys containsObject:kSettingsSBCEnabled] ||
+           settings_tweak_is_applied(kSettingsSBCEnabled);
+}
+
 static NSTimeInterval settings_current_boot_epoch_seconds(void)
 {
     struct timeval boottime;
@@ -11949,7 +11958,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     // relayout can't re-show them. On iOS 17 label visibility is
                     // per-SBIconView and recomputed each layout (issue #7); doing
                     // it here is the only point in the run after the final relayout.
-                    if ([d boolForKey:kSettingsSBCEnabled] && [d boolForKey:kSettingsSBCHideLabels]) {
+                    BOOL setLabels = settings_run_sets_icon_labels(springBoardPendingOnly ? settings_run_only_keys() : nil);
+                    if (setLabels && [d boolForKey:kSettingsSBCEnabled] && [d boolForKey:kSettingsSBCHideLabels]) {
                         // iOS 17: durably hide by repointing -[SBIconView
                         // _shouldShowLabel] at a NO-returning IMP, so every page
                         // (incl. off-screen ones rebuilt on swipe) drops its labels
@@ -11967,7 +11977,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         } else {
                             settings_mark_tweak_applied(kSettingsSBCHideLabels, YES);
                         }
-                    } else {
+                    } else if (setLabels) {
                         g_labels_live_stop_requested = 1;
                         sbcustomizer_restore_home_labels();
                         settings_mark_tweak_applied(kSettingsSBCHideLabels, NO);
@@ -11983,7 +11993,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     // point where every view that will exist is there. Applied
                     // in both directions so turning it back off restores the
                     // stock bare dock without needing a respring.
-                    if ([d boolForKey:kSettingsSBCEnabled]) {
+                    if (setLabels && [d boolForKey:kSettingsSBCEnabled]) {
                         BOOL wantDockLabels = [d boolForKey:kSettingsSBCDockLabels];
                         BOOL hidingLabels = [d boolForKey:kSettingsSBCHideLabels];
                         // Hide icon labels wins, on every version. iOS 17 leaves no
