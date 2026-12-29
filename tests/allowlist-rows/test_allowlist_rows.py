@@ -24,6 +24,7 @@ admitted = [l.split() for l in out.splitlines()]
 missing = [(m, b) for m, b, alias in admitted if (m, alias) not in pairs]
 assert not missing, f"allowed, but no profile row: {missing}"
 assert ["iPad13,17", "24A446", "24A446"] in admitted and ["iPhone19,4", "24B91034", "24B91034"] in admitted
+assert ["iPad13,17", "24A437", "24A446"] in admitted
 # Addresses are looked up by identifier, so each name in the code needs its row.
 unknown = set(re.findall(r'"((?:iphone|ipad)\d+,\d+-24[^"]+)"', backend)) - {i for i, _, _ in rows}
 assert not unknown, f"no row with this identifier: {sorted(unknown)}"

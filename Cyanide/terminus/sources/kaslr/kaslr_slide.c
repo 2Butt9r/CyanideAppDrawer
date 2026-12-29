@@ -208,17 +208,6 @@ int kslide_kernelcache_sha256(const char *path, char out[65])
 	return 1;
 }
 
-/* Cyanide: SHA-256 of the kernel kc_load() accepted for this boot. */
-int kslide_loaded_kernel_sha256(char out[65])
-{
-	unsigned char d[CC_SHA256_DIGEST_LENGTH];
-	if (!kc || !kc_len)
-		return 0;
-	CC_SHA256(kc, (CC_LONG)kc_len, d);
-	kc_hex(d, out);
-	return 1;
-}
-
 /* The UUID taken is com.apple.kernel's own LC_UUID, which is what kern.uuid
  * reports; the collection's top-level LC_UUID never matches it. */
 static int kc_try(const char *path)

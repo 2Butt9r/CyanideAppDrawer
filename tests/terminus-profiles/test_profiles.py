@@ -6,7 +6,7 @@ comes from the exact kernelcache plus the live ANE subtype, and the sealed HWX
 files in target.m are the only model identities left to check. Cyanide keeps a
 small machine/build identifier manifest for its own offset allowlist.
 """
-import hashlib, pathlib, re, subprocess, sys
+import hashlib, json, pathlib, re, subprocess, sys
 HERE = pathlib.Path(__file__).resolve().parents[2] / "tools" / "terminus"
 SRC = pathlib.Path(__file__).resolve().parents[2] / "Cyanide" / "terminus"
 TARGET = (SRC / "sources/krw/target.m").read_text()
@@ -22,9 +22,9 @@ for block in re.findall(r'static const KRWTemplate \w+ = \{(.*?)\};', TARGET, re
 
 required = {
     "read_template", "read_h12_template", "read_h13_template", "read_s6_template",
-    "read_s9_template", "read_s4_template", "write_max_template", "write_exact6_template",
+    "read_s9_template", "write_max_template", "write_exact6_template",
     "zero_template", "zero_h12_template", "zero_h18_template",
-    "zero_s6_template", "zero_s4_template",
+    "zero_s6_template",
 }
 for name, (size, sha) in sorted(templates.items()):
     file = SRC / "resources" / (name + ".hwx")
@@ -74,5 +74,29 @@ ok = check.returncode == 0
 print("ok  " if ok else "FAIL", "SUPPORT-MATRIX.md is up to date")
 if not ok:
     print(check.stdout + check.stderr)
+bad += not ok
+
+# The matrix must contain every non-beta profile, not just the imported subset.
+matrix = (HERE.parents[1] / "SUPPORT-MATRIX.md").read_text()
+current = None
+matrix_pairs = set()
+for line in matrix.splitlines():
+    if line.startswith("### "):
+        m = re.search(r"`([^`]+)`", line)
+        current = m[1] if m else None
+    elif current and line.startswith("| "):
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) >= 3 and re.fullmatch(r"(?:iPhone|iPad)\d+,\d+", cells[1]):
+            matrix_pairs.add((current, cells[1]))
+final_profiles = []
+for f in profiles:
+    d = json.loads(f.read_text())
+    if not re.search(r"[a-z]$", d["build"]):
+        final_profiles.append((d["build"], d["machine"]))
+missing = [p for p in final_profiles if p not in matrix_pairs]
+ok = not missing and len(matrix_pairs) == len(final_profiles)
+print("ok  " if ok else "FAIL", f"{len(final_profiles)} non-beta profiles appear in SUPPORT-MATRIX.md")
+if not ok:
+    print("missing", missing[:10], "matrix rows", len(matrix_pairs))
 bad += not ok
 sys.exit(bool(bad))

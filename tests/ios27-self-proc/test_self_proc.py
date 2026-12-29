@@ -18,6 +18,7 @@ C = r'''
 #include "terminus_proc_lookup.h"
 #include "xpaci_part.h"
 bool gKernelUsesMTE;
+static bool wide42;
 typedef struct { uint64_t a, v; } W;
 static W w[64]; static int n, reads;
 static void put(uint64_t a, uint64_t v) { w[n].a = a; w[n++].v = v; }
@@ -28,6 +29,7 @@ static bool rd(uint64_t a, void *o, size_t s) {
 }
 static bool valid(uint64_t a) {
     uint64_t v = kptr_untag_for_range_check(a);
+    if (wide42) return v >= 0xFFFFFE0000000000ULL && v <= 0xFFFFFEFFFFFFFFFFULL;
     return gKernelUsesMTE ? v >= 0xFFFFFE0000000000ULL && v <= 0xFFFFFEFFFFFFFFFFULL
                           : v >= 0xFFFFFFC000000000ULL && v <= 0xFFFFFFF7FFFFFFFFULL;
 }
@@ -60,6 +62,11 @@ int main(void) {
     uint64_t MT = 0xf3fffe1000100000ULL, MP = 0xfafffe1000200600ULL;
     put(D, 0xf337fe1000100000ULL | 0x0000fe0000000000ULL); put(MT + 0x1cb * 8, MP + 0xa0); put(MP + 0x60, 41014);
     assert(FIND(41014) == MP);
+    // M1 iPad Air 5: 42-bit, no MTE, 0xfffffe... kernel addresses.
+    n = 0; gKernelUsesMTE = false; wide42 = true; D = 0xfffffe000b5b3288ULL;
+    uint64_t M1T = 0xfffffe1000100000ULL, M1P = 0xfffffe1000200600ULL;
+    put(D, 0xff37fe1000100000ULL); put(M1T + 0x1cb * 8, M1P + 0xa0); put(M1P + 0x60, 41014);
+    assert(FIND(41014) == M1P);
     puts("lookup ok"); return 0;
 }
 '''
@@ -68,8 +75,16 @@ start = xp.index("extern bool gKernelUsesMTE;")
 end = xp.index("}", xp.index("static inline uint64_t kptr_untag_for_range_check")) + 1
 with tempfile.TemporaryDirectory() as t:
     t = pathlib.Path(t)
-    # XPACI isn't needed here: the test pointers aren't signed.
-    (t / "xpaci_part.h").write_text("static uint64_t xpaci(uint64_t a) { return a; }\n" + xp[start:end] + "\n")
+    # Match the production XPACI result for the address shapes under test.
+    xpaci = (
+        "static uint64_t xpaci(uint64_t a) {\n"
+        "    if ((a & 0xFFFFFF0000000000ULL) == 0xFFFFFF0000000000ULL) return a;\n"
+        "    uint64_t v = a & 0x3FFFFFFFFFFULL;\n"
+        "    if (v & (1ULL << 41)) v |= 0xFFFFFC0000000000ULL;\n"
+        "    return v;\n"
+        "}\n"
+    )
+    (t / "xpaci_part.h").write_text(xpaci + xp[start:end] + "\n")
     (t / "m.c").write_text(C)
     subprocess.run(["clang", "-Wall", "-Werror", "-fsanitize=address,undefined", "-I", str(KX), "-I", str(t),
                     str(t / "m.c"), "-o", str(t / "m")], check=True)

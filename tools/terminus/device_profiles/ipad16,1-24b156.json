@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "source": "Exact iPad16,1 / 24B156 kernelcache identity; target profile row only",
+  "machine": "iPad16,1",
+  "build": "24B156",
+  "device": "iPad mini (A17 Pro)",
+  "chip": "A17 Pro",
+  "kernel_sha256": "3ca1213028491331ea80136f1428ccf780a87565fec56478d71f995eb79591cd",
+  "hwx_cpu_subtype": 7,
+  "runtime_validated": false,
+  "status": "target identity only; iPad mini (A17 Pro) is not admitted by Cyanide's allowlist. No ANE carrier plan is asserted."
+}

@@ -45,4 +45,7 @@ for chain in ("pe_v1", "pe_v2", "pe_v3"):
     for f in CY.rglob("*.m"):
         if f.name != "kexploit_opa334.m":
             assert f"{chain}()" not in f.read_text(errors="replace"), (chain, f)
+# No debug build may bypass the same gate in the UI or offsets.
+assert "CYANIDE_VPHONE_DEBUG" not in (CY / "SettingsViewController.m").read_text()
+assert "CYANIDE_VPHONE_DEBUG" not in (CY / "kexploit/offsets.m").read_text()
 print("ok  kernel access is limited to iOS 27.0 to 27.2.1")

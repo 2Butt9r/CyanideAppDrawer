@@ -512,6 +512,8 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     if (section == SISectionTerminus) {
+        if (terminus_backend_file_tools_only())
+            return @"This iOS beta gives kernel access and tools that change files only. Tweaks don't work there yet.";
         if (!self.terminusSwitchShown)
             return @"Cyanide runs on exact iOS 27.0 to 27.2.1 device and build pairs with a kernel profile.";
         return terminus_backend_experimental_imported()

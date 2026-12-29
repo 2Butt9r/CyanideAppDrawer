@@ -22,6 +22,9 @@ typedef struct {
 } KRWKernelManifestEntry;
 
 static const KRWKernelManifestEntry kKRWKernelManifest[] = {
+    { "ipad13,17-24A437", "iPad13,17", "24A437", "72778d2e9a25ae727b2a9febfb4c15d2b5c16b345eb8a9fdf3f0edf5ac305ace", 4, 0, 1, 1 },
+    { "ipad13,17-24A446", "iPad13,17", "24A446", "72778d2e9a25ae727b2a9febfb4c15d2b5c16b345eb8a9fdf3f0edf5ac305ace", 4, 0, 1, 1 },
+    { "ipad16,1-24B156", "iPad16,1", "24B156", "3ca1213028491331ea80136f1428ccf780a87565fec56478d71f995eb79591cd", 7, 0, 0, 1 },
     { "iphone12,1-24A435", "iPhone12,1", "24A435", "fdaf5ccc03bd6e2415c00d0fd91ee1e81a72ac89e974c692ea53dce01761be3e", 3, 1, 2, 1 },
     { "iphone12,1-24A437", "iPhone12,1", "24A437", "fe9b69d24468ff825e3d09b51f3efb4a18a35c6fb44b972ab6913c19ace38d32", 3, 1, 2, 1 },
     { "iphone12,1-24A446", "iPhone12,1", "24A446", "a1918ee93c86d22dca5312fbe50c554fc1169317155aa3aeb4d1e86339dd1a71", 3, 0, 0, 1 },
@@ -567,6 +570,9 @@ static const KRWKernelManifestEntry kKRWKernelManifest[] = {
     { "iphone19,3-24B5089g", "iPhone19,3", "24B5089g", "7176443585ce2404a502dca82161bb66e3b4244e91f3bb2097e461d49226f516", 11, 1, 1, 1 },
     { "iphone19,3-24B5099f", "iPhone19,3", "24B5099f", "ee27ed52e6c3a08bb815fc54805870059e0743011acff08c20196f944e380ec8", 11, 1, 1, 1 },
     { "iphone19,3-24B5110a", "iPhone19,3", "24B5110a", "be80c690fd56f3f0aebb5da12e1554f7aa1e47f4733e30499b6d8c06c2ab14c7", 11, 1, 1, 1 },
+    { "iphone19,4-24A94232", "iPhone19,4", "24A94232", "80f6e5edf26dbc16aa7deafe1436043befbc3566dcbeb071fc663098ef1161da", 11, 0, 1, 1 },
+    { "iphone19,4-24A94425", "iPhone19,4", "24A94425", "80f6e5edf26dbc16aa7deafe1436043befbc3566dcbeb071fc663098ef1161da", 11, 0, 1, 1 },
+    { "iphone19,4-24B91034", "iPhone19,4", "24B91034", "941034922b02460f55b1c1e6dddef07939122306e49742454438eb71a1191f91", 11, 0, 1, 1 },
     { "iphone19,7-24A435", "iPhone19,7", "24A435", "a67e89ace6bd13ce0b5167dad3128e485323519db8402da8ad2be5757f3ea361", 11, 1, 1, 1 },
     { "iphone19,7-24A437", "iPhone19,7", "24A437", "a67e89ace6bd13ce0b5167dad3128e485323519db8402da8ad2be5757f3ea361", 11, 1, 1, 1 },
     { "iphone19,7-24A446", "iPhone19,7", "24A446", "dec73956a9a443c5bb2e4aa7d6310c4133720e7333a8c42280f8fd79f54b3e13", 11, 0, 0, 1 },

@@ -1,4 +1,5 @@
 #import "target.h"
+#import "build_alias.h"
 
 #import <dlfcn.h>
 #import <objc/message.h>
@@ -31,10 +32,6 @@ static const KRWTemplate kReadS9 = {
     "read_s9_template", 65536,
     "87ded250e2962d0ca0831c8c9eb0a189481e6522b9f509feba7fcc4625a0ad91",
 };
-static const KRWTemplate kReadS4 = {
-    "read_s4_template", 65536,
-    "33c2fa3e3ec07e7edb7c69f44db9980f0ce341d915b0d82d60f5d037522973a0",
-};
 static const KRWTemplate kWriteMaximum = {
     "write_max_template", 81920,
     "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280",
@@ -59,11 +56,6 @@ static const KRWTemplate kZeroS6 = {
     "zero_s6_template", 65536,
     "033b23a9b4f4d9cca3fd2621b0ffca87e0aa706f16e91f66a9d2d991206ff931",
 };
-static const KRWTemplate kZeroS4 = {
-    "zero_s4_template", 65536,
-    "6c23e162d4ac06c92fb962f164aa2db35feaef1a6814e0fc3d024ea2a00fdb0a",
-};
-
 static BOOL KRWTargetFail(NSString * _Nullable * _Nullable errorMessage,
                           NSString *message) {
     if (errorMessage) *errorMessage = message;
@@ -88,7 +80,7 @@ static BOOL KRWIsIPadAir5M1(void) {
         return NO;
     }
     return strcmp(machine, "iPad13,17") == 0 &&
-        strcmp(build, "24A446") == 0;
+        strcmp(KRWOffsetsBuild(machine, build), "24A446") == 0;
 }
 
 static void KRWUseTemplates(KRWTarget *target,

@@ -74,24 +74,14 @@ def verdict(issue, rows_by_pair, exe, ipad_issue):
     if not machine or not build:
         return "needs-info", "needs-info", None, (machine, build, ios)
     r = rows_by_pair.get((machine, build))
-    key = "needs-info"
-    if machine.startswith("iPad"):
-        key = "ipad"
-        if r:
-            state = gsm.classify(exe, r)
-            if state == "Supported":
-                body = (f"Thanks! Cyanide's allowlist includes the iPad Air 5 (`{machine}`, `{build}`) "
-                        "for the new Terminus core. Cyanide's iPad port (VM map, RemoteCall, Process Viewer) "
-                        "is still in progress; see the iPad support issue"
-                        + (f" #{ipad_issue}" if ipad_issue else "") + " for status. Logs are welcome there.")
-                return "ipad-air5", key, body, (machine, build, ios)
-        body = (f"Thanks for the device info. iPad support is tracked in one place"
-                + (f": #{ipad_issue}." if ipad_issue else ".") +
-                f" Cyanide has {len([r for r in rows_by_pair.values() if r['machine'].startswith('iPad')])} "
-                "iPad profiles, but the iPad path isn't ported yet, so `" + f"{machine}` on `{build}` "
-                "can't run for now. Please post your log there so it can be used when the port lands.")
-        return "ipad", key, body, (machine, build, ios)
     if not r:
+        if machine.startswith("iPad"):
+            body = ("Thanks for the device info. Cyanide has no kernel profile for "
+                    f"`{machine}` on `{build}` yet.")
+            if ipad_issue:
+                body += f" iPad support is tracked in #{ipad_issue}."
+            body += " Please post the log there so it can be used when the profile lands."
+            return "ipad", "ipad", body, (machine, build, ios)
         body = ("Thanks for the device info. Cyanide has no kernel profile for `" + f"{machine}` on `{build}` yet.\n\n"
                 "If `" + f"{build}`" + " is still signed, the pipeline can derive one from Apple's kernelcache. "
                 "If it is an iOS beta or an old build, see CONTRIBUTING-offsets.md for how to contribute the "

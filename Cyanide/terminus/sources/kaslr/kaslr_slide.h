@@ -36,11 +36,9 @@ KSLideStatus kslide_resolve(const char *kernelcachePath,
                             KSLideResult *result);
 
 const char *kslide_last_reason(void);
-// Cyanide additions: SHA-256 (64 hex chars) of the decoded kernel inside a
-// kernelcache file, matching kernel_sha256 in the profile JSONs, and of the
-// kernel the loader accepted for this boot (returns 0 if none).
+// Cyanide addition: SHA-256 (64 hex chars) of the decoded kernel inside a
+// kernelcache file, matching kernel_sha256 in the profile JSONs.
 int kslide_kernelcache_sha256(const char *path, char out[65]);
-int kslide_loaded_kernel_sha256(char out[65]);
 
 #ifdef __cplusplus
 }

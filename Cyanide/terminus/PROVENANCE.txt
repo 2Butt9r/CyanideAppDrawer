@@ -14,9 +14,9 @@ Modified in Cyanide (sources/):
   release under pressure come from upstream commit 413245e (Terminus #60); the
   iPhone 16 family has its own cap.
 - kaslr/kaslr_slide.c, kaslr/kaslr_slide.h: kc_decode_file() split out of
-  kc_try(), and kslide_kernelcache_sha256()/kslide_loaded_kernel_sha256():
-  SHA-256 of the decoded kernel, which is the kernel_sha256 field of the
-  profile JSONs and of the generated krw/kernel_manifest.h.
+  kc_try(), and kslide_kernelcache_sha256(): SHA-256 of the decoded kernel,
+  which is the kernel_sha256 field of the profile JSONs and of the generated
+  krw/kernel_manifest.h.
 - krw/krw.m: iOS 27 0x1a0-byte vm_statistics64 shim; kernelcache download
   retry with the grabber's last error; the 24A94232 -> 24A94425 image alias;
   a store check for the iPhone 16 family (subtype 9) on the legacy planes.

@@ -35,4 +35,8 @@ start = body("TaskRop/RemoteCall.m", "int init_remote_call(const char* process, 
 assert start.index(ONLY) < start.index("TerminusA13LegacyDevice()") < start.index("remote_call_inflight_begin")
 home = body("installer/HomeViewController.m", "- (void)viewDidAppear:(BOOL)animated")
 assert "if ([self showBetaNoticeIfNeeded]) return;" in home
+backend_all = (CY / "kexploit/terminus_backend.m").read_text()
+assert "if (terminus_backend_file_tools_only())\n        return TerminusSupportBetaFilesOnly;" in backend_all
+assert "beta: files only" in (CY / "kexploit/terminus_prober.m").read_text()
+assert "This iOS beta gives kernel access" in (CY / "SystemInfoViewController.m").read_text()
 print("ios beta builds ok")

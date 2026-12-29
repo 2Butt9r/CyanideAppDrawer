@@ -8,13 +8,13 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
-| Supported | 146 | 32 |
+| Supported | 151 | 34 |
 | Experimental | 11 | 7 |
 | Beta: file tools | 383 | 34 |
-| Blocked: carrier plan unknown | 10 | 4 |
+| Blocked: carrier plan unknown | 11 | 5 |
 | Blocked: no ANE carrier plan | 4 | 4 |
 
-Supported pairs run without extra steps. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them.
+Supported means the allowlist admits the pair; check the Tested column for on-device confirmation. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them.
 
 ### iOS 27.0 (`24A437`)
 
@@ -29,13 +29,13 @@ Supported pairs run without extra steps. Experimental pairs need the opt-in from
 | iPhone 15 Pro Max | iPhone16,2 | A17 Pro | Supported | 898c9c50 (2 models) | no |
 | iPhone 16 Pro Max | iPhone17,2 | A18 Pro | Supported | a36b9241 (4 models) | no |
 | iPhone 17 Pro Max | iPhone18,2 | A19 Pro | Supported | 81280162 (3 models) | no |
-| iPhone 18 Pro | iPhone19,2 | A20 Pro | Supported | a67e89ac (4 models) | no |
+| iPhone 18 Pro | iPhone19,2 | A20 Pro | Supported | a67e89ac (2 models) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Supported | e91b98ee (2 models) | no |
 | iPhone 13 Pro Max | iPhone14,3 | A15 | Supported | 74271419 (4 models) | no |
 | iPhone 14 Pro Max | iPhone15,3 | A16 | Supported | c28b503b (2 models) | no |
 | iPhone 16 | iPhone17,3 | A18 | Supported | a36b9241 (4 models) | no |
 | iPhone 17 | iPhone18,3 | A19 | Supported | 81280162 (3 models) | no |
-| iPhone 18 Pro Max (US) | iPhone19,3 | A20 Pro | Supported | d453b3c3 (2 models) | no |
+| iPhone 18 Pro Max (US) | iPhone19,3 | A20 Pro | Supported | d453b3c3 (1 model) | no |
 | iPhone 13 mini | iPhone14,4 | A15 | Supported | 74271419 (4 models) | no |
 | iPhone 15 | iPhone15,4 | A16 | Supported | c01b1332 (2 models) | no |
 | iPhone 16 Plus | iPhone17,4 | A18 | Supported | a36b9241 (4 models) | no |
@@ -47,9 +47,10 @@ Supported pairs run without extra steps. Experimental pairs need the opt-in from
 | iPhone 17e | iPhone18,5 | A19 | Supported | 67bccc69 (1 model) | no |
 | iPhone SE (3rd generation) | iPhone14,6 | A15 | Supported | 9bd6ac25 (1 model) | no |
 | iPhone 14 | iPhone14,7 | A15 | Supported | 0225a7b5 (2 models) | no |
-| iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Supported | a67e89ac (4 models) | no |
+| iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Supported | a67e89ac (2 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | 1be74162 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 0225a7b5 (2 models) | no |
+| iPad Air 5 | iPad13,17 | M1 | Supported | 72778d2e (1 model) | no |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | 47505609 (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | 47505609 (4 models) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | 47505609 (4 models) | no |
@@ -84,11 +85,11 @@ Supported pairs run without extra steps. Experimental pairs need the opt-in from
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 018e3b06 (2 models) | no |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | a6954d40 (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | a6954d40 (4 models) | no |
-| iPhone 18 Pro | iPhone19,2 | A20 Pro | Experimental | a67e89ac (4 models) | no |
+| iPhone 18 Pro | iPhone19,2 | A20 Pro | Experimental | a67e89ac (2 models) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | a6954d40 (4 models) | no |
-| iPhone 18 Pro Max (US) | iPhone19,3 | A20 Pro | Experimental | d453b3c3 (2 models) | no |
+| iPhone 18 Pro Max (US) | iPhone19,3 | A20 Pro | Experimental | d453b3c3 (1 model) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | a6954d40 (4 models) | no |
-| iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Experimental | a67e89ac (4 models) | no |
+| iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Experimental | a67e89ac (2 models) | no |
 | iPhone 11 | iPhone12,1 | A13 | Blocked: no ANE carrier plan | fdaf5ccc (1 model) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
 | iPhone 11 Pro Max | iPhone12,5 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
@@ -130,8 +131,21 @@ Supported pairs run without extra steps. Experimental pairs need the opt-in from
 | iPhone 18 Pro Max (non-US) | iPhone19,7 | A20 | Supported | dec73956 (2 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | db2e20b3 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | c28f4fc9 (2 models) | no |
+| iPad Air 5 | iPad13,17 | M1 | Supported | 72778d2e (1 model) | yes |
 | iPhone 12 mini | iPhone13,1 | A14 | Blocked: carrier plan unknown | 76e0da78 (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Blocked: carrier plan unknown | 76e0da78 (4 models) | no |
+
+### iOS 27.1 (`24A94232`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPhone Duo | iPhone19,4 | A20 Pro | Supported | 80f6e5ed (1 model) | no |
+
+### iOS 27.1 (`24A94425`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPhone Duo | iPhone19,4 | A20 Pro | Supported | 80f6e5ed (1 model) | no |
 
 ### iOS 27.2 (`24B119`)
 
@@ -206,10 +220,17 @@ Supported pairs run without extra steps. Experimental pairs need the opt-in from
 | iPhone 18 Pro Max | iPhone19,7 | A20 | Supported | 61c13ee6 (3 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | 5d69eb50 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 3bdfeb70 (2 models) | no |
+| iPad mini (A17 Pro) | iPad16,1 | A17 Pro | Blocked: carrier plan unknown | 3ca12130 (1 model) | no |
 | iPhone 12 mini | iPhone13,1 | A14 | Blocked: carrier plan unknown | 2f50ac8d (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Blocked: carrier plan unknown | 2f50ac8d (4 models) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Blocked: carrier plan unknown | 2f50ac8d (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Blocked: carrier plan unknown | 2f50ac8d (4 models) | no |
+
+### iOS 27.2.1 (`24B91034`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPhone Duo | iPhone19,4 | A20 Pro | Supported | 94103492 (1 model) | no |
 
 ### iOS 27 betas
 

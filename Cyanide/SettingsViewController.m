@@ -3029,10 +3029,6 @@ static NSComparisonResult settings_compare_system_version(NSString *target)
 
 BOOL settings_device_supported(void)
 {
-#if CYANIDE_VPHONE_DEBUG
-    return YES;
-#endif
-
     // Served by the Terminus ANE backend: a profile proves the exact
     // machine/build, and the backend checks its own offset table.
     // os_version_gate.h blocks every version but iOS 27.0 to 27.2.1 first.
@@ -3063,9 +3059,6 @@ BOOL settings_unsupported_may_change(void)
 NSString *settings_unsupported_message(void)
 {
     NSString *version = UIDevice.currentDevice.systemVersion ?: @"unknown";
-#if CYANIDE_VPHONE_DEBUG
-    return [NSString stringWithFormat:@"VPhone debug build is bypassing Cyanide's iOS version gate on iOS %@.", version];
-#endif
     const char *experimental = terminus_backend_experimental_identifier();
     if (experimental && experimental[0]) {
         const char *source = terminus_backend_experimental_imported()
