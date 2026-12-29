@@ -118,10 +118,10 @@
   "imported_from": "Ping-2o/ios-offsets-db",
   "kernel_sha256": "9fc96c31bd1f775ac894601a68f78817135289642c19626c3eabb80a5d2ffbc5",
   "machine": "iPhone17,2",
-  "runtime_validated": false,
+  "runtime_validated": true,
   "schema": 1,
   "source": "unknown source; imported from profiles/terminus/device_profiles/iphone17,2-24b5089g.json",
-  "status": "candidate imported from Ping-2o/ios-offsets-db (MIT): derived by its CI pipeline, not run with Cyanide",
+  "status": "runtime-validated on iPhone17,2 / 24B5089g with the two-map zero carrier (Issue #216 / trouplei@3d0df6f): S9_STORE_PROOF landed=1, socket carrier, Disable App Library applied",
   "template_catalog": {
     "read_h12_template": {
       "sha256": "d877368e572f5f2fb95f4a4597ad199b2cae84e4f7d574418e3272fc045bd20b",
