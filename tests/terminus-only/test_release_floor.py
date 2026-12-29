@@ -7,6 +7,7 @@ import plistlib
 import re
 import subprocess
 import tempfile
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 project = (ROOT / 'Cyanide.xcodeproj/project.pbxproj').read_text()
@@ -30,4 +31,28 @@ with tempfile.TemporaryDirectory() as tmp:
     stub=t/'scripts/build.sh'; stub.write_text('#!/bin/bash\nprintf "%s" "$IPHONEOS_DEPLOYMENT_TARGET"\n'); stub.chmod(0o755)
     env={k:v for k,v in os.environ.items() if k!='IPHONEOS_DEPLOYMENT_TARGET'}
     assert subprocess.check_output(['bash',str(t/'build.sh')],env=env,text=True)=='27.0'
-print('ok app and extension minima, display name, feed and build floor')
+# Execute the production manifest update against actual plist fixtures.
+release = (ROOT / 'scripts/release.sh').read_text()
+start = release.index('path = "$SOURCE_JSON"')
+start = release.rindex('import json', 0, start)
+block = release[start:release.index('\nPY', start)]
+with tempfile.TemporaryDirectory() as tmp:
+    t = pathlib.Path(tmp)
+    manifest = t / 'source.json'
+    for minimum in ['27.0', '27.1', '28.0', '26.2']:
+        original = {'apps':[{'versions':[{}]}]}
+        manifest.write_text(json.dumps(original))
+        (t / 'Info.plist').write_bytes(plistlib.dumps({'MinimumOSVersion':minimum}))
+        replacements = {'SOURCE_JSON':str(manifest), 'APP_PATH':str(t), 'BUNDLE_IDENTIFIER':'test.terminus',
+                        'VERSION':'2.0.8', 'BUILD_VERSION':'2000008', 'RELEASE_DATE':'2026-12-29',
+                        'IPA_BYTES':'123', 'DOWNLOAD_URL':'https://example.invalid/Cyanide.ipa'}
+        code = block
+        for key,value in replacements.items():
+            code = code.replace('$'+key, value)
+        result = subprocess.run([sys.executable,'-c',code],capture_output=True,text=True)
+        if minimum == '26.2':
+            assert result.returncode and json.loads(manifest.read_text()) == original
+        else:
+            assert result.returncode == 0, result.stderr
+            assert json.loads(manifest.read_text())['apps'][0]['versions'][0]['minOSVersion'] == minimum
+print('ok app/extension minima, display name, build guard and manifest/IPA minimum consistency')

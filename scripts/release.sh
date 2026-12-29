@@ -495,7 +495,7 @@ if [ -f "$SOURCE_JSON" ]; then
     DOWNLOAD_URL="https://github.com/${REPO_SLUG_FOR_JSON}/releases/download/${EFFECTIVE_TAG}/Cyanide-${VERSION}.ipa"
     echo "==> refreshing $SOURCE_JSON: version=$VERSION size=$IPA_BYTES"
     python3 - <<PY
-import json
+import json, plistlib
 path = "$SOURCE_JSON"
 with open(path) as f:
     data = json.load(f)
@@ -509,7 +509,11 @@ ver["version"]     = "$VERSION"
 # IPA under the same version (a replaced build) is never offered to people
 # who already have that version.
 ver["buildVersion"] = "$BUILD_VERSION"
-ver["minOSVersion"] = "27.0"
+with open("$APP_PATH/Info.plist", "rb") as bundle_plist:
+    minimum = plistlib.load(bundle_plist)["MinimumOSVersion"]
+if int(minimum.split(".")[0]) < 27:
+    raise SystemExit("Cyanide Terminus cannot publish an IPA targeting an OS below 27.0")
+ver["minOSVersion"] = minimum
 ver["date"]        = "$RELEASE_DATE"
 ver["size"]        = $IPA_BYTES
 ver["downloadURL"] = "$DOWNLOAD_URL"
