@@ -13,7 +13,7 @@
 | 🧪 Terminus (iOS betas, untested) | iPhone 11 to iPhone 18 models on a **beta** of iOS 27.0 to 27.2 (builds such as `24A5390f` or `24B5099f`): kernel access and tools that change files only, such as File Browser and System Cleanup. Tweaks don't work there yet. Not run on a phone so far; reports and logs are welcome |
 | ❌ Not supported | iOS 26 and earlier, iOS **27.3** and later including its betas, and any iOS 27 device or build not listed above |
 
-**Device not listed?** On iOS 27 each device and build needs its own offsets. See [Adding a device](CONTRIBUTING-offsets.md): you can request yours from the app's **Share Device Info** button, derive offsets from Apple's kernelcache without the device, or test unverified profiles.
+**Device not listed?** The [support matrix](SUPPORT-MATRIX.md) lists every model and build with a kernel profile and how it is admitted, including the Experimental ones. On iOS 27 each device and build needs its own offsets. See [Adding a device](CONTRIBUTING-offsets.md): you can request yours from the app's **Share Device Info** button, derive offsets from Apple's kernelcache without the device, or test unverified profiles.
 
 **Memory Integrity Enforcement (iPhone 17 / A19 and M5) blocks the DarkSword exploit, not the Terminus ANE primitive.** On iOS 27, Cyanide uses [Terminus](https://github.com/Revealer-team/Terminus) and admits only exact machine/build pairs whose kernel offsets and ANE geometry have been ported. The iPhone 17 Pro Max has now been run on-device and applies tweaks; the A13 SpringBoard Legacy RemoteCall path is enabled and the iPhone 11 Pro applied a tweak in testing. Unknown iOS 27 targets fail before ANE initialization.
 

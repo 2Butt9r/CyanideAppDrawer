@@ -65,4 +65,11 @@ print("ok  " if ok else "FAIL", "kernel_manifest.h and target_profile.m are up t
 if not ok:
     print(check.stdout)
 bad += not ok
+check = subprocess.run([sys.executable, str(HERE / "gen_support_matrix.py"), "--check"],
+                       capture_output=True, text=True)
+ok = check.returncode == 0
+print("ok  " if ok else "FAIL", "SUPPORT-MATRIX.md is up to date")
+if not ok:
+    print(check.stdout + check.stderr)
+bad += not ok
 sys.exit(bool(bad))
