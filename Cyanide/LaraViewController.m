@@ -895,7 +895,7 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     void (^progress)(AppDecryptPhase, NSString *, double) = ^(AppDecryptPhase phase, NSString *detail, double fraction) {
         CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
         // Don't flood the main queue, but never swallow a new step.
-        if (now - lastUI < 0.1 && phase == lastPhase && fraction < 1) return;
+        if (now - lastUI < 0.1 && phase == lastPhase) return;
         lastUI = now;
         lastPhase = phase;
         dispatch_async(dispatch_get_main_queue(), ^{ [sheet showPhase:phase detail:detail fraction:fraction]; });

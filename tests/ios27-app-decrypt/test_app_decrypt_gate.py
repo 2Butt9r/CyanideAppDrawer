@@ -100,6 +100,13 @@ class AppDecryptGateTests(unittest.TestCase):
         self.assertIn("phase == lastPhase", fn)
         sheet = (CY / "AppDecryptProgressViewController.m").read_text()
         self.assertIn("self.modalInPresentation = YES;", sheet)
+        # The session is still being closed after the IPA is saved: that is
+        # its own step, and 100% isn't shown before it.
+        make = body((CY / "tweaks/app_decrypt.m").read_text(), "NSString *app_decrypt_make_ipa(")
+        self.assertLess(make.index("moveItemAtPath:partial"), make.index("report(AppDecryptPhaseDisconnect"))
+        self.assertIn("0.45 + 0.5 * MIN(1.0,", make)
+        self.assertNotIn(", 1.0);", make)
+        self.assertIn("kStepCount = AppDecryptPhaseDisconnect + 1", sheet)
         self.assertIn("self.modalInPresentation = NO;", body(sheet, "- (void)endWithTitle:"))
         self.assertIn("[self stopTimers];", body(sheet, "- (void)endWithTitle:"))
 

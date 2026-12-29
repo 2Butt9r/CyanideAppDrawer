@@ -28,6 +28,7 @@ typedef NS_ENUM(NSInteger, AppDecryptPhase) {
     AppDecryptPhaseStartApp,
     AppDecryptPhaseDecrypt,
     AppDecryptPhasePack,
+    AppDecryptPhaseDisconnect,   // the IPA is saved; the caller closes the session
 };
 
 // Builds <output dir>/<Name>_<version>_decrypted.ipa. `progress(phase, detail,

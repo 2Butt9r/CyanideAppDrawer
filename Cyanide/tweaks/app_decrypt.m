@@ -956,7 +956,7 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
     }];
     NSMutableSet<NSString *> *droppedBundles = [NSMutableSet set];   // extension bundles left out
     // Progress: 0-45 % decrypting (by the size of the encrypted parts),
-    // 45-100 % packing.
+    // 45-95 % packing. The rest is the caller closing the session.
     uint64_t encryptedBytes = 0;
     NSMutableDictionary<NSString *, NSNumber *> *encryptedSizes = [NSMutableDictionary dictionary];
     for (NSString *rel in ordered) {
@@ -1140,7 +1140,7 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
             }
             void (^packProgress)(uint64_t) = ^(uint64_t written) {
                 report(AppDecryptPhasePack, rel.lastPathComponent,
-                       0.45 + 0.55 * MIN(1.0, (double)(packed + written) / (double)MAX(totalBytes, 1ULL)));
+                       0.45 + 0.5 * MIN(1.0, (double)(packed + written) / (double)MAX(totalBytes, 1ULL)));
             };
             packProgress(0);
             ok = [zip addEntry:name mode:st.st_mode mtime:st.st_mtime size:(uint64_t)fs.st_size crc:crc body:^BOOL{
@@ -1166,7 +1166,7 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
         if (errorOut) *errorOut = @"The finished IPA couldn't be saved.";
         return nil;
     }
-    report(AppDecryptPhasePack, @"Finishing", 1.0);
+    report(AppDecryptPhaseDisconnect, @"The IPA is saved. This takes a few seconds.", 0.95);
     if (droppedBundles.count && errorOut) {   // not an error: tells the caller what was left out
         NSMutableArray<NSString *> *names = [NSMutableArray array];
         for (NSString *bundle in droppedBundles)

@@ -5,7 +5,7 @@
 
 #import "AppDecryptProgressViewController.h"
 
-enum { kStepCount = AppDecryptPhasePack + 1 };
+enum { kStepCount = AppDecryptPhaseDisconnect + 1 };
 
 @interface AppDecryptProgressViewController ()
 @property (nonatomic, copy) NSString *appName;
@@ -117,7 +117,7 @@ static UILabel *adp_label(UIFontTextStyle style, UIFontWeight weight, UIColor *c
     self.steps.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(14, 16, 14, 16);
     self.steps.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
     self.steps.layer.cornerRadius = 16;
-    NSArray<NSString *> *names = @[ @"Connect to the Home Screen", @"Start the app", @"Decrypt the code", @"Build the IPA" ];
+    NSArray<NSString *> *names = @[ @"Connect to the Home Screen", @"Start the app", @"Decrypt the code", @"Build the IPA", @"Disconnect from the Home Screen" ];
     for (NSInteger i = 0; i < kStepCount; i++) {
         UIImageView *mark = [[UIImageView alloc] init];
         mark.contentMode = UIViewContentModeCenter;
