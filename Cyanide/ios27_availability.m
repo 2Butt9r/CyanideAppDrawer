@@ -98,8 +98,9 @@ NSString *ios27_unavailable_tool(NSString *tool)
             // MobileGestalt, Daemon Manager, System Cleanup and 3-App Limit
             // use Terminus root tokens / APFS inode writes.
             @"homebar":       kFiles,
-            // These attach to other processes or rewrite system font pages.
-            lara(LaraToolJIT):         kProcess,
+            // JIT Enabler lists apps via Terminus root tokens and runs ptrace
+            // inside the SpringBoard session; Decrypt still needs VM map reads
+            // on another process and Font Overwrite rewrites system font pages.
             lara(LaraToolDecrypt):     kProcess,
             lara(LaraToolFonts):       kFiles,
             lara(LaraToolSpringBoard): kAdapt,
