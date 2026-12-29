@@ -4,6 +4,7 @@
 #import "grabkernel.h"
 #import "cy_vm_stats.h"
 #import "build_alias.h"
+#import "kernel_manifest.h"
 
 #import <CommonCrypto/CommonDigest.h>
 #import <errno.h>
@@ -805,6 +806,16 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                     }
                 }
                 kernelcachePath = cacheURL.path;
+                char kcDigest[65] = {0};
+                if (kslide_kernelcache_sha256(cacheURL.fileSystemRepresentation,
+                                              kcDigest)) {
+                    const KRWKernelManifestEntry *group =
+                        KRWKernelManifestFindBySHA(machine.UTF8String, kcDigest);
+                    [self emit:[NSString stringWithFormat:
+                        @"KASLR KERNELCACHE sha256=%s manifest=%s group=%zu",
+                        kcDigest, group ? group->identifier : "none",
+                        KRWKernelManifestGroupSize(kcDigest)]];
+                }
                 [self emit:preexistingCache ?
                     @"KASLR using cached exact-build kernelcache" :
                     @"KASLR exact-build kernelcache ready"];

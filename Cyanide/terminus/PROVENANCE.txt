@@ -13,6 +13,10 @@ Modified in Cyanide (sources/):
   kernel-layout derivation. The 5 GiB bound on 8 GB phones and the faster
   release under pressure come from upstream commit 413245e (Terminus #60); the
   iPhone 16 family has its own cap.
+- kaslr/kaslr_slide.c, kaslr/kaslr_slide.h: kc_decode_file() split out of
+  kc_try(), and kslide_kernelcache_sha256()/kslide_loaded_kernel_sha256():
+  SHA-256 of the decoded kernel, which is the kernel_sha256 field of the
+  profile JSONs and of the generated krw/kernel_manifest.h.
 - krw/krw.m: iOS 27 0x1a0-byte vm_statistics64 shim; kernelcache download
   retry with the grabber's last error; the 24A94232 -> 24A94425 image alias;
   a store check for the iPhone 16 family (subtype 9) on the legacy planes.
@@ -45,6 +49,9 @@ Modified in Cyanide (sources/):
 - krw/krw.m: the kernelcache download uses KRWOffsetsBuild() to find the
   image for builds without their own firmware (iPhone 11 on 24B120 reads the
   24B119 image, Revealer-team/Terminus #62).
+- krw/krw.m: after the exact-build kernelcache is ready, it logs its decoded
+  kernel SHA-256, the matching manifest identifier and the size of the kernel
+  group (machines/builds that share one kernel).
 
 Added to sources/krw/ (Cyanide-owned, not from this upstream commit):
 - build_alias.h: maps iOS 27.0/27.0.1 builds whose kernels are identical,
