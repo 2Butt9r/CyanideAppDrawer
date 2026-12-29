@@ -456,13 +456,8 @@ static const NSInteger kDSRespringBadgeTag = 0x5245;   // the logo + label shown
 
 @end
 
-NSString * const kSettingsA18ExploitPath   = @"A18ExploitPath";
-NSString * const kSettingsA18Interleave = @"A18Interleave";
-NSString * const kSettingsA18MemoryShaping = @"A18MemoryShaping";
-NSString * const kSettingsA18BoundedSearch = @"A18BoundedSearch";
 NSString * const kSettingsRemoteSettleMode  = @"RemoteSettleMode";
 NSString * const kSettingsAutoRunKexploit    = @"AutoRunKexploit";
-NSString * const kSettingsRunPatchSandboxExt = @"RunPatchSandboxExt";
 NSString * const kSettingsKeepAlive          = @"KeepAlive";
 
 NSString * const kSettingsSBCEnabled    = @"SBCEnabled";
@@ -732,9 +727,7 @@ static BOOL settings_screen_awake_cached(void);
 static BOOL settings_screen_locked_cached(void);
 static void settings_restart_gravity_motion_if_active(const char *reason);
 
-extern int  escape_sbx_demo2(void);
-extern int  escape_sbx_demo2_in_session(void);
-extern int  escape_sbx_demo3(void);
+extern int  session_file_access_in_session(void);
 
 static BOOL g_kexploit_done = NO;
 static volatile int g_settings_actions_running = 0;
@@ -1384,7 +1377,7 @@ static const useconds_t kAxonLiteLiveIntervalUS = 500000;
 static const useconds_t kAxonLiteLiveBackgroundIntervalUS = 1500000;
 static const NSUInteger kAxonLiteLiveMaxTicks = 43200;
 // The SpringBoard EXC_GUARD hijack only traps when an injected thread runs, so a
-// loaded system (cold boot, or right after a heavy pe_v2 stage) can miss a tight
+// loaded system (cold boot or other heavy work) can miss a tight
 // window. Use a roomier first timeout and retry once with a longer one before
 // failing the whole Run. Traps fire in <100 ms when healthy, so the higher
 // ceilings only cost time in the rare loaded case.
@@ -8065,7 +8058,7 @@ void settings_location_services_set_async(int desired, BOOL allowFullExploit,
 }
 
 // File Browser access. The sandbox extension for "/" that SpringBoard issues
-// (escape_sbx_demo2_in_session) is consumed into THIS process and lasts until
+// (session_file_access_in_session) is consumed into THIS process and lasts until
 // it exits, independent of the SpringBoard channel. A path the app sandbox
 // always denies is the cheapest proof that it is in effect.
 BOOL settings_filesystem_access_available(void)
@@ -8132,7 +8125,7 @@ void settings_unlock_filesystem_async(BOOL allowFullExploit,
                     message = @"SpringBoard could not be reached.";
                     return;
                 }
-                int sbx = escape_sbx_demo2_in_session();
+                int sbx = session_file_access_in_session();
                 g_springboard_sandbox_escaped = (sbx == 0);
                 if (!settings_has_persistent_springboard_remote_call_user() && g_springboard_rc_ready) {
                     settings_destroy_springboard_remote_call_locked_internal_ex("file browser unlock",
@@ -10362,37 +10355,8 @@ void settings_register_defaults(void)
 {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     [defaults registerDefaults:@{
-        // pe_v1 (stored as 1) stays the default. pe_v2 looked better over 44
-        // fresh chain runs on iPhone17,2 / iOS 18.5 22F76 — 12/21 acquired
-        // against 10/23, 5/21 panics against 9/23 — but neither gap is
-        // significant (Fisher p=0.55 and p=0.34, confidence intervals almost
-        // fully overlapping), so there is no evidence to change what ships.
-        // What the logs do disprove is the old claim that pe_v2 has never
-        // acquired on A18: it did, 12 times. See kernel_session.m.
-        // Must be spelled out as a registered default because reinstalling a
-        // sideloaded build wipes NSUserDefaults.
-        kSettingsA18ExploitPath:     @2,
-        // Off by default: baseline bulk-spray + forward-scan is the proven pe_v1
-        // path (~4/7). Interleave+reverse-scan (approach A) pins the find to the
-        // mapping tail but has not measured a better panic rate, so it is opt-in.
-        kSettingsA18Interleave:      @NO,
-        // A18 memory shaping mode: 0 = off (standard geometry, 1 GB window, no
-        // pin), 1 = dynamic (pin ~75% of live jetsam headroom, 4 MB window),
-        // 2 = fixed 3 GB. Default 2 -- this is the 1.5.5 geometry, which field
-        // data shows is markedly more reliable on A18/M4 (fewer aperture-panic
-        // reboots) than dynamic. Dynamic shipped as the 1.5.7 default and cut
-        // the success rate roughly in half on the devices we heard back from.
-        // A one-time migration below (settings_register_defaults) moves anyone
-        // still on dynamic -- including a 1.5.6 @YES that reads back as 1 -- to
-        // 3 GB, so updaters get the 1.5.5 behaviour too, not just fresh installs.
-        kSettingsA18MemoryShaping:   @2,
-        // Default OFF = 1.5.5 behaviour: pe_v1 grinds until it acquires. On caps
-        // the search at 4 passes and returns a clean retry instead of grinding,
-        // which can otherwise end in an aperture panic on a device that never
-        // lands the PCB.
-        kSettingsA18BoundedSearch:   @YES,
         kSettingsRemoteSettleMode:   @2,
-        kSettingsRunPatchSandboxExt: @NO,
+
         kSettingsKeepAlive:          @YES,
 
         kSettingsSBCEnabled:    @NO,
@@ -10537,27 +10501,7 @@ void settings_register_defaults(void)
         kSettingsNanoMinPairingChipID: @(kNanoDefaultMinPairingChipID),
         kSettingsNanoMinQuickSwitch:   @(kNanoDefaultMinQuickSwitch),
     }];
-    // One-time: 1.5.7 shipped Dynamic (mode 1) as the shaping default, which
-    // pins a fraction of live jetsam headroom instead of the fixed 3 GB that
-    // 1.5.5 used. Field data showed the fixed 3 GB is markedly more reliable on
-    // A18/M4 (fewer aperture-panic reboots), so 3 GB is the default again. Move
-    // anyone still on Dynamic -- whether from the old registered default, from
-    // an unset key (a 1.5.5 updater), or from a 1.5.6 BOOL "on" that reads back
-    // as 1 -- onto 3 GB, once. An unset key now resolves to the @2 registration
-    // default, so only a persisted 1 trips this. An explicit Off (0) is a
-    // deliberate choice and is left alone, and because this is gated by a
-    // one-shot flag, a user who re-selects Dynamic afterwards keeps it.
-    static NSString * const kSettingsA18ShapeThreeGBMigration =
-        @"cyanide.a18shape.default3GB.v1";
-    if (![defaults boolForKey:kSettingsA18ShapeThreeGBMigration]) {
-        if ([defaults integerForKey:kSettingsA18MemoryShaping] == 1) {
-            [defaults setInteger:2 forKey:kSettingsA18MemoryShaping];
-            printf("[SETTINGS] A18 memory shaping migrated Dynamic -> 3 GB "
-                   "(1.5.5 default restored)\n");
-        }
-        [defaults setBool:YES forKey:kSettingsA18ShapeThreeGBMigration];
-        [defaults synchronize];
-    }
+
     // One-time on iOS 27: SpringBoard Tools isn't adapted to it yet, so turn
     // off a persisted "on". Turning it back on afterwards is respected.
     static NSString * const kSettingsSBToolsOffIOS27Migration =
@@ -10723,7 +10667,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
         RPerfSnapshot runPerf0;
         r_perf_snapshot(&runPerf0);
         @try {
-            BOOL patchSandboxExt = [d boolForKey:kSettingsRunPatchSandboxExt];
+
             // Hidden validation hook for the iOS 27 Terminus backend. Passing
             // -TerminusSelfTest YES (and -AutoRunKexploit YES) through
             // `devicectl device process launch` acquires the primitive and
@@ -10833,15 +10777,15 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                          "Close Cyanide, open it again and apply Powercuff on its own.\n");
             }
 
-            BOOL hasRunWork = patchSandboxExt || runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard || terminusSelfTest;
+            BOOL hasRunWork = runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard || terminusSelfTest;
             BOOL skipKernelForVPhoneSpringBoardOnly =
                 cyanide_vphone_debug_build() &&
                 needsSpringBoard &&
-                !patchSandboxExt &&
+
                 !runPowercuff && !resetPowercuff && !runCarPlaySiri;
             BOOL needsKernelPrimitiveStage = hasRunWork && !skipKernelForVPhoneSpringBoardOnly;
             NSUInteger total = needsKernelPrimitiveStage ? 1 : 0;
-            if (patchSandboxExt) total++;
+
             if (runPowercuff || resetPowercuff) total++;
             if (runCarPlaySiri) total++;
             if (needsSpringBoard) total++;
@@ -11378,11 +11322,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 return;
             }
 
-            if (patchSandboxExt) {
-                settings_progress(&step, total, "Patching sandbox-extension issue path");
-                escape_sbx_demo3();
-                log_user("[OK] Sandbox extension issue path patched.\n");
-            }
+
             if (runPowercuff || resetPowercuff) {
                 settings_progress(&step, total, resetPowercuff ? "Turning Powercuff off via thermalmonitord"
                                                                : "Applying Powercuff via thermalmonitord");
@@ -11437,18 +11377,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             }
 
             if (needsSpringBoard) {
-                // A fresh pe_v2 acquisition just wired/churned ~2 GB and hijacked
-                // launchd; the system is briefly loaded, which can make the
-                // SpringBoard EXC_GUARD hijack miss its trap window. Let it settle
-                // first. Recovery (parked) does no staging, so skip it there, and
-                // it's A18-only (pe_v1 stages little).
-                if (needsKernelPrimitiveStage &&
-                    !krw_persistence_is_recovered() &&
-                    settings_device_is_a18_above() &&
-                    [d integerForKey:kSettingsA18ExploitPath] != 1) {
-                    log_user("[SESSION] Cooling down after staging before opening SpringBoard...\n");
-                    usleep(2000000);   // 2s settle
-                }
+
                 @synchronized (settings_rc_lock()) {
                     NSString *sessionLost = nil;
                     settings_progress(&step, total, "Opening SpringBoard injection channel");
@@ -17055,12 +16984,6 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
 {
     BOOL autoRetryOn = [NSUserDefaults.standardUserDefaults boolForKey:kSettingsRunAutoRetry];
     NSArray<NSDictionary *> *rows = @[
-        @{ @"kind": @"a18path", @"key": kSettingsA18ExploitPath, @"a18Only": @YES, @"title": @"A18 exploit path" },
-        @{ @"key": kSettingsA18Interleave, @"peV1Only": @YES, @"a18Only": @YES, @"title": @"A18 interleaved search",
-           @"subtitle": @"Experimental. On interleaves the socket spray with search-mapping allocation and scans each mapping tail-first, aiming to find the PCB in fewer reads. Off uses the proven bulk-spray + forward-scan path. A18/M4 only; effective on the next fresh chain run." },
-        @{ @"kind": @"a18shape", @"key": kSettingsA18MemoryShaping, @"peV1Only": @YES, @"a18Only": @YES, @"title": @"A18 memory shaping" },
-        @{ @"key": kSettingsA18BoundedSearch, @"peV1Only": @YES, @"a18Only": @YES, @"title": @"A18 bounded search",
-           @"subtitle": @"On stops after 4 search passes and reports a clean retry instead of grinding — which can otherwise end in an aperture panic on a device that never lands the PCB. On (default) stops; Off (legacy, matches 1.5.5) grinds until the exploit acquires. A18/M4 only; effective on the next fresh chain run." },
         @{ @"key": kSettingsRunAutoRetry, @"title": @"Auto-retry failed chain runs",
            @"subtitle": @"On re-runs the chain automatically when the exploit misses, up to the attempt cap below — the progress screen just keeps spinning until it lands or the cap is hit. Never retries a wedged injection. Every attempt is an independent panic dice roll, so the cap bounds your exposure per tap." },
         @{ @"kind": @"stepper", @"key": kSettingsRunAutoRetryMaxAttempts, @"title": @"Auto-retry attempt cap",
@@ -17082,14 +17005,7 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
         @{ @"key": kSettingsKeepAlive,          @"title": @"Keep app alive in background",
            @"subtitle": @"Required for app-driven live tweaks to persist while minimized, including StatBar receiving fresh live data." },
     ];
-    // A18/M4-only options (exploit path, interleave, shaping, bounded) are
-    // meaningless on other hardware -- pe_v1 standard geometry always runs there.
-    // Hide them entirely off-family (A18/A18 Pro/M4 and above).
-    if (settings_device_is_a18_above()) return rows;
-    NSMutableArray<NSDictionary *> *filtered = [NSMutableArray array];
-    for (NSDictionary *r in rows)
-        if (![r[@"a18Only"] boolValue]) [filtered addObject:r];
-    return filtered;
+    return rows;
 }
 
 // The master enable / install-equivalent rows have been removed from each
@@ -18357,7 +18273,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     NSInteger s = self.underlyingSection;
     if (s == SectionLaunch) {
-        return @"kernel_session_start runs once per app lifetime. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.";
+        return @"Terminus kernel access starts when you choose Run. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.";
     }
     if (s == SectionSBC && settings_home_screen_rotates()) {
         return [NSString stringWithFormat:@"A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself. Page defaults are %ld icons on page one and %ld on later pages.",
@@ -21339,110 +21255,9 @@ void cyanide_present_contact(UIViewController *host)
         return cell;
     }
 
-    if ([kind isEqualToString:@"a18path"]) {
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
-                                                       reuseIdentifier:nil];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-        UILabel *title = [UILabel new];
-        title.text = row[@"title"];
-        title.font = [UIFont systemFontOfSize:17.0];
-        title.translatesAutoresizingMaskIntoConstraints = NO;
 
-        UISegmentedControl *seg =
-            [[UISegmentedControl alloc] initWithItems:@[@"pe_v1 (compat.)", @"pe_v2", @"pe_v3 (default)"]];
-        seg.translatesAutoresizingMaskIntoConstraints = NO;
-        // Display order is pe_v1 first, but the stored value is unchanged
-        // (1 = pe_v1, 0 = pe_v2, 2 = pe_v3) so existing preferences keep their meaning.
-        NSInteger storedPath = [d integerForKey:kSettingsA18ExploitPath];
-        seg.selectedSegmentIndex = (storedPath == 1) ? 0 : (storedPath == 2) ? 2 : 1;
-        seg.enabled = settings_device_is_a18_above();
-        [seg addTarget:self action:@selector(a18PathSegChanged:)
-      forControlEvents:UIControlEventValueChanged];
 
-        UILabel *note = [UILabel new];
-        note.numberOfLines = 0;
-        note.font = [UIFont systemFontOfSize:12.0];
-        note.textColor = UIColor.secondaryLabelColor;
-        note.text = settings_device_is_a18_above()
-            ? @"A18/M4 only. pe_v3 is the default: it stages 2 GB, hunts one mapping, stops "
-               "after a bounded number of unproven reads, and retries on already-proven pages "
-               "instead of re-hunting — the hunt is where every aperture panic has occurred. "
-               "pe_v1 is kept as an explicit compatibility/debug option; it now has a bounded "
-               "search and foreign-read cap. pe_v2 is the legacy fallback."
-            : @"A18/M4 devices only. This device uses pe_v1 already.";
-        note.translatesAutoresizingMaskIntoConstraints = NO;
-
-        [cell.contentView addSubview:title];
-        [cell.contentView addSubview:seg];
-        [cell.contentView addSubview:note];
-        UILayoutGuide *m = cell.contentView.layoutMarginsGuide;
-        [NSLayoutConstraint activateConstraints:@[
-            [title.leadingAnchor  constraintEqualToAnchor:m.leadingAnchor],
-            [title.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
-            [title.topAnchor      constraintEqualToAnchor:m.topAnchor],
-            [seg.leadingAnchor    constraintEqualToAnchor:m.leadingAnchor],
-            [seg.trailingAnchor   constraintEqualToAnchor:m.trailingAnchor],
-            [seg.topAnchor        constraintEqualToAnchor:title.bottomAnchor constant:8],
-            [note.leadingAnchor   constraintEqualToAnchor:m.leadingAnchor],
-            [note.trailingAnchor  constraintEqualToAnchor:m.trailingAnchor],
-            [note.topAnchor       constraintEqualToAnchor:seg.bottomAnchor constant:8],
-            [note.bottomAnchor    constraintEqualToAnchor:m.bottomAnchor],
-        ]];
-        return cell;
-    }
-
-    if ([kind isEqualToString:@"a18shape"]) {
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
-                                                       reuseIdentifier:nil];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-
-        UILabel *title = [UILabel new];
-        title.text = row[@"title"];
-        title.font = [UIFont systemFontOfSize:17.0];
-        title.translatesAutoresizingMaskIntoConstraints = NO;
-
-        UISegmentedControl *seg =
-            [[UISegmentedControl alloc] initWithItems:@[@"Off", @"Dynamic", @"3 GB"]];
-        seg.translatesAutoresizingMaskIntoConstraints = NO;
-        seg.selectedSegmentIndex = [d integerForKey:kSettingsA18MemoryShaping];
-        [seg addTarget:self
-                action:@selector(a18ShapeSegChanged:)
-      forControlEvents:UIControlEventValueChanged];
-        // pe_v1-only: shaping does nothing on the pe_v2 path -- disable + dim.
-        BOOL a18shapeEnabled = ([d integerForKey:kSettingsA18ExploitPath] == 1);
-        seg.enabled = a18shapeEnabled;
-        title.textColor = a18shapeEnabled ? UIColor.labelColor : UIColor.tertiaryLabelColor;
-
-        UILabel *note = [UILabel new];
-        note.numberOfLines = 0;
-        note.font = [UIFont systemFontOfSize:12.0];
-        note.textColor = a18shapeEnabled ? UIColor.secondaryLabelColor : UIColor.tertiaryLabelColor;
-        note.text = @"A18/M4 only. Pins physical memory so the page after each search mapping is more "
-                     "often ours and valid, lowering the aperture-panic rate. Off uses standard geometry "
-                     "(no pin). Dynamic sizes the pin to live jetsam headroom (75%), adapting per device "
-                     "to avoid the jetsam kill a fixed size can cause. 3 GB is the fixed 1.5.5 size. "
-                     "Effective on the next fresh chain run.";
-        note.translatesAutoresizingMaskIntoConstraints = NO;
-
-        [cell.contentView addSubview:title];
-        [cell.contentView addSubview:seg];
-        [cell.contentView addSubview:note];
-        UILayoutGuide *m = cell.contentView.layoutMarginsGuide;
-        [NSLayoutConstraint activateConstraints:@[
-            [title.leadingAnchor  constraintEqualToAnchor:m.leadingAnchor],
-            [title.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
-            [title.topAnchor      constraintEqualToAnchor:m.topAnchor],
-            [seg.leadingAnchor    constraintEqualToAnchor:m.leadingAnchor],
-            [seg.trailingAnchor   constraintEqualToAnchor:m.trailingAnchor],
-            [seg.topAnchor        constraintEqualToAnchor:title.bottomAnchor constant:8],
-            [note.leadingAnchor   constraintEqualToAnchor:m.leadingAnchor],
-            [note.trailingAnchor  constraintEqualToAnchor:m.trailingAnchor],
-            [note.topAnchor       constraintEqualToAnchor:seg.bottomAnchor constant:8],
-            [note.bottomAnchor    constraintEqualToAnchor:m.bottomAnchor],
-        ]];
-        return cell;
-    }
 
     if ([kind isEqualToString:@"settlemode"]) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
@@ -21711,11 +21526,7 @@ void cyanide_present_contact(UIViewController *host)
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"toggle" forIndexPath:dequeuePath];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     BOOL rowEnabled = supported && ![row[@"disabled"] boolValue];
-    // pe_v1-only options (interleave/bounded) are inert on the pe_v2 path -- grey
-    // them out so a control never looks live when it does nothing.
-    if ([row[@"peV1Only"] boolValue] &&
-        [d integerForKey:kSettingsA18ExploitPath] != 1)
-        rowEnabled = NO;
+
     cell.userInteractionEnabled = rowEnabled;
     NSString *subtitle = row[@"subtitle"];
     if (subtitle.length > 0) {
@@ -22749,23 +22560,7 @@ void cyanide_present_contact(UIViewController *host)
     }
 }
 
-- (void)a18PathSegChanged:(UISegmentedControl *)sender
-{
-    // Segment 0 is pe_v1, which is stored as 1 -- see the control's comment.
-    // Stored values: 1 = pe_v1, 0 = pe_v2, 2 = pe_v3 (single-hunt).
-    NSInteger path = (sender.selectedSegmentIndex == 0) ? 1
-                   : (sender.selectedSegmentIndex == 2) ? 2 : 0;
-    [[NSUserDefaults standardUserDefaults] setInteger:path forKey:kSettingsA18ExploitPath];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-    log_user("[KRW] A18 exploit path set to %s. Takes effect on the next fresh chain run "
-             "(a parked/recovered session skips the exploit entirely).\n",
-             path == 1 ? "pe_v1 (compatibility)"
-             : path == 2 ? "pe_v3 (single-hunt)"
-                         : "pe_v2 (fallback)");
-    // The pe_v1-only options (shaping/interleave/bounded) enable/disable with the
-    // path -- reload so they grey out or come back live immediately.
-    [self.tableView reloadData];
-}
+
 
 - (void)settleModeSegChanged:(UISegmentedControl *)sender
 {
@@ -22778,15 +22573,7 @@ void cyanide_present_contact(UIViewController *host)
              mode == 0 ? "Compatible" : mode == 1 ? "Fast" : "Fastest");
 }
 
-- (void)a18ShapeSegChanged:(UISegmentedControl *)sender
-{
-    NSInteger mode = sender.selectedSegmentIndex;
-    [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:kSettingsA18MemoryShaping];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-    log_user("[KRW] A18 memory shaping set to %s. Effective on the next fresh chain run.\n",
-             mode == 0 ? "Off (standard geometry)" :
-             mode == 1 ? "Dynamic (75% of jetsam headroom)" : "3 GB (fixed)");
-}
+
 
 - (void)powercuffSegChanged:(UISegmentedControl *)sender
 {

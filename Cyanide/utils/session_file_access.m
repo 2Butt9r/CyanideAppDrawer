@@ -6,7 +6,7 @@
 
 // File-access helpers shared by the current Settings actions.
 
-int escape_sbx_demo2_in_session(void) {
+int session_file_access_in_session(void) {
     uint64_t memRemote = remote_call_trojan_mem();
     if (!memRemote) {
         printf("[%s:%d] no active remote-call session\n", __FUNCTION__, __LINE__);
@@ -39,13 +39,5 @@ int escape_sbx_demo2_in_session(void) {
         return -1;
 
     printf("[SBX] Extension consumed (handle=%lld) — filesystem sandbox lifted.\n", handle);
-    return 0;
-}
-int escape_sbx_demo3(void) {
-    if(patch_sandbox_ext() == 0) {
-        printf("successfully patched sbx extension\n");
-    } else {
-        printf("failed to patch sbx extension...\n");
-    }
     return 0;
 }

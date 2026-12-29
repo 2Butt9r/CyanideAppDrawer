@@ -192,8 +192,6 @@ Under **Settings → Launch Options**:
 
 | Option | |
 | --- | --- |
-| **A18 exploit path** | `pe_v3` (default), `pe_v1` (compatibility) or `pe_v2` (legacy fallback). A18/M4 only. |
-| **A18 interleaved search, memory shaping, bounded search** | Fine-tuning for the `pe_v1` path. A18/M4 only. |
 | **Auto-retry failed chain runs** | Re-run the chain automatically after a miss, up to an attempt cap. |
 | **Controlled panic on injection wedge** | Diagnostic: write the log and panic on purpose instead of waiting for a watchdog reset. |
 | **Tweak apply speed** | Compatible / Fast / Fastest. Higher settings cut the delay paid between the remote calls that apply a tweak. |
