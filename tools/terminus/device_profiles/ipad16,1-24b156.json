@@ -5,7 +5,7 @@
   "build": "24B156",
   "device": "iPad mini (A17 Pro)",
   "chip": "A17 Pro",
-  "kernel_sha256": "3ca1213028491331ea80136f1428ccf780a87565fec56478d71f995eb79591cd",
+  "kernel_sha256": "a7dc6ed077b1b41edd91a1259fa0a5fa8006f3bfcdf05a4e85d31586b0001fbf",
   "hwx_cpu_subtype": 7,
   "runtime_validated": false,
   "status": "target identity only; iPad mini (A17 Pro) is not admitted by Cyanide's allowlist. No ANE carrier plan is asserted."

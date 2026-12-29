@@ -5,7 +5,7 @@
   "build": "24B91034",
   "device": "iPhone Duo",
   "chip": "A20 Pro",
-  "kernel_sha256": "941034922b02460f55b1c1e6dddef07939122306e49742454438eb71a1191f91",
+  "kernel_sha256": "76c97588efa58617be1efcd4281ee207255fbd4ad8e3cf4354b21d07a9e2fef4",
   "hwx_cpu_subtype": 11,
   "runtime_validated": false,
   "status": "iPhone Duo 27.2.1 target; admitted by the allowlist, not confirmed with Cyanide",
