@@ -2198,11 +2198,12 @@ bool darksword_tweaks_apply_in_session(bool disableAppLibrary,
 
 #pragma mark - Undo
 
-static bool ds_isa_matches(uint64_t obj, uint64_t cls)
+// Is obj still an object of class cls? 1 yes, 0 no, -1 could not be read.
+static int ds_isa_matches(uint64_t obj, uint64_t cls)
 {
-    if (!obj || !cls) return true;
+    if (!obj || !cls) return 1;
     uint64_t isa = 0;
-    if (!remote_read(obj, &isa, sizeof(isa))) return false;
+    if (!remote_read(obj, &isa, sizeof(isa))) return -1;
     return isa == cls ||
            (isa & 0x0000000ffffffff8ULL) == cls ||
            (isa & 0x007ffffffffffff8ULL) == cls;
@@ -2325,7 +2326,9 @@ bool darksword_tweak_undo_in_session(DSTweak tweak)
         }
         int size = [e[@"n"] intValue];
         if (size != 1 && size != 4 && size != 8) continue;
-        if (!ds_isa_matches(ds_unhex(e[@"obj"]), ds_unhex(e[@"cls"]))) { changed++; continue; }
+        int same = ds_isa_matches(ds_unhex(e[@"obj"]), ds_unhex(e[@"cls"]));
+        if (same < 0) { lost++; continue; }
+        if (!same) { changed++; continue; }
         uint64_t current = 0;
         // Something else has written it since: leave its value.
         if (!remote_read(addr, &current, (uint64_t)size)) { lost++; continue; }
