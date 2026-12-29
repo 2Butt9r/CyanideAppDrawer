@@ -46,7 +46,6 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
             kSettingsRepoTweaksEnabled:      kLive,
             kSettingsPowercuffEnabled:          kProcess,   // thermalmonitord
             kSettingsCarPlayWithoutSiriEnabled: kProcess,   // CarPlay
-            kSettingsFloatingDockEnabled:    kAdapt,
             kSettingsSBToolsWithTweaks:      kAdapt,
         };
     });
@@ -70,7 +69,6 @@ NSString *ios27_unavailable_section(NSInteger settingsSection)
         case SectionRepoTweaks:      return ios27_unavailable_key(kSettingsRepoTweaksEnabled);
         case SectionPowercuff:       return ios27_unavailable_key(kSettingsPowercuffEnabled);
         case SectionCarPlay:         return ios27_unavailable_key(kSettingsCarPlayWithoutSiriEnabled);
-        case SectionFloatingDock:    return ios27_unavailable_key(kSettingsFloatingDockEnabled);
         // Its Location Services switch works through SpringBoard and stays on
         // in the Control Center button and the Shortcuts action.
         case SectionLocationSim:     return kProcess;
