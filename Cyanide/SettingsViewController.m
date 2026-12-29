@@ -3080,8 +3080,7 @@ NSString *settings_unsupported_message(void)
         return [NSString stringWithFormat:
             @"Not tested yet on this device and build (%s).\n\n"
              "Cyanide has %s, so Experimental mode can try. It may fail or "
-             "restart the phone; please send the log either way. You can also "
-             "enable it in Settings, System Info.",
+             "restart the phone; please send the log either way.",
             experimental, source];
     }
     if (settings_compare_system_version(@"27.3") != NSOrderedAscending) {
