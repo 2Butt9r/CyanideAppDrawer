@@ -122,8 +122,6 @@ static void kc_release(void)
 	kc_uuid[0] = 0;
 }
 
-/* The UUID taken is com.apple.kernel's own LC_UUID, which is what kern.uuid
- * reports; the collection's top-level LC_UUID never matches it. */
 /* Map a kernelcache file and return its kernel: the LZFSE payload of the IMG4
  * wrapper, or the file itself when it is a bare Mach-O. The caller owns
  * *mapOut / *mapLenOut. Cyanide: split out of kc_try() so the identity probe
@@ -132,97 +130,102 @@ static int kc_decode_file(const char *path, const unsigned char **kcOut,
                           size_t *kcLenOut, unsigned char **mapOut,
                           size_t *mapLenOut)
 {
-struct stat st;
-int fd = open(path, O_RDONLY);
-if (fd < 0)
-return -1;
-if (fstat(fd, &st) || st.st_size < (off_t)sizeof(struct mach_header_64)) {
-close(fd);
-return -1;
-}
-unsigned char *raw = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-close(fd);
-if (raw == MAP_FAILED)
-return -1;
+	struct stat st;
+	int fd = open(path, O_RDONLY);
+	if (fd < 0)
+		return -1;
+	if (fstat(fd, &st) || st.st_size < (off_t)sizeof(struct mach_header_64)) {
+		close(fd);
+		return -1;
+	}
+	unsigned char *raw = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+	close(fd);
+	if (raw == MAP_FAILED)
+		return -1;
 
-/* IMG4 wrapper around an LZFSE payload; world readable. */
-size_t off = 0;
-uint32_t magic = 0;
-if ((size_t)st.st_size >= 4)
-memcpy(&magic, raw, 4);
-for (size_t i = 0; magic != MH_MAGIC_64 && i + 4 < (size_t)st.st_size && i < 4096; i++)
-if (!memcmp(raw + i, "bvx", 3)) {
-off = i;
-break;
+	/* IMG4 wrapper around an LZFSE payload; world readable. */
+	size_t off = 0;
+	uint32_t magic = 0;
+	if ((size_t)st.st_size >= 4)
+		memcpy(&magic, raw, 4);
+	for (size_t i = 0; magic != MH_MAGIC_64 && i + 4 < (size_t)st.st_size && i < 4096; i++)
+		if (!memcmp(raw + i, "bvx", 3)) {
+			off = i;
+			break;
+		}
+	if (off) {
+		size_t cap = 512u << 20;
+		unsigned char *dst = mmap(NULL, cap, PROT_READ | PROT_WRITE,
+		                          MAP_PRIVATE | MAP_ANON, -1, 0);
+		if (dst == MAP_FAILED) {
+			munmap(raw, (size_t)st.st_size);
+			return -1;
+		}
+		size_t n = compression_decode_buffer(dst, cap, raw + off,
+		                                     (size_t)st.st_size - off, NULL,
+		                                     COMPRESSION_LZFSE);
+		munmap(raw, (size_t)st.st_size);
+		if (!n) {
+			munmap(dst, cap);
+			return -1;
+		}
+		*kcOut = dst;
+		*kcLenOut = n;
+		*mapOut = dst;
+		*mapLenOut = cap;
+	} else {
+		*kcOut = raw;
+		*kcLenOut = (size_t)st.st_size;
+		*mapOut = raw;
+		*mapLenOut = (size_t)st.st_size;
+	}
+	return 0;
 }
-if (off) {
-size_t cap = 512u << 20;
-unsigned char *dst = mmap(NULL, cap, PROT_READ | PROT_WRITE,
-  MAP_PRIVATE | MAP_ANON, -1, 0);
-if (dst == MAP_FAILED) {
-munmap(raw, (size_t)st.st_size);
-return -1;
-}
-size_t n = compression_decode_buffer(dst, cap, raw + off,
-     (size_t)st.st_size - off, NULL,
-     COMPRESSION_LZFSE);
-munmap(raw, (size_t)st.st_size);
-if (!n) {
-munmap(dst, cap);
-return -1;
-}
-*kcOut = dst;
-*kcLenOut = n;
-*mapOut = dst;
-*mapLenOut = cap;
-} else {
-*kcOut = raw;
-*kcLenOut = (size_t)st.st_size;
-*mapOut = raw;
-*mapLenOut = (size_t)st.st_size;
-}
-return 0;
-}
+
 static void kc_hex(const unsigned char *digest, char out[65])
 {
-static const char hex[] = "0123456789abcdef";
-for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
-out[2 * i] = hex[digest[i] >> 4];
-out[2 * i + 1] = hex[digest[i] & 15];
+	static const char hex[] = "0123456789abcdef";
+	for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+		out[2 * i] = hex[digest[i] >> 4];
+		out[2 * i + 1] = hex[digest[i] & 15];
+	}
+	out[64] = 0;
 }
-out[64] = 0;
-}
+
 /* Cyanide: SHA-256 (lowercase hex) of the decoded kernel in a kernelcache
  * file, the value the profile JSONs store as kernel_sha256. */
 int kslide_kernelcache_sha256(const char *path, char out[65])
 {
-const unsigned char *k = NULL;
-size_t len = 0, mapLen = 0;
-unsigned char *map = NULL;
-unsigned char d[CC_SHA256_DIGEST_LENGTH];
-if (!path || kc_decode_file(path, &k, &len, &map, &mapLen))
-return 0;
-CC_SHA256(k, (CC_LONG)len, d);
-munmap(map, mapLen);
-kc_hex(d, out);
-return 1;
+	const unsigned char *k = NULL;
+	size_t len = 0, mapLen = 0;
+	unsigned char *map = NULL;
+	unsigned char d[CC_SHA256_DIGEST_LENGTH];
+	if (!path || kc_decode_file(path, &k, &len, &map, &mapLen))
+		return 0;
+	CC_SHA256(k, (CC_LONG)len, d);
+	munmap(map, mapLen);
+	kc_hex(d, out);
+	return 1;
 }
+
 /* Cyanide: SHA-256 of the kernel kc_load() accepted for this boot. */
 int kslide_loaded_kernel_sha256(char out[65])
 {
-unsigned char d[CC_SHA256_DIGEST_LENGTH];
-if (!kc || !kc_len) return 0;
-CC_SHA256(kc, (CC_LONG)kc_len, d);
-kc_hex(d, out);
-return 1;
+	unsigned char d[CC_SHA256_DIGEST_LENGTH];
+	if (!kc || !kc_len)
+		return 0;
+	CC_SHA256(kc, (CC_LONG)kc_len, d);
+	kc_hex(d, out);
+	return 1;
 }
+
 /* The UUID taken is com.apple.kernel's own LC_UUID, which is what kern.uuid
  * reports; the collection's top-level LC_UUID never matches it. */
 static int kc_try(const char *path)
 {
-kc_release();
-if (kc_decode_file(path, &kc, &kc_len, &kc_map, &kc_map_len))
-return -1;
+	kc_release();
+	if (kc_decode_file(path, &kc, &kc_len, &kc_map, &kc_map_len))
+		return -1;
 
 	if (kc_len < sizeof(struct mach_header_64)) {
 		kc_release();
@@ -1174,4 +1177,3 @@ const char *kslide_last_reason(void)
 {
 	return g_reason;
 }
-
