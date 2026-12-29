@@ -6,6 +6,7 @@
 #import "SystemInfoViewController.h"
 #import "SettingsViewController.h"
 #import "utils/file_access.h"
+#import "kexploit/terminus_backend.h"
 #import "installer/MainTabBarController.h"
 #import <fts.h>
 #import <sys/mount.h>
@@ -25,6 +26,7 @@ static void si_suppress_popup_bar(UIViewController *vc, BOOL suppressed)
 
 typedef NS_ENUM(NSInteger, SISection) {
     SISectionDevice,
+    SISectionTerminus,
     SISectionKernel,
     SISectionBattery,
     SISectionStorage,
@@ -196,6 +198,8 @@ static NSArray<SIApp *> *si_scan_apps(void)
 @interface SystemInfoViewController ()
 @property (nonatomic, copy) NSArray<NSArray<NSString *> *> *deviceRows;     // @[title, value]
 @property (nonatomic, copy) NSArray<NSArray<NSString *> *> *kernelRows;
+@property (nonatomic, copy) NSArray<NSArray<NSString *> *> *terminusRows;
+@property (nonatomic) BOOL terminusSwitchShown;   // manifest profile outside the allowlist
 @property (nonatomic, copy) NSArray<NSArray<NSString *> *> *batteryRows;
 @property (nonatomic, copy) NSString *batteryStatus;
 @property (nonatomic, copy) NSArray<NSArray<NSString *> *> *storageRows;
@@ -326,6 +330,20 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
         @[ @"Last restart", booted ],
     ];
 
+    // Terminus admission: the allowlist plus, when a manifest profile exists,
+    // the Experimental opt-in (NSUserDefaults CyanideTerminusExperimental).
+    BOOL experimental = terminus_backend_experimental_available();
+    self.terminusSwitchShown = experimental;
+    if (experimental) {
+        self.terminusRows = @[ @[ @"Support", terminus_backend_experimental_enabled()
+                                              ? @"Experimental, on" : @"Experimental, off" ] ];
+    } else if (terminus_backend_support_level() == TerminusSupportSupported) {
+        self.terminusRows = @[ @[ @"Support", @"Supported" ] ];
+    } else if (terminus_backend_file_tools_only()) {
+        self.terminusRows = @[ @[ @"Support", @"iOS beta: file tools only" ] ];
+    } else {
+        self.terminusRows = @[ @[ @"Support", @"Not supported" ] ];
+    }
     NSDictionary *k = settings_kernel_access_status();
     self.kernelRows = @[
         @[ @"State", k[@"state"] ],
@@ -482,6 +500,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     switch ((SISection)section) {
         case SISectionDevice:  return @"Device";
+        case SISectionTerminus: return @"Terminus";
         case SISectionKernel:  return @"Kernel Access";
         case SISectionBattery: return @"Battery";
         case SISectionStorage: return @"Storage";
@@ -492,6 +511,11 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
+    if (section == SISectionTerminus)
+        return self.terminusSwitchShown
+            ? @"Experimental mode runs Cyanide with offsets from the ios-offsets-db project that have "
+               "not been tested on a phone yet. It may fail or restart the phone. Please send the log either way."
+            : @"Cyanide runs on exact iOS 27.0 to 27.2.1 device and build pairs with a kernel profile.";
     if (section == SISectionBattery) return self.batteryStatus;
     if (section == SISectionApps)
         return @"Installed apps only, app bundle plus data container. Shared App Group data and system apps are not "
@@ -504,6 +528,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     switch ((SISection)section) {
         case SISectionDevice:  return (NSInteger)self.deviceRows.count;
+        case SISectionTerminus: return (NSInteger)self.terminusRows.count + (self.terminusSwitchShown ? 1 : 0);
         case SISectionKernel:  return (NSInteger)self.kernelRows.count;
         case SISectionBattery: return (NSInteger)self.batteryRows.count + (self.batteryRows.count ? 0 : 1);
         case SISectionStorage: return (NSInteger)self.storageRows.count;
@@ -552,11 +577,62 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     return cell;
 }
 
+- (UITableViewCell *)terminusSwitchCell
+{
+    UITableViewCell *cell = [self.tableView dequeueReusableCellWithIdentifier:@"terminus-switch"];
+    UISwitch *toggle;
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"terminus-switch"];
+        UIListContentConfiguration *c = cell.defaultContentConfiguration;
+        c.text = @"Experimental mode";
+        c.textProperties.numberOfLines = 0;
+        cell.contentConfiguration = c;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        toggle = [UISwitch new];
+        [toggle addTarget:self action:@selector(terminusToggleChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+    }
+    toggle = (UISwitch *)cell.accessoryView;
+    toggle.on = terminus_backend_experimental_enabled();
+    return cell;
+}
+
+// Off is applied right away. On asks first: the first run with Experimental
+// may fail or restart the phone.
+- (void)terminusToggleChanged:(UISwitch *)toggle
+{
+    if (!toggle.isOn) {
+        terminus_backend_set_experimental_enabled(false);
+        [self refreshLocal];
+        return;
+    }
+    toggle.on = NO;   // re-set below if confirmed
+    const char *identifier = terminus_backend_experimental_identifier();
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Enable Experimental mode?"
+        message:[NSString stringWithFormat:
+            @"Cyanide has a kernel profile for this device and build (%s) from the ios-offsets-db "
+             "project, but it has not been tested on a phone yet. A run may fail or restart the "
+             "phone. Please send the log either way. You can turn this off here at any time.",
+            identifier ? identifier : "?"]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Enable" style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        terminus_backend_set_experimental_enabled(true);
+        [self refreshLocal];
+    }]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
     NSUInteger row = (NSUInteger)indexPath.row;
     switch ((SISection)indexPath.section) {
         case SISectionDevice:  return [self valueCell:self.deviceRows[row]];
+        case SISectionTerminus:
+            if (self.terminusSwitchShown && row == (NSUInteger)self.terminusRows.count)
+                return [self terminusSwitchCell];
+            return [self valueCell:self.terminusRows[row]];
         case SISectionKernel:  return [self valueCell:self.kernelRows[row]];
         case SISectionStorage: return [self valueCell:self.storageRows[row]];
         case SISectionBattery:

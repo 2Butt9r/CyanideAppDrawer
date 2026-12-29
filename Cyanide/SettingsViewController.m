@@ -3068,7 +3068,8 @@ NSString *settings_unsupported_message(void)
             @"Not tested yet on this device and build (%s).\n\n"
              "Cyanide has a kernel profile for it from the ios-offsets-db "
              "project, so Experimental mode can try. It may fail or restart "
-             "the phone; please send the log either way.",
+             "the phone; please send the log either way. You can also enable it "
+             "in Settings, System Info.",
             experimental];
     }
     if (settings_compare_system_version(@"27.3") != NSOrderedAscending) {
@@ -8102,7 +8103,8 @@ static void settings_not_supported_alert(UIViewController *presenter)
                                          handler:^(UIAlertAction *a) {
         terminus_backend_set_experimental_enabled(true);
         settings_simple_alert(presenter, @"Experimental Enabled",
-            @"Run Cyanide again. If it fails, please send the log.");
+            @"Run Cyanide again. If it fails, please send the log. You can turn "
+             "Experimental off in Settings, System Info.");
     }]];
     [presenter presentViewController:ac animated:YES completion:nil];
 }
