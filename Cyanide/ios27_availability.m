@@ -41,7 +41,6 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
             kSettingsSnowBoardLiteEnabled:   kLive,
             kSettingsLiveWPEnabled:          kLive,
             kSettingsStageStripEnabled:      kLive,
-            kSettingsFastLockXLiteEnabled:   kLive,
             kSettingsQuickLoaderEnabled:     kLive,
             kSettingsRepoTweaksEnabled:      kLive,
             kSettingsPowercuffEnabled:          kProcess,   // thermalmonitord
@@ -64,7 +63,6 @@ NSString *ios27_unavailable_section(NSInteger settingsSection)
         case SectionThemer:          return ios27_unavailable_key(kSettingsThemerEnabled);
         case SectionSnowBoardLite:   return ios27_unavailable_key(kSettingsSnowBoardLiteEnabled);
         case SectionLiveWP:          return ios27_unavailable_key(kSettingsLiveWPEnabled);
-        case SectionFastLockXLite:   return ios27_unavailable_key(kSettingsFastLockXLiteEnabled);
         case SectionQuickLoader:     return ios27_unavailable_key(kSettingsQuickLoaderEnabled);
         case SectionRepoTweaks:      return ios27_unavailable_key(kSettingsRepoTweaksEnabled);
         case SectionPowercuff:       return ios27_unavailable_key(kSettingsPowercuffEnabled);
