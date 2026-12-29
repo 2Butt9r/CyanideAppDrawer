@@ -81,7 +81,7 @@ Both the model and the exact iOS build must match. The [support matrix](https://
 - **One run per launch:** to apply more tweaks, close Cyanide and open it again. Tools that connect to the Home Screen count as a run too.
 - **Don't close Cyanide during a run or respring, or while a live tweak is on.** In LiveContainer, closing it can restart your iPhone even after a run ([#142](https://github.com/kolbicz/Cyanide-terminus/issues/142)).
 - **Live tweaks use more battery**, because Cyanide keeps running in the background.
-- **CarPlay without Siri** was tested by its author on an iPhone 16 Pro Max with 27.0.1, but not in many cars yet.
+- **CarPlay without Siri:** the iOS 27 fix was tested by its contributor on an iPhone 16 Pro Max with 27.0.1, but not in many cars yet.
 - **Powercuff:** an earlier version hung on an iPhone 16 Pro. If that happens, restart the iPhone.
 - **iOS 27.0 betas:** some builds stop before getting kernel access, reported on `24A5370h`, `24A5380h` and `24A5390f` ([#133](https://github.com/kolbicz/Cyanide-terminus/issues/133), [#179](https://github.com/kolbicz/Cyanide-terminus/issues/179), [#212](https://github.com/kolbicz/Cyanide-terminus/issues/212), [#229](https://github.com/kolbicz/Cyanide-terminus/issues/229)).
 - **iPhone 11 on 27.0.1:** runs stop before getting kernel access ([#53](https://github.com/kolbicz/Cyanide-terminus/issues/53), [#184](https://github.com/kolbicz/Cyanide-terminus/issues/184)). The other iPhone 11 models may have the same problem on 27.0 and 27.0.1.
@@ -101,7 +101,7 @@ Start with one simple tweak, such as Disable App Library, and tell us whether it
 
 Thank you to everyone who sent code or values for this beta:
 
-- [LoveRecompWithAI](https://github.com/LoveRecompWithAI): CarPlay without Siri and Powercuff on iOS 27
+- [LoveRecompWithAI](https://github.com/LoveRecompWithAI): the iOS 27 fix for kolbicz's CarPlay without Siri tweak and for Powercuff
 - [vishalvinjapuri](https://github.com/vishalvinjapuri): Carrier Alias
 - [dylldev](https://github.com/dylldev): the 3-App Limit fix
 - [SamZong233](https://github.com/SamZong233): Sources and System Cleanup
