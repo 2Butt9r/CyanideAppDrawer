@@ -127,7 +127,8 @@ typedef int BOOL;
 #define NO 0
 enum { kSettingsLockFree, kSettingsLockAction, kSettingsLockRun };
 static int g_springboard_rc_ready, g_settings_actions_running,
-           g_app_in_background, g_terminus_app_inactive, loops, persistent;
+           g_app_in_background, g_terminus_app_inactive, loops, persistent,
+           g_springboard_tool_needs_run_loop;
 static BOOL settings_any_registered_live_loop_running(void) { return loops; }
 static BOOL settings_has_persistent_springboard_remote_call_user(void) { return persistent; }
 """ + rule + """
@@ -144,9 +145,12 @@ int main(void) {
     t(1,1,0,2,0,0);   /* run with Cyanide in front */
     t(1,0,0,0,0,0);   /* no live tweak */
     t(0,1,1,0,1,1);   /* no SpringBoard session */
+    printf(" ");
+    g_springboard_tool_needs_run_loop = 1;   /* App Decrypt starts an app */
+    t(1,0,0,1,0,0); t(1,0,0,2,0,0); t(0,0,0,1,0,0);
 }
 """)
-        self.assertEqual(out, "111111 000")
+        self.assertEqual(out, "111111 000 110")
 
     def test_slices_grow_while_idle_and_restart_after_a_call(self):
         fn = body(self.duo, "static unsigned RCDuoLivePumpNextSlice(unsigned previous, unsigned base)")

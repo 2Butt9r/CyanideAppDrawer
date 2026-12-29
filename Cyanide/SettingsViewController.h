@@ -360,6 +360,11 @@ BOOL settings_tool_exploit_was_offered(UIViewController *tool);
 // only a manual run would help). completion(ok, message) on main.
 void settings_springboard_tool_async(const char *tag, BOOL (^work)(void),
                                      void (^completion)(BOOL ok, NSString *message));
+// From `work` above: lets SpringBoard's main run loop run between remote calls.
+// The Duo session holds SpringBoard's main thread, so anything SpringBoard has
+// to do itself (start an app) waits until then. Ends with `work`. Does nothing
+// where the session doesn't hold that thread (iPhone 11).
+void settings_springboard_tool_set_run_loop(BOOL running);
 void settings_tool_needs_exploit(UIViewController *tool, UITableView *tableView, NSString *toolName,
                                  void (^retry)(void));
 // Explicit kernel-access gate for tools and one-shot tweaks (used on iOS 27).

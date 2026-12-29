@@ -7549,10 +7549,14 @@ static void settings_terminus_close_for_background(void)
 // in the hold limit's breaks (3 s in every 15).
 static volatile int g_terminus_app_inactive = 0;
 
+// A tool waits for something SpringBoard does on its main run loop.
+static _Atomic int g_springboard_tool_needs_run_loop = 0;
+
 static BOOL settings_terminus_live_pump_needed(void)
 {
     // Another process' session (CarPlay, thermalmonitord) is not pumped.
     if (!g_springboard_rc_ready) return NO;
+    if (g_springboard_tool_needs_run_loop) return YES;
     if (!settings_any_registered_live_loop_running() &&
         !settings_has_persistent_springboard_remote_call_user()) return NO;
     // A run with Cyanide in front keeps the usual hold and release, so
@@ -7571,6 +7575,12 @@ static void settings_terminus_live_pump_refresh(void)
     if (atomic_exchange(&lastLogged, needed ? 1 : 0) != (needed ? 1 : 0))
         printf("[LIVE] SpringBoard run loop between calls: %s (background=%d inactive=%d)\n",
                needed ? "on" : "off", g_app_in_background, g_terminus_app_inactive);
+}
+
+void settings_springboard_tool_set_run_loop(BOOL running)
+{
+    g_springboard_tool_needs_run_loop = running ? 1 : 0;
+    settings_terminus_live_pump_refresh();
 }
 
 // Live tweaks start and stop from many places (runs, switches, wake-ups), so
@@ -8617,7 +8627,11 @@ void settings_springboard_tool_async(const char *tag, BOOL (^work)(void),
                     message = @"SpringBoard could not be reached.";
                     return;
                 }
-                ok = work ? work() : YES;
+                @try {
+                    ok = work ? work() : YES;
+                } @finally {
+                    settings_springboard_tool_set_run_loop(NO);
+                }
                 if (!settings_has_persistent_springboard_remote_call_user() && g_springboard_rc_ready)
                     settings_destroy_springboard_remote_call_locked_internal_ex(tag ?: "tool", YES, YES);
             }
