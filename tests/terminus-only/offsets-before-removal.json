@@ -5319,6 +5319,7 @@
     "off_socket_so_background_thread",
     "off_socket_so_flags",
     "off_socket_so_proto",
+    "off_socket_so_usecount",
     "off_thread_guard_exc_info_code",
     "off_vnode_v_nclinks_lh_first"
   ]

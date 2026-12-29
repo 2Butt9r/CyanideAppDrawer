@@ -17,7 +17,7 @@ for k,v in expected.items():
 for p in CY.rglob('*'):
     if p.suffix not in ['.h', '.m']: continue
     text = p.read_text()
-    for retired in ['pe_v1', 'pe_v2', 'pe_v3', 'A18ExploitPath', 'A18Interleave', 'A18MemoryShaping', 'A18BoundedSearch', 'RunPatchSandboxExt', 'borrow_sandbox_ext', 'krw_persistence_consume_launchd_root_file_token', 'physical_oob', 'rwSocketPcb', 'controlSocketPcb']:
+    for retired in ['pe_v1', 'pe_v2', 'pe_v3', 'A18ExploitPath', 'A18Interleave', 'A18MemoryShaping', 'A18BoundedSearch', 'RunPatchSandboxExt', 'borrow_sandbox_ext', 'krw_persistence_consume_launchd_root_file_token', 'physical_oob', 'rwSocketPcb', 'controlSocketPcb', 'off_socket_', 'off_inpcb_', 'research_vnode_apfs_fsnode']:
         assert retired not in text, (p, retired)
 # Normal apply-speed and beta offers still exist after retiring the old method offer.
 home = (CY / 'installer/HomeViewController.m').read_text()
