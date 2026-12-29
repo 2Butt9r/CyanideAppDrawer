@@ -103,6 +103,7 @@ typedef struct {
     BOOL _exactScratchReady;
     BOOL _exactDescriptorVectorNeedsRepair;
     BOOL _zeroRedirectScratchReady;
+    BOOL _ipadZeroGraphReady;
     // The one-map S9 carriers have completed a verified host_statistics64
     // store proof in this boot. Without it, a completed load is not trusted.
     BOOL _acceptsS9CompletedLoad;

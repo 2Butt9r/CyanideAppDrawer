@@ -2,6 +2,8 @@
 
 #import <dlfcn.h>
 #import <objc/message.h>
+#import <string.h>
+#import <sys/sysctl.h>
 
 typedef struct {
     const char *name;
@@ -28,6 +30,10 @@ static const KRWTemplate kReadS6 = {
 static const KRWTemplate kReadS9 = {
     "read_s9_template", 65536,
     "87ded250e2962d0ca0831c8c9eb0a189481e6522b9f509feba7fcc4625a0ad91",
+};
+static const KRWTemplate kReadS4 = {
+    "read_s4_template", 65536,
+    "33c2fa3e3ec07e7edb7c69f44db9980f0ce341d915b0d82d60f5d037522973a0",
 };
 static const KRWTemplate kWriteMaximum = {
     "write_max_template", 81920,
@@ -57,11 +63,36 @@ static const KRWTemplate kZeroS9 = {
     "zero_s9_template", 65536,
     "9c04e4cff00cd8635cbf1cb25544193eb613a52d53461d7d3206fe166ff65cfe",
 };
+static const KRWTemplate kZeroS4 = {
+    "zero_s4_template", 65536,
+    "6c23e162d4ac06c92fb962f164aa2db35feaef1a6814e0fc3d024ea2a00fdb0a",
+};
 
 static BOOL KRWTargetFail(NSString * _Nullable * _Nullable errorMessage,
                           NSString *message) {
     if (errorMessage) *errorMessage = message;
     return NO;
+}
+
+/* The iPad Air 5 M1 kernel has the T8103/H13 ANE. The old branch's read_s4
+ * template has an ambiguous prefix for beta 5's HWX parser, so the new core's
+ * H13 read carrier is used. The native one-map zero_s4 graph compiles and
+ * runs on M1, but its forged procedure corrupts the ANE program object; after
+ * a short burst of exact writes AppleH11ANEInterface faults on a freed 1024-byte
+ * program object. M1 therefore uses the structurally supported two-map H18
+ * zero carrier, which previously completed exact writes on this iPad without
+ * an ANE fault. The geometry values remain derived from the exact kernelcache. */
+static BOOL KRWIsIPadAir5M1(void) {
+    char machine[32] = {0};
+    char build[32] = {0};
+    size_t machineSize = sizeof(machine);
+    size_t buildSize = sizeof(build);
+    if (sysctlbyname("hw.machine", machine, &machineSize, NULL, 0) != 0 ||
+        sysctlbyname("kern.osversion", build, &buildSize, NULL, 0) != 0) {
+        return NO;
+    }
+    return strcmp(machine, "iPad13,17") == 0 &&
+        strcmp(build, "24A446") == 0;
 }
 
 static void KRWUseTemplates(KRWTarget *target,
@@ -165,9 +196,14 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
         layout->readPostObjectLinkOffset != 0 &&
         layout->readSinkLowPlane == 237 &&
         layout->writeLowPlane == 93;
+    const BOOL m1IPad = KRWIsIPadAir5M1();
     if (!legacyGeometry && !redirectGeometry) {
         return KRWTargetFail(errorMessage,
             @"the derived ANE carrier geometry has no supported model plan");
+    }
+    if (m1IPad && !redirectGeometry) {
+        return KRWTargetFail(errorMessage,
+            @"iPad Air 5 M1 carrier geometry is not the expected redirect layout");
     }
 
     KRWTarget configured = {0};
@@ -201,6 +237,18 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
             zero = &kZeroH12;
             break;
         case 4:
+            if (m1IPad) {
+                configured.readCarrierKind = KRWReadCarrierNative;
+                configured.transientZeroWrite = YES;
+                configured.zeroMapCount = 2;
+                configured.cloneArchitecture = "h13";
+                configured.cloneOnDirectFailure = YES;
+                configured.cloneUsesLegacyMPSDialect = YES;
+                configured.traceCarrierLifetime = YES;
+                read = &kReadH13;
+                zero = &kZeroRedirect;
+                break;
+            }
             // Later H13 drivers use the legacy stack planes. The generic
             // read graph supports both geometries; the native H13 graph has
             // only the redirect-plane maps.
@@ -301,6 +349,12 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     configured.bulkReadAckDataBase = layout->bulkReadAckDataBase;
     configured.bulkReadAckFlavor = 5;
     configured.bulkReadAckCount = 12;
+    configured.kernelUsesMTE = !m1IPad;
+    if (m1IPad) {
+        // Loader-zeroed M1 scratch window used by the two-map H18 zero graph.
+        configured.scratchBase = 0xfffffe000b6e3b40ULL;
+        configured.scratchSize = 0x3000;
+    }
     *target = configured;
     return YES;
 }

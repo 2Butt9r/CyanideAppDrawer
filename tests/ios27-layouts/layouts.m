@@ -51,5 +51,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     P(off_thread_mutex_lck_mtx_data); P(off_thread_mach_exc_info_code); P(off_thread_mach_exc_info_os_reason);
     P(off_thread_mach_exc_info_exception_type); P(off_thread_ast); P(off_thread_task_threads_next);
     P(off_proc_p_name); P(off_proc_ro_p_ucred); P(off_task_task_exc_guard); P(off_task_map); P(off_proc_p_pid);
+    P(off_proc_p_textvp); P(off_vm_map_hdr); P(off_vm_map_header_nentries);
+    P(off_vm_map_entry_vme_object_or_delta);
     return 0;
 } }

@@ -48,6 +48,15 @@ static BOOL RCFail(NSString **error, NSString *message)
     return NO;
 }
 
+/* Every 42-bit kernel except the iPad Air 5 M1 tags heap pointers for MTE.
+ * M1 top bits are PAC/sign bits; restoring bits 59:56 turns a valid kernel
+ * pointer into a non-canonical address that cannot be read. */
+static BOOL RCKernelUsesMTE(void)
+{
+    return KRWDuoRemoteCallCurrentTarget() !=
+        KRWDuoRemoteCallTarget24A446M1;
+}
+
 static BOOL RCRead(uint64_t address, void *output, size_t size)
 {
     return krw_kreadbuf(address, output, size) == KRWStatusOK;
@@ -66,7 +75,7 @@ static uint64_t RCPointerForAccess(uint64_t raw, uint32_t bits)
 {
     uint64_t canonical = RCCanonicalize(raw, bits);
     const uint64_t tagMask = UINT64_C(0x0f00000000000000);
-    return bits == 42 ?
+    return bits == 42 && RCKernelUsesMTE() ?
         (canonical & ~tagMask) | (raw & tagMask) : canonical;
 }
 
@@ -119,7 +128,8 @@ static uint64_t RCDecodeSMRPointer(uint64_t raw, uint32_t bits)
     }
     uint64_t canonical = RCCanonicalize(value, bits);
     const uint64_t tagMask = UINT64_C(0x0f00000000000000);
-    return (canonical & ~tagMask) | (raw & tagMask);
+    return RCKernelUsesMTE() ?
+        (canonical & ~tagMask) | (raw & tagMask) : canonical;
 }
 
 static uint32_t RCPIDHash(uint32_t pid)

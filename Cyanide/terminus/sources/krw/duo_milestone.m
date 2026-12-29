@@ -725,8 +725,14 @@ static BOOL RCIsKernelPointer(uint64_t value) {
         (value & RCVASign()) != 0;
 }
 
-/* iPhone18,x / iPhone19,x and iPad17,x+ tag kernel heap memory (MTE). */
+/* iPhone18,x / iPhone19,x and iPad17,x+ tag kernel heap memory (MTE).
+ * The iPad Air 5 M1 is 42-bit but not MTE; its proven RemoteCall path keeps
+ * the non-MTE pointer policy and must not restore the four-bit heap tag. */
 static BOOL RCKernelUsesMTE(void) {
+    if (KRWDuoRemoteCallCurrentTarget() ==
+            KRWDuoRemoteCallTarget24A446M1) {
+        return NO;
+    }
     return RCResolvedVABits() == 42;
 }
 

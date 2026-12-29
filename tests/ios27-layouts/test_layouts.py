@@ -87,8 +87,7 @@ CASES += [(m, b, "27.0", f,
 KEYS = dict(t_tro="off_thread_t_tro", ctid="off_thread_ctid", ast="off_thread_ast", threads="off_thread_task_threads_next",
             code="off_thread_mach_exc_info_code", guard="off_task_task_exc_guard", cpu="off_thread_machine_cpu_data", name="off_proc_p_name",
             rop="off_thread_machine_rop_pid", jop="off_thread_machine_jop_pid")
-# The iPad Air 5 (M1) is blocked even for the hidden self-test after its
-# 27.0.1 kernel data-abort panic; no diagnostic run is allowed.
+# The iPad Air 5 uses the M1 layout and the new-core Duo session.
 IPAD = ("iPad13,17", "24A446", "27.0.1", "0x1B588BB3")
 bad = 0
 with tempfile.TemporaryDirectory() as tmp:
@@ -112,9 +111,25 @@ with tempfile.TemporaryDirectory() as tmp:
             ok, why = not wrong, "own layout" if not wrong else "wrong: " + ", ".join(wrong)
         bad += not ok
         print("ok  " if ok else "FAIL", machine, build, why)
-    for args, label in (([], "normal run"), (["-TerminusSelfTest", "YES"], "self-test run")):
+    M1_WANT = {
+        "VM_MIN_KERNEL_ADDRESS": 0xFFFFFE0000000000,
+        "off_thread_ctid": 0x4e0, "off_thread_machine_rop_pid": 0x1c0,
+        "off_thread_machine_jop_pid": 0x1c8, "off_thread_t_tro": 0x408,
+        "off_thread_machine_cpu_data": 0x1b0,
+        "off_thread_machine_upcb": 0x110,
+        "off_proc_p_name": 0x56d, "off_proc_ro_p_ucred": 0x30,
+        "off_proc_p_textvp": 0x538, "off_task_task_exc_guard": 0x5f4,
+        "off_vm_map_hdr": 0, "off_vm_map_header_nentries": 0x28,
+        "off_vm_map_entry_vme_object_or_delta": 0x28,
+    }
+    for args, label in (([], "normal launch: M1 offsets"),
+                        (["-TerminusSelfTest", "YES"],
+                         "self-test launch: M1 offsets")):
         out = subprocess.run([exe, *IPAD, *args], check=True, capture_output=True, text=True).stdout
-        ok = out.strip().endswith("blocked")
+        got = {k: int(v, 16) for k, v in re.findall(r"^(\w+)=(0x\w+)$", out, re.M)}
+        wrong = [k for k, v in M1_WANT.items() if got.get(k) != v]
+        ok = not wrong
+        why = label if ok else "wrong: " + ", ".join(wrong)
         bad += not ok
-        print("ok  " if ok else "FAIL", "iPad13,17 24A446", f"{label}: blocked")
+        print("ok  " if ok else "FAIL", "iPad13,17 24A446", why)
 sys.exit(bool(bad))
