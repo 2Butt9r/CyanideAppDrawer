@@ -8,6 +8,7 @@
 #import "../LogTextView.h"
 #import "../kexploit/vnode.h"
 #import "../kexploit/terminus_backend.h"
+#import "../kexploit/terminus_sbx.h"
 #import "../utils/sandbox.h"
 #import <Foundation/Foundation.h>
 #import <errno.h>
@@ -202,6 +203,17 @@ static bool sup_write_plist(NSDictionary *plist, NSPropertyListFormat format)
     const char *dir = kSupDir.fileSystemRepresentation;
     NSString *path = sup_plist_path();
     NSString *temp = [kSupDir stringByAppendingPathComponent:kSupTempName];
+
+    // iOS 27: the /private/var token doesn't cover system group containers. Ask
+    // for this folder, which covers the plist and the temp file in it.
+    if (terminus_backend_target_supported() &&
+        sandbox_check(getpid(), "file-write-data", SANDBOX_FILTER_PATH | SANDBOX_CHECK_NO_REPORT,
+                      path.fileSystemRepresentation) != 0) {
+        NSString *grantError = nil;
+        bool granted = terminus_sbx_grant_path(dir, &grantError);
+        log_user("[SUPERVISION] access to the profiles folder: granted=%d%s%s\n", granted,
+                 grantError ? " " : "", grantError ? grantError.UTF8String : "");
+    }
 
     struct stat dirStat = {0};
     if (stat(dir, &dirStat) != 0) {
