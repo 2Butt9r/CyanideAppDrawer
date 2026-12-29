@@ -6,7 +6,7 @@
 #import "FileBrowserViewController.h"
 #import "Localization/CyanideLanguage.h"
 #import "SettingsViewController.h"
-#import "kexploit/kexploit_opa334.h"
+#import "kexploit/kernel_session.h"
 #import "kexploit/terminus_sbx.h"
 #import "PlistEditorViewController.h"
 #import "FBAppContainers.h"
@@ -3369,7 +3369,7 @@ static const NSUInteger kFBSizeShownItems = 100;
                 return;
             }
             status = rootErr ?: @"This folder is not readable, even as root.";
-            if (fb_ios27_or_later() ? !terminus_sbx_is_escaped() : !kexploit_krw_ready()) {
+            if (fb_ios27_or_later() ? !terminus_sbx_is_escaped() : !kernel_session_ready()) {
                 status = @"Root Access needs kernel access. Pull down to start a run.";
                 dispatch_async(dispatch_get_main_queue(), ^{
                     typeof(self) me = weakSelf;

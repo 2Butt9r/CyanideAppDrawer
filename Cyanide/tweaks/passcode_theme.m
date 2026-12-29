@@ -18,8 +18,7 @@
 
 #import "../LogTextView.h"
 #import "../SBLArchiveExtractor.h"
-#import "../kexploit/kexploit_opa334.h"
-#import "../kexploit/persistence.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/vnode.h"
 #import "../utils/sandbox.h"
 #import "../utils/file_access.h"
@@ -646,34 +645,9 @@ static bool pt_prepare_sandbox(void)
         return true;
     }
 
-    if (krw_persistence_consume_launchd_root_file_token() &&
-        check_sandbox_var_rw() == 0) {
-        printf("[PASSCODE] sandbox ok via launchd root file token\n");
-        return true;
-    }
-
     if (patch_sandbox_ext() == 0 && check_sandbox_var_rw() == 0) {
         printf("[PASSCODE] sandbox ok via patch_sandbox_ext\n");
         return true;
-    }
-
-    static const char *donors[] = {
-        "cfprefsd",
-        "SpringBoard",
-        "backboardd",
-        "mobilephone",
-        "sysdiagnosed",
-        "softwareupdateservicesd",
-        "mobile_installation_proxy",
-        "installd",
-        NULL,
-    };
-
-    for (int i = 0; donors[i]; i++) {
-        if (borrow_sandbox_ext(donors[i]) == 0 && check_sandbox_var_rw() == 0) {
-            printf("[PASSCODE] sandbox ok via borrow_sandbox_ext(%s)\n", donors[i]);
-            return true;
-        }
     }
 
     printf("[PASSCODE] could not unlock /private/var rw access\n");
@@ -1576,7 +1550,7 @@ bool settings_passcode_apply_digits(NSDictionary<NSString *, NSData *> *digits)
         return false;
     }
 
-    if (!file_access_applies() && !kexploit_krw_ready()) {
+    if (!file_access_applies() && !kernel_session_ready()) {
         pt_set_summary(@"Kernel primitives are not active.");
         log_user("[PASSCODE] Failed: kernel primitives are not active. Run the chain first.\n");
         return false;
@@ -1735,7 +1709,7 @@ bool settings_passcode_restore_originals(NSString *basePath)
     // Same as apply: work from the real keypad state, not from cache.
     settings_passcode_invalidate_caches();
 
-    if (!file_access_applies() && !kexploit_krw_ready()) {
+    if (!file_access_applies() && !kernel_session_ready()) {
         pt_set_summary(@"Kernel primitives are not active.");
         log_user("[PASSCODE] Failed: kernel primitives are not active. Run the chain first.\n");
         return false;

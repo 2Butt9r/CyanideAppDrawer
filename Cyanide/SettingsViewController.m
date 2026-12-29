@@ -21,7 +21,7 @@
 #import <sys/xattr.h>
 #import "AppDelegate.h"   // round 31: cyanide_launch_trace
 #import "VPhoneDebug.h"
-#import "kexploit/kexploit_opa334.h"
+#import "kexploit/kernel_session.h"
 #import "kexploit/offsets.h"
 #import "kexploit/terminus_backend.h"
 #import "kexploit/terminus_sbx.h"
@@ -3318,7 +3318,7 @@ static void settings_destroy_springboard_remote_call_locked_internal_ex(const ch
 // restart. Returns YES when kernel access was recovered.
 static BOOL settings_handle_stale_krw(const char *why)
 {
-    BOOL recovered = kexploit_opa334_recover_only() == 0;
+    BOOL recovered = kernel_session_recover() == 0;
     @synchronized (settings_rc_lock()) {
         settings_request_all_live_loops_stop(why);
         if (recovered && g_springboard_rc_ready) {
@@ -3357,7 +3357,7 @@ static BOOL settings_ensure_kexploit(void)
     }
 
     if (g_kexploit_done) {
-        if (kexploit_krw_ready()) {
+        if (kernel_session_ready()) {
             log_user("[KRW] Reusing the live app KRW session; no exploit rerun needed.\n");
             return YES;
         }
@@ -3369,10 +3369,10 @@ static BOOL settings_ensure_kexploit(void)
     // Outside a run (the session log is in its slow tail mode) this is still
     // the window where a panic can take the last lines: sync fast for it.
     BOOL logSwitched = log_session_critical_begin();
-    int res = kexploit_opa334();
+    int res = kernel_session_start();
     log_session_critical_end(logSwitched);
     if (res != 0) {
-        printf("[SETTINGS] kexploit_opa334 failed: %d\n", res);
+        printf("[SETTINGS] kernel_session_start failed: %d\n", res);
         return NO;
     }
     g_kexploit_done = YES;
@@ -3388,7 +3388,7 @@ static BOOL settings_ensure_kexploit(void)
 // so cellForRowAtIndexPath can ask on every reload.
 static BOOL settings_krw_available_without_exploit(void)
 {
-    if (g_kexploit_done && kexploit_krw_session_active()) return YES;
+    if (g_kexploit_done && kernel_session_active()) return YES;
     return krw_persistence_has_saved_recovery();
 }
 
@@ -3412,14 +3412,14 @@ static BOOL settings_ensure_kexploit_for_read(void)
     }
 
     if (g_kexploit_done) {
-        if (kexploit_krw_ready()) return YES;
+        if (kernel_session_ready()) return YES;
         printf("[SETTINGS] cached KRW is stale; read-only action will not re-exploit\n");
         if (settings_handle_stale_krw("stale KRW (read)")) return YES;
         return NO;   // the parked recovery was just tried
     }
 
     cyanide_launch_trace("recover_only: entry");
-    int recoverRC = kexploit_opa334_recover_only();
+    int recoverRC = kernel_session_recover();
     cyanide_launch_trace(recoverRC == 0 ? "recover_only: exit ok"
                                         : "recover_only: exit none");
     if (recoverRC != 0) {
@@ -3483,7 +3483,7 @@ static BOOL settings_ensure_kexploit_recovery_only(void)
     }
 
     if (g_kexploit_done) {
-        if (kexploit_krw_ready() && krw_persistence_launchd_holds_krw()) {
+        if (kernel_session_ready() && krw_persistence_launchd_holds_krw()) {
             log_user("[KRW] Reusing parked/recovered KRW for NanoRegistry load.\n");
             return YES;
         }
@@ -3798,7 +3798,7 @@ static BOOL settings_prepare_for_restart_sync(BOOL reboot)
     pm_teardown_fastkill_session_for_terminate("pre-respring cleanup");
 
     if (g_kexploit_done || terminus_backend_is_active()) {
-        bool parked = kexploit_terminal_cleanup();
+        bool parked = kernel_session_shutdown();
         printf("[SETTINGS] pre-respring terminal KRW cleanup parked=%d\n", parked);
         g_kexploit_done = NO;
         g_springboard_rc_ready = 0;
@@ -3897,8 +3897,8 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
             // SpringBoard dies (SIGBUS at 0x401) once our ports are gone
             // (SpringBoard-2026-12-10-215453/-220030, -2026-12-11-074238).
             // Same forced reattach as the fastkill teardown below.
-            if (!kexploit_krw_ready()) {
-                BOOL reattached = kexploit_krw_force_reattach_for_teardown();
+            if (!kernel_session_ready()) {
+                BOOL reattached = kernel_session_ready_for_teardown();
                 printf("[SETTINGS] terminal cleanup: KRW idle-detached with the SpringBoard channel open — "
                        "forced reattach %s\n", reattached ? "OK" : "FAILED");
             }
@@ -3940,7 +3940,7 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
     // Background/idle detach only parks the KRW sockets; it never touches this
     // session, so app termination is the one path that orphaned it. Tear it
     // down FIRST — the thread restore needs live KRW, which
-    // kexploit_terminal_cleanup() is about to park.
+    // kernel_session_shutdown() is about to park.
     pm_teardown_fastkill_session_for_terminate(reason ?: "terminal KRW cleanup");
 
     if (!g_kexploit_done && !terminus_backend_is_active()) {
@@ -3958,7 +3958,7 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
     // while KRW is still in our hands. Best effort; no-op when nothing pends.
     remote_call_retry_pending_cleanup();
 
-    bool parked = kexploit_terminal_cleanup();
+    bool parked = kernel_session_shutdown();
     printf("[SETTINGS] terminal KRW cleanup result parked=%d\n", parked);
     // Round 17: "parked" alone does NOT mean recoverable — recovery needs the
     // NSUserDefaults primitive + launchd anchor saved THIS boot, and the
@@ -4088,7 +4088,7 @@ void settings_best_effort_termination_cleanup(const char *reason)
         log_user("[CLEANUP] Last-chance cleanup skipped because another operation is still active.\n");
         // Still put the socket queue back: ending without that panics the
         // kernel, which is worse than an operation that fails half-way.
-        if (terminus_backend_is_active()) (void)kexploit_terminal_cleanup();
+        if (terminus_backend_is_active()) (void)kernel_session_shutdown();
         return;
     }
 
@@ -4136,7 +4136,7 @@ void settings_best_effort_termination_cleanup(const char *reason)
 void settings_park_krw_filter_for_background(void)
 {
     if (!g_kexploit_done) return;
-    bool parked = kexploit_krw_park_filter_safe();
+    bool parked = kernel_session_preserve();
     printf("[SETTINGS] background KRW filter park: %d\n", parked);
 }
 
@@ -4191,7 +4191,7 @@ static void settings_install_terminus_helper_for_background(void)
     if (terminus_backend_is_helper_process() ||
         terminus_backend_is_helper_client()) return;
     if (terminus_backend_helper_waiting_for_self()) return;
-    if (!g_kexploit_done || !kexploit_krw_ready()) return;
+    if (!g_kexploit_done || !kernel_session_ready()) return;
     (void)terminus_backend_install_helper();
 }
 
@@ -4230,7 +4230,7 @@ void settings_detach_krw_for_background(void)
     // unchanged (sockets resting in launchd, filter parked).
     if (kFastKillTeardownOnBackground)
         pm_teardown_fastkill_session_for_terminate("backgrounding/screen-blank");
-    if (kexploit_krw_sockets_detached()) {
+    if (kernel_session_sockets_detached()) {
         // The idle parker already handed the fds over; nothing left to do.
         printf("[SETTINGS] background: KRW already detached to launchd\n");
         excport_teardown_bypass_end("background-detach");
@@ -4257,12 +4257,12 @@ void settings_detach_krw_for_background(void)
         if (krw_persistence_detach_for_background()) {
             printf("[SETTINGS] background: KRW sockets detached to launchd\n");
         } else {
-            bool parked = kexploit_krw_park_filter_safe();
+            bool parked = kernel_session_preserve();
             printf("[SETTINGS] background: detach unavailable; filter park=%d\n", parked);
         }
         remote_call_detach_gate_release("background KRW detach (done)");
     } else {
-        bool parked = kexploit_krw_park_filter_safe();
+        bool parked = kernel_session_preserve();
         printf("[SETTINGS] background: RemoteCall STILL in flight after 4 s — "
                "SKIPPING detach (parked=%d); KRW stays in-process so the "
                "hijacked launchd thread can be restored\n", parked);
@@ -4286,7 +4286,7 @@ void settings_detach_krw_for_background(void)
 // the primitive where it demonstrably survives.
 void settings_reattach_krw_for_foreground(void)
 {
-    if (!kexploit_krw_sockets_detached()) return;
+    if (!kernel_session_sockets_detached()) return;
     printf("[SETTINGS] foreground: KRW left resting in launchd; "
            "next kernel access re-makes the fds\n");
 }
@@ -7535,7 +7535,7 @@ static BOOL settings_background_needs_keepalive(void)
            remote_call_helper_unaccounted_count() != 0 ||
            // Never blocks. A warm-up it reports as cold counts as in flight above.
            pm_fastkill_warm_session_hint() ||
-           (g_kexploit_done && !kexploit_krw_sockets_detached());
+           (g_kexploit_done && !kernel_session_sockets_detached());
 }
 
 // Releases Keep Alive after this many idle checks in a row (30 s), so a run's
@@ -7579,7 +7579,7 @@ static BOOL settings_terminus_close_if_idle(void)
         if (g_app_in_background && !g_springboard_rc_ready && !settings_cleanup_in_progress() &&
             !settings_any_registered_live_loop_running() &&
             remote_call_inflight_count() == 0 && remote_call_helper_unaccounted_count() == 0) {
-            closed = kexploit_terminal_cleanup();
+            closed = kernel_session_shutdown();
             g_kexploit_done = NO;
             kutils_reset_self_cache();
             settings_notify_remote_call_state_changed_preserving_applied(YES);
@@ -8050,7 +8050,7 @@ void settings_location_services_set_async(int desired, BOOL allowFullExploit,
             message = ok ? doneText() : @"Location Services did not change. Check the log.";
         } @finally {
             g_springboard_connect_progress = nil;
-            kexploit_set_full_run_notice(nil);
+            kernel_session_set_full_run_notice(nil);
             settings_release_actions_lock();
             postResult();   // no-op if already reported
             [CYControlReloader reloadLocationControl];   // show the real state in Control Center
@@ -8374,7 +8374,7 @@ static void settings_run_exploit_with_log_confirmed(UIViewController *presenter,
                     log_user("[KRW] Getting kernel access (no tweaks are applied)…\n");
                     ready = settings_ensure_kexploit_for_read();
                     if (!ready) ready = settings_ensure_kexploit();
-                    ready = ready && kexploit_krw_ready();
+                    ready = ready && kernel_session_ready();
                     log_user(ready ? "[OK] Kernel access is ready. The tools can use it now.\n"
                                    : "[WARN] Kernel access could not be acquired. See the log above.\n");
                 } @finally {
@@ -8441,7 +8441,7 @@ static void settings_run_exploit_with_log_reason(UIViewController *presenter, NS
     // Only LIVE access short-circuits. A saved session the caller just failed
     // to restore (e.g. launchd lookup failing) must not report success, or
     // the caller would retry and fail in a loop without ever asking.
-    if (g_kexploit_done && kexploit_krw_session_active()) {
+    if (g_kexploit_done && kernel_session_active()) {
         if (completion) completion(YES);
         return;
     }
@@ -8487,7 +8487,7 @@ void settings_ensure_explicit_krw_async(UIViewController *presenter,
 {
     if (!completion) return;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        BOOL ready = settings_ensure_kexploit_for_read() && kexploit_krw_ready();
+        BOOL ready = settings_ensure_kexploit_for_read() && kernel_session_ready();
         dispatch_async(dispatch_get_main_queue(), ^{
             if (ready) { completion(YES); return; }
             if (!settings_device_supported()) {
@@ -8552,7 +8552,7 @@ static void settings_offer_exploit_popup(UIViewController *tool, NSString *reaso
         });
         return;
     }
-    if (g_kexploit_done && kexploit_krw_session_active()) { done(YES); return; }   // live only (see above)
+    if (g_kexploit_done && kernel_session_active()) { done(YES); return; }   // live only (see above)
     objc_setAssociatedObject(tool, kSettingsExploitOfferedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     settings_run_exploit_with_log_reason(tool, reason, followUp, done);
 }
@@ -8594,7 +8594,7 @@ void settings_springboard_tool_async(const char *tag, BOOL (^work)(void),
         BOOL ok = NO;
         NSString *message = nil;
         @try {
-            BOOL kernelReady = settings_ensure_kexploit_for_read() && kexploit_krw_ready();
+            BOOL kernelReady = settings_ensure_kexploit_for_read() && kernel_session_ready();
             if (!kernelReady && (file_access_applies() || !settings_tool_may_run_exploit(NO))) {
                 message = kSettingsFullExploitRequiredMessage;
                 return;
@@ -8627,7 +8627,7 @@ void settings_springboard_tool_async(const char *tag, BOOL (^work)(void),
 // settings_root_file_access_ready() gate instead.
 static BOOL settings_daemons_kernel_ready(BOOL allowFullExploit, NSString **message)
 {
-    if (settings_ensure_kexploit_for_read() && kexploit_krw_ready()) return YES;
+    if (settings_ensure_kexploit_for_read() && kernel_session_ready()) return YES;
     // iOS 27/Terminus NEVER runs a fresh chain silently from a tool callback:
     // callers get kSettingsFullExploitRequiredMessage and must confirm with
     // the user and run in the visible log window.
@@ -8649,7 +8649,7 @@ static BOOL settings_root_file_access_ready(BOOL allowFullExploit, NSString **me
         if (message) *message = kSettingsFullExploitRequiredMessage;
         return NO;
     }
-    if (settings_ensure_kexploit_for_read() && kexploit_krw_ready()) return YES;
+    if (settings_ensure_kexploit_for_read() && kernel_session_ready()) return YES;
     if (settings_tool_may_run_exploit(allowFullExploit) && settings_ensure_kexploit()) return YES;
     if (message) *message = kSettingsFullExploitRequiredMessage;
     return NO;
@@ -8793,7 +8793,7 @@ void settings_daemons_read_async(BOOL allowFullExploit,
 // front, so the rows describe one moment (they can change right after).
 NSDictionary *settings_kernel_access_status(void)
 {
-    BOOL live = g_kexploit_done && kexploit_krw_session_active();
+    BOOL live = g_kexploit_done && kernel_session_active();
     BOOL parked = krw_persistence_launchd_holds_krw() || krw_persistence_has_saved_recovery();
     BOOL springboard = g_springboard_rc_ready != 0;
     NSString *state, *detail;
@@ -8958,7 +8958,7 @@ void settings_battery_info_async(BOOL allowFullExploit,
 
 NSSet<NSString *> *settings_running_process_names(void)
 {
-    if (!kexploit_krw_ready()) return nil;
+    if (!kernel_session_ready()) return nil;
     int cap = 4096;
     procmgr_entry_t *buf = calloc((size_t)cap, sizeof(procmgr_entry_t));
     int n = buf ? procmgr_list(buf, cap) : -1;
@@ -8975,7 +8975,7 @@ NSSet<NSString *> *settings_running_process_names(void)
 
 NSSet<NSString *> *settings_active_process_names(void)
 {
-    if (!kexploit_krw_ready()) return nil;
+    if (!kernel_session_ready()) return nil;
     // suspend_count is runtime-calibrated from our own task and launchd. A
     // failed calibration leaves every count at -1; those names are kept in the
     // set so Cleaner skips them rather than deleting a possibly-live cache.
@@ -10368,7 +10368,7 @@ void settings_register_defaults(void)
         // significant (Fisher p=0.55 and p=0.34, confidence intervals almost
         // fully overlapping), so there is no evidence to change what ships.
         // What the logs do disprove is the old claim that pe_v2 has never
-        // acquired on A18: it did, 12 times. See kexploit_opa334.m.
+        // acquired on A18: it did, 12 times. See kernel_session.m.
         // Must be spelled out as a registered default because reinstalling a
         // sideloaded build wipes NSUserDefaults.
         kSettingsA18ExploitPath:     @2,
@@ -12092,7 +12092,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             // panics fire while the device sits idle minutes after this line.
             // Harmless if live tweaks keep running -- their next KRW access
             // re-arms the primitive, and the idle parker re-parks after quiet.
-            kexploit_krw_session_end_park();
+            kernel_session_finish_run();
             runSucceeded = YES;
             if (runWarnings.count) {
                 runPartial = YES;
@@ -13219,7 +13219,7 @@ static NSString *pm_chip_name(NSString *machine) {
     // restoring state, and kick the silent restore — never empty the list
     // or flash the arm cell for a transient (the "rearm during usage"
     // complaint). Only genuinely-gone state falls through to the arm UI.
-    if (kexploit_krw_sockets_detached() &&
+    if (kernel_session_sockets_detached() &&
         (krw_persistence_launchd_holds_krw() || krw_persistence_has_saved_recovery())) {
         printf("[PROCMGR] refresh: skipped (KRW detached, anchored in "
                "launchd — restoring)\n");
@@ -13263,7 +13263,7 @@ static NSString *pm_chip_name(NSString *machine) {
         [self.refreshControl endRefreshing];
         return;
     }
-    // Round 7: NEVER call kexploit_krw_ready() on the main thread. It
+    // Round 7: NEVER call kernel_session_ready() on the main thread. It
     // serializes on krwReattachLock and can itself run bootstrap_look_up for
     // seconds — during arming, the background recovery holds that lock through
     // its retry/backoff loop, and the 1 s auto-refresh timer + viewWillAppear
@@ -13271,7 +13271,7 @@ static NSString *pm_chip_name(NSString *machine) {
     // bar unusable for seconds). Peek (atomic/cached state only, no lock, no
     // reattach); the background block below re-verifies authoritatively and
     // falls back to the not-ready UI if the session died in between.
-    if (!kexploit_krw_peek_live()) {
+    if (!kernel_session_peek_live()) {
         [self pm_presentKrwNotReadyUI];
         return;
     }
@@ -13315,7 +13315,7 @@ static NSString *pm_chip_name(NSString *machine) {
         // main-thread peek above can pass on a session that died microseconds
         // later, and the lazy reattach (bootstrap_look_up, seconds when
         // flapping) belongs here where blocking is harmless.
-        if (!kexploit_krw_ready()) {
+        if (!kernel_session_ready()) {
             printf("[PROCMGR] refresh: peek passed but authoritative check "
                    "failed — presenting not-ready UI\n");
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -13381,7 +13381,7 @@ static NSString *pm_chip_name(NSString *machine) {
             // after the app backgrounded. Every per-row stat below is a kernel
             // read; stop the pass and keep the previous snapshot instead.
             if (g_app_in_background != 0 || !settings_screen_awake_cached() ||
-                !kexploit_krw_session_active()) {
+                !kernel_session_active()) {
                 printf("[PROCMGR] refresh: aborted mid-pass at row %d/%d "
                        "(backgrounded or KRW detached)\n", i, n);
                 if (buf) free(buf);
@@ -13486,8 +13486,8 @@ static NSString *pm_chip_name(NSString *machine) {
         // after the idle worker notices — closing the window the viewer's steady
         // polling otherwise leaves open. (Detach-before-suspend still does the
         // real save; this just keeps the resting state safe in between.)
-        if (kexploit_krw_session_active() && !kexploit_krw_sockets_detached())
-            kexploit_krw_park_filter_safe();
+        if (kernel_session_active() && !kernel_session_sockets_detached())
+            kernel_session_preserve();
         [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
             return [a[@"pid"] compare:b[@"pid"]];
         }];
@@ -13639,7 +13639,7 @@ static NSString *pm_chip_name(NSString *machine) {
     }
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        // Recover parked KRW via the shared helper, NOT kexploit_opa334_recover_only()
+        // Recover parked KRW via the shared helper, NOT kernel_session_recover()
         // directly: the shared path sets g_kexploit_done (and notifies state). Without
         // it, g_kexploit_done stayed NO for a viewer session, and
         // settings_detach_krw_for_background() then silently returned at its
@@ -13656,13 +13656,13 @@ static NSString *pm_chip_name(NSString *machine) {
         // stale cross-boot save on attempt 1, so the predicate flips false and
         // we stop waiting (live 11.log: 18:26:27→35 burned 8 s delivering news
         // we already had). Each attempt runs the heavy NSUserDefaults recovery
-        // via settings_ensure_kexploit_for_read() → kexploit_opa334_recover_only()
+        // via settings_ensure_kexploit_for_read() → kernel_session_recover()
         // → krw_persistence_recover(), so the lazy-reattach escalation is
         // shared, not duplicated here. The in-flight flag (arming, or
         // silentRestoring on the round-8 routine-restore path) stays set
         // throughout, so a non-silent cell keeps showing "Arming kernel
         // access…" instead of flashing the alert during a flap.
-        BOOL ok = settings_ensure_kexploit_for_read() || kexploit_krw_ready();
+        BOOL ok = settings_ensure_kexploit_for_read() || kernel_session_ready();
         for (int attempt = 2; attempt <= 5 && !ok; attempt++) {
             if (!krw_persistence_has_saved_recovery()) {
                 printf("[PROCMGR] arm: no parked state exists — offering full "
@@ -13672,7 +13672,7 @@ static NSString *pm_chip_name(NSString *machine) {
             printf("[PROCMGR] arm: parked-state restore attempt %d/5 after flap\n",
                    attempt);
             [NSThread sleepForTimeInterval:2.0];
-            ok = settings_ensure_kexploit_for_read() || kexploit_krw_ready();
+            ok = settings_ensure_kexploit_for_read() || kernel_session_ready();
         }
         // Where a run can't reboot the device, just run it (A18/M4: the row
         // offers Run Exploit with the log instead).
@@ -13680,18 +13680,18 @@ static NSString *pm_chip_name(NSString *machine) {
             settings_try_claim_actions_lock("Process Viewer exploit",
                                             "[PROCMGR] Another action is running; try again when it has finished.")) {
             @try {
-                ok = settings_ensure_kexploit() && kexploit_krw_ready();
+                ok = settings_ensure_kexploit() && kernel_session_ready();
             } @finally {
                 settings_release_actions_lock();
             }
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            // Peek, don't kexploit_krw_ready(): this is the main thread, and
+            // Peek, don't kernel_session_ready(): this is the main thread, and
             // ready() can block on krwReattachLock behind a background recovery
             // for seconds (round 7 UI freeze). The reloadProcs below re-verifies
             // authoritatively on its background block, so a stale peek degrades
             // to the not-ready UI instead of a freeze.
-            if (ok && kexploit_krw_peek_live()) {
+            if (ok && kernel_session_peek_live()) {
                 self.arming = NO;
                 self.silentRestoring = NO;
                 [self reloadProcs];
@@ -14283,7 +14283,7 @@ static void pm_idle_disarm_schedule(void)
 // The destroy path needs live KRW (stub-page munmap + PAC re-sign), but at
 // terminate time the sockets are usually parked in launchd and lazy reattach
 // is SUPPRESSED while backgrounded/screen-off — force it. Called BEFORE
-// kexploit_terminal_cleanup() parks KRW. Runs off the main thread (the
+// kernel_session_shutdown() parks KRW. Runs off the main thread (the
 // terminate cleanup is dispatched to a background queue / runs in the
 // SIGTERM handler context).
 static void pm_teardown_fastkill_session_for_terminate(const char *reason)
@@ -14367,7 +14367,7 @@ static void pm_teardown_fastkill_session_for_terminate(const char *reason)
 
     printf("[PROCMGR] fastkill: tearing down warm session on %s — restoring "
            "launchd thread before KRW park\n", reason ?: "terminate");
-    BOOL krwUp = kexploit_krw_ready() || kexploit_krw_force_reattach_for_teardown();
+    BOOL krwUp = kernel_session_ready() || kernel_session_ready_for_teardown();
     if (krwUp) {
         [session destroyRemoteCall];   // symmetrical: restores the trojan thread
         printf("[PROCMGR] fastkill: warm session torn down on %s "
@@ -14450,7 +14450,7 @@ static int pm_launchd_session_ensure_locked(const char *what)
                "on a protocol park trap — a launchd thread is parked on its "
                "first port) — tearing it down with invariant repair and "
                "warming a fresh session\n");
-        if (kexploit_krw_ready()) [gPMKillSession destroyRemoteCall];
+        if (kernel_session_ready()) [gPMKillSession destroyRemoteCall];
         else                      [gPMKillSession abandonRemoteCall];
         gPMKillSession = nil;
     }
@@ -14570,7 +14570,7 @@ static BOOL pm_with_launchd_session(const char *what, NSString **errorOut,
                                     void (^block)(RemoteCallSession *session))
 {
     NSString *error = nil;
-    if (!kexploit_krw_ready()) error = @"Kernel access is not active. Run the chain first.";
+    if (!kernel_session_ready()) error = @"Kernel access is not active. Run the chain first.";
     else if (excport_gate_blocked()) error = @"Cyanide is not in the foreground.";
     else if (remote_call_helper_unaccounted_count() > 0)
         error = @"A kernel call is stuck from an earlier backgrounding. Restart Cyanide.";
@@ -14596,13 +14596,13 @@ static BOOL pm_with_launchd_session(const char *what, NSString **errorOut,
             g_pm_root_session_suspect = NO;
             block(gPMKillSession);
             ran = YES;
-            if (kexploit_krw_session_active() && !kexploit_krw_sockets_detached())
-                kexploit_krw_park_filter_safe();
+            if (kernel_session_active() && !kernel_session_sockets_detached())
+                kernel_session_preserve();
             if ([gPMKillSession isAnomalous] || g_pm_root_session_suspect) {
                 printf("[FILES] root: launchd session %s — tearing it down\n",
                        g_pm_root_session_suspect ? "had a call that did not complete" : "ANOMALOUS");
                 g_pm_root_session_suspect = NO;
-                if (kexploit_krw_ready()) [gPMKillSession destroyRemoteCall];
+                if (kernel_session_ready()) [gPMKillSession destroyRemoteCall];
                 else                      [gPMKillSession abandonRemoteCall];
                 gPMKillSession = nil;
             }
@@ -14681,7 +14681,7 @@ bool terminus_backend_install_helper_with_handoff(bool handoff)
                "using the local Duo SpringBoard target session instead\n");
         return false;
     }
-    if (!kexploit_krw_ready()) return false;
+    if (!kernel_session_ready()) return false;
 
     NSString *executable = NSBundle.mainBundle.executablePath;
     NSString *home = NSHomeDirectory();
@@ -15458,8 +15458,8 @@ BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **err
            (unsigned long long)ms);
     // Park the RW filter right after our kernel accesses — same hygiene as the
     // reloadProcs poll — so the socket never rests armed between kills.
-    if (kexploit_krw_session_active() && !kexploit_krw_sockets_detached())
-        kexploit_krw_park_filter_safe();
+    if (kernel_session_active() && !kernel_session_sockets_detached())
+        kernel_session_preserve();
 
     // Verdict with grace. The remote return slot is NOT proof (a wedged warm
     // session funnels into `return 0` inside RemoteCall.m), and kill() rc=0
@@ -15549,7 +15549,7 @@ BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **err
             printf("[PROCMGR] fastkill: session went ANOMALOUS during kill(%d) "
                    "(responder exited on a park trap) — tearing down instead "
                    "of keeping it warm\n", pid);
-            if (kexploit_krw_ready()) [gPMKillSession destroyRemoteCall];
+            if (kernel_session_ready()) [gPMKillSession destroyRemoteCall];
             else                      [gPMKillSession abandonRemoteCall];
             gPMKillSession = nil;
         }
@@ -15571,7 +15571,7 @@ BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **err
     }
     printf("[PROCMGR] fastkill: warm session suspect (rc=%d, pid %d alive) — "
            "tearing down and rebuilding once\n", (int)r, pid);
-    if (kexploit_krw_ready()) [gPMKillSession destroyRemoteCall];   // symmetrical
+    if (kernel_session_ready()) [gPMKillSession destroyRemoteCall];   // symmetrical
     else                     [gPMKillSession abandonRemoteCall];    // KRW down: no IPC
     gPMKillSession = nil;
     return [self pmForceKillViaLaunchdGated:pid expectedName:expectedName expectedKproc:expectedKproc
@@ -15595,7 +15595,7 @@ BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **err
     // stale behind a queued warm-up, and it fires for every dispatch including
     // the session-rebuild retry). One full proc-list walk (~2 kreads/proc)
     // saved per kill; fail-closed semantics unchanged.
-    if (!kexploit_krw_ready()) return -2;
+    if (!kernel_session_ready()) return -2;
     // Round 41: wait out the activation settle window BEFORE taking
     // pm_kill_lock. The round-39 wait lived inside pmForceKillViaLaunchdGated
     // — UNDER the lock — so one kill's multi-second settle usleep serialized
@@ -16460,7 +16460,7 @@ static NSString * const kGlassChoicePrefix = @"GlassChoice.";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         // Recover a live/parked session or attach the helper only; never start
         // a fresh kernel chain behind the user's back.
-        BOOL ready = settings_ensure_kexploit_for_read() && kexploit_krw_ready();
+        BOOL ready = settings_ensure_kexploit_for_read() && kernel_session_ready();
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) {
@@ -18357,7 +18357,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     NSInteger s = self.underlyingSection;
     if (s == SectionLaunch) {
-        return @"kexploit_opa334 runs once per app lifetime. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.";
+        return @"kernel_session_start runs once per app lifetime. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.";
     }
     if (s == SectionSBC && settings_home_screen_rotates()) {
         return [NSString stringWithFormat:@"A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself. Page defaults are %ld icons on page one and %ld on later pages.",

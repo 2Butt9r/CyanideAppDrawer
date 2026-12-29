@@ -42,15 +42,15 @@ class NanoNoTerminusTests(unittest.TestCase):
     def test_apply_and_clear_allow_a_no_kernel_route(self):
         for signature in ("bool nano_registry_apply(", "bool nano_registry_clear(void)"):
             fn = body(self.nano, signature)
-            self.assertIn("!file_access_applies() && !kexploit_krw_ready()", fn)
-            self.assertNotIn("if (!kexploit_krw_ready())", fn)
+            self.assertIn("!file_access_applies() && !kernel_session_ready()", fn)
+            self.assertNotIn("if (!kernel_session_ready())", fn)
 
     def test_settings_uses_hotdog_then_falls_back_to_terminus(self):
         apply = body(self.settings, "static BOOL settings_apply_nano_registry_internal")
         self.assertNotIn("settings_ensure_kexploit_for_read()", apply)
         self.assertIn("if (!file_access_applies() && !settings_ensure_kexploit())", apply)
         load = body(self.settings, "- (void)performNanoLoadFromPlist")
-        self.assertNotIn("kexploit_krw_ready()", load)
+        self.assertNotIn("kernel_session_ready()", load)
         helper = body(self.settings,
                       "static void settings_nano_ensure_file_access_async(UIViewController *presenter,")
         self.assertIn("file_access_ensure(&message)", helper)

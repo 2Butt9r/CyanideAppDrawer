@@ -18,7 +18,7 @@
 #import "../TaskRop/RemoteCall.h"
 #import "../TaskRop/VM.h"
 #import "../kexploit/kutils.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../utils/process.h"
 #import <UIKit/UIKit.h>
 #import <mach-o/loader.h>
@@ -466,7 +466,7 @@ static void ad_process_scan_once(ADProcess *proc, NSSet<NSData *> *wanted, BOOL 
 
 static BOOL ad_process_scan(ADProcess *proc, NSSet<NSData *> *wanted, NSString **why)
 {
-    if (!kexploit_krw_ready()) { *why = @"kernel access isn't active"; return NO; }
+    if (!kernel_session_ready()) { *why = @"kernel access isn't active"; return NO; }
     char comm[64] = {0};
     uint64_t kproc = 0;
     if (procmgr_identity_for_pid(proc.pid, comm, sizeof(comm), &kproc) != 0 || !kproc) {

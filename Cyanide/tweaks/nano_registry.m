@@ -6,11 +6,10 @@
 #import "remote_objc.h"
 #import "../LogTextView.h"
 #import "../TaskRop/RemoteCall.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/krw.h"
 #import "../kexploit/kutils.h"
 #import "../kexploit/offsets.h"
-#import "../kexploit/persistence.h"
 #import "../utils/sandbox.h"
 #import "../utils/file_access.h"
 
@@ -46,9 +45,7 @@ static const char *kNanoRegistryChangeNotification =
 
 static NSString *nano_registry_short_value(id value);
 
-// Try to land /private/var rw access for the app, mirroring what
-// darksword_ota does. Order: existing sandbox → launchd-issued file token →
-// patch_sandbox_ext → borrow extensions from known-good donors.
+// Use existing file access or the Terminus root token adapter.
 static bool nano_registry_prepare_sandbox(void)
 {
     // The watch pairing overrides live in mobile's Library/Preferences. On
@@ -64,31 +61,9 @@ static bool nano_registry_prepare_sandbox(void)
         return true;
     }
 
-    if (krw_persistence_consume_launchd_root_file_token() &&
-        check_sandbox_var_rw() == 0) {
-        printf("[NANO] sandbox ok via launchd root file token\n");
-        return true;
-    }
-
     if (patch_sandbox_ext() == 0 && check_sandbox_var_rw() == 0) {
         printf("[NANO] sandbox ok via patch_sandbox_ext\n");
         return true;
-    }
-
-    static const char *donors[] = {
-        "cfprefsd",
-        "sysdiagnosed",
-        "softwareupdateservicesd",
-        "mobile_installation_proxy",
-        "installd",
-        NULL,
-    };
-
-    for (int i = 0; donors[i]; i++) {
-        if (borrow_sandbox_ext(donors[i]) == 0 && check_sandbox_var_rw() == 0) {
-            printf("[NANO] sandbox ok via borrow_sandbox_ext(%s)\n", donors[i]);
-            return true;
-        }
     }
 
     printf("[NANO] could not unlock /private/var rw access\n");
@@ -218,7 +193,7 @@ bool nano_registry_apply(const nano_registry_values *values)
     // hotd0g can write the mobile-owned preference files without a kernel
     // session on iOS 27; prepare_sandbox() falls back to Terminus tokens if
     // that route is unavailable.
-    if (!file_access_applies() && !kexploit_krw_ready()) {
+    if (!file_access_applies() && !kernel_session_ready()) {
         printf("[NANO] refusing apply: KRW is not active/recovered\n");
         log_user("[NANO] Failed: kernel recovery is not active. Run the chain first.\n");
         return false;
@@ -261,7 +236,7 @@ bool nano_registry_apply(const nano_registry_values *values)
 
 bool nano_registry_clear(void)
 {
-    if (!file_access_applies() && !kexploit_krw_ready()) {
+    if (!file_access_applies() && !kernel_session_ready()) {
         printf("[NANO] refusing clear: KRW is not active/recovered\n");
         log_user("[NANO] Failed: kernel recovery is not active. Run the chain first.\n");
         return false;
