@@ -8,7 +8,7 @@ The app shows this beta as version 2.0.8. Beta 5 was 2.0.7.
 
 **Before you update:** close Cyanide, restart your device, then install Beta 6 over Beta 5. Install it normally, not in LiveContainer.
 
-**On iOS 17, 18 or 26?** Stay on [Beta 2](https://github.com/kolbicz/Cyanide-terminus/releases/tag/beta-2). Beta 6 only runs on iOS 27.0 to 27.2.1.
+**On iOS 17.0 – 18.7.1 or 26.0 – 26.0.1?** Use [Cyanide 1.x](https://github.com/kolbicz/Cyanide/releases/latest) instead. Beta 6 only runs on iOS 27.0 to 27.2.1.
 
 **Don't update to iOS 27.3.** Apple closed the hole there, so Cyanide can't work on it, and it now refuses to start on any version outside 27.0 to 27.2.1.
 
@@ -91,7 +91,7 @@ Both the model and the exact iOS build must match. The [support matrix](https://
 | iPhone 17 Pro | 27.0 (`24A437`), 27.2.1 (`24B156`) |
 | iPhone 17 Pro Max | 27.0 (`24A437`), 27.0.1 (`24A446`) |
 | iPhone Air | 27.0.1 (`24A446`) |
-| iPhone 18 Pro | 27.0.1 (`24A446`) |
+| iPhone 18 Pro | 27.0.1 (`24A446`), 27.2.1 (`24B156`) |
 | iPhone 18 Pro Max | 27.2 (`24B119`), 27.2.1 (`24B156`) |
 | iPad Air 5 (`iPad13,17`) | 27.0 (`24A437`), 27.0.1 (`24A446`) |
 
@@ -108,7 +108,7 @@ The developer tested the iPhone 11 Pro, the iPhone 17 Pro Max and the iPad with 
 - **iPhone 14 on 27.2.1:** App Switcher Grid leaves the App Switcher empty ([#123](https://github.com/kolbicz/Cyanide-terminus/issues/123)).
 - **iPhone 15 Pro on 27.0.1:** one tester's iPhone restarted twice while Cyanide was getting kernel access ([#40](https://github.com/kolbicz/Cyanide-terminus/issues/40)).
 - **iPhone 16 models on 27.2.1:** Passcode Style doesn't work on the iPhone 16 ([#156](https://github.com/kolbicz/Cyanide-terminus/pull/156)). One iPhone 16 Pro Max had a respring after a successful run ([#101](https://github.com/kolbicz/Cyanide-terminus/issues/101)).
-- **Remove Limit Marks** can fail on the iPhone 16 Pro with 27.0.1 ([#142](https://github.com/kolbicz/Cyanide-terminus/issues/142)).
+- **3-App Limit:** Remove Limit Marks can fail for apps other than Cyanide, reported on the iPhone 16 Pro, 17 Pro and 17 Pro Max with 27.0.1 ([#142](https://github.com/kolbicz/Cyanide-terminus/issues/142), [#220](https://github.com/kolbicz/Cyanide-terminus/issues/220)).
 - **Zero Backlight Fade** only speeds up the animation when you lock the device, so the effect is easy to miss.
 - **Icons can move after a restart** if you use a larger Home Screen grid or Dock.
 
