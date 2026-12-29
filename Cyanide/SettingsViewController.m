@@ -3062,6 +3062,22 @@ NSString *settings_unsupported_message(void)
 #if CYANIDE_VPHONE_DEBUG
     return [NSString stringWithFormat:@"VPhone debug build is bypassing Cyanide's iOS version gate on iOS %@.", version];
 #endif
+    const char *experimental = terminus_backend_experimental_identifier();
+    if (experimental && experimental[0]) {
+        return [NSString stringWithFormat:
+            @"Not tested yet on this device and build (%s).\n\n"
+             "Cyanide has a kernel profile for it from the ios-offsets-db "
+             "project, so Experimental mode can try. It may fail or restart "
+             "the phone; please send the log either way.",
+            experimental];
+    }
+    if (settings_compare_system_version(@"27.3") != NSOrderedAscending) {
+        return [NSString stringWithFormat:
+            @"Not supported on iOS %@.\n\nApple fixed the Apple Neural "
+             "Engine flaw Cyanide relies on in iOS 27.3, so it only works up "
+             "to 27.2.1.",
+            version];
+    }
     if (settings_unsupported_may_change()) {
         // Issue #5: say exactly what was detected and why, so people on an
         // unlisted model (e.g. iPhone 18 Pro Max) know it is expected.
@@ -8071,6 +8087,25 @@ static void settings_simple_alert(UIViewController *presenter, NSString *title, 
     [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
     [presenter presentViewController:ac animated:YES completion:nil];
 }
+// "Not Supported" with an Experimental opt-in when a manifest profile exists.
+static void settings_not_supported_alert(UIViewController *presenter)
+{
+    if (!presenter) return;
+    if (!terminus_backend_experimental_available()) {
+        settings_not_supported_alert(presenter);
+        return;
+    }
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Experimental"
+        message:settings_unsupported_message() preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Enable Experimental" style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        terminus_backend_set_experimental_enabled(true);
+        settings_simple_alert(presenter, @"Experimental Enabled",
+            @"Run Cyanide again. If it fails, please send the log.");
+    }]];
+    [presenter presentViewController:ac animated:YES completion:nil];
+}
 
 static __weak UIView *gSettingsFollowupProgressView;
 
@@ -8265,7 +8300,7 @@ static void settings_run_exploit_with_log_reason(UIViewController *presenter, NS
         return;
     }
     if (!settings_device_supported()) {
-        settings_simple_alert(presenter, @"Not Supported", settings_unsupported_message());
+        settings_not_supported_alert(presenter);
         if (completion) completion(NO);
         return;
     }
@@ -8328,7 +8363,7 @@ void settings_ensure_explicit_krw_async(UIViewController *presenter,
         dispatch_async(dispatch_get_main_queue(), ^{
             if (ready) { completion(YES); return; }
             if (!settings_device_supported()) {
-                if (presenter) settings_simple_alert(presenter, @"Not Supported", settings_unsupported_message());
+                if (presenter) settings_not_supported_alert(presenter);
                 completion(NO);
                 return;
             }
