@@ -486,19 +486,19 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
             target = KRWDuoRemoteCallTarget24A446H18Phone16;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone12,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone12,5")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A13Pro;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone13,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,4")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A14;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone13,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,4")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B156A14;
         /* A15 iPhone 13/13 mini/13 Pro/13 Pro Max (iPhone14,2-14,5) on
          * 27.2.1 (24B156) and 27.2 (24B119).  The exact kernelcache groups
@@ -507,43 +507,43 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,4") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,5")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A15;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone14,6") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A15_6;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone14,7") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,8")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A15_7;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone14,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,4") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,5")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A15;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone14,6") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A15_6;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone14,7") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone14,8")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A15_7;
         /* iPhone 17 Pro Max (iPhone18,2 / 24B156) — Terminus PR #8 by @elixss; unverified.
          * iPhone 17 Pro (iPhone18,1 / 24B156), same offsets — PR #26 by @KieranK07; unverified here. */
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone18,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone18,2")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156H18;
         /* iPhone 17 (iPhone18,3 / 24B156) — Terminus PR #34 by @Dolos311;
          * its own kernelcache, distinct from iPhone18,1/18,2 on this build. */
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone18,3") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156H18_3;
         /* iPhone Air (iPhone18,4 / 24B156) — Fluidity PR #4 by the author of
          * Terminus PR #38; its own kernelcache. */
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone18,4") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156H18Air;
         /* iPhone Air (iPhone18,4 / 24A446) — Cheese333334/terminus-iphone-air. */
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone18,4") &&
@@ -614,92 +614,92 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
                    KRWDuoOffsetsBuildEquals("24A446")) {
             target = KRWDuoRemoteCallTarget24A446Phone14Pro;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,1") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A13;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone12,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone12,5")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A13Pro;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,8") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A13_8;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,1") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A13_1;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,8") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A13_8;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone15,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone15,3")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A16Pro;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone15,4") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone15,5")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A16;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone15,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone15,3")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A16Pro;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone15,4") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone15,5")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A16;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone16,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone16,2")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A17;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone16,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone16,2")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A17;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone17,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone17,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone17,4")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A18Pro;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone17,3") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A18;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone17,5") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A18_5;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone17,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone17,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone17,4")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A18Pro;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone17,3") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A18;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone17,5") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A18_5;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone18,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone18,2")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A19Pro;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone18,3") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A19;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone18,4") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A19Air;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone18,5") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A19_5;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone18,5") &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A19_5;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone19,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone19,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone19,7")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B119")) {
+                   KRWDuoOffsetsBuildEquals("24B119")) {
             target = KRWDuoRemoteCallTarget24B119A20;
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone19,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone19,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone19,7")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
+                   KRWDuoOffsetsBuildEquals("24B156")) {
             target = KRWDuoRemoteCallTarget24B156A20;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,8") &&
                    KRWDuoOffsetsBuildEquals("24A446")) {

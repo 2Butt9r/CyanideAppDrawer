@@ -34,9 +34,21 @@ Modified in Cyanide (sources/):
 - third_party/libgrabkernel2/include/grabkernel.h,
   third_party/libgrabkernel2/src/grabkernel.m: grab_kernelcache_last_error().
   Its LICENSE files are renamed to LICENSE-libgrabkernel2 and LICENSE-partial.
+- third_party/libgrabkernel2/src/appledb.m: bestLinkFromSources() accepts
+  "type" as a string or an array and logs non-string fields safely, from
+  kolbicz/Cyanide-terminus #197 (Jmoati). Without it the firmware lookup
+  crashed when AppleDB returned an array.
+- third_party/partial/src/partial.m: a HEAD response without Accept-Ranges
+  is probed with a one-byte ranged GET instead of being rejected, from
+  Revealer-team/Terminus #62 (CDN fronts that serve ranges but do not
+  advertise them).
+- krw/krw.m: the kernelcache download uses KRWOffsetsBuild() to find the
+  image for builds without their own firmware (iPhone 11 on 24B120 reads the
+  24B119 image, Revealer-team/Terminus #62).
 
 Added to sources/krw/ (Cyanide-owned, not from this upstream commit):
-- build_alias.h: maps iOS 27.0/27.0.1 builds whose kernels are identical.
+- build_alias.h: maps iOS 27.0/27.0.1 builds whose kernels are identical,
+  and iPhone12,1/24B120 to 24B119 (identical kernelcache, Terminus #62).
 - cy_vm_stats.h: the iOS 26.2-SDK-compatible vm_statistics64 declaration.
 - rc_layout.h, rc_layout.m: upstream demo/app/demo_target.{h,m}, renamed and
   modified for Cyanide. The live resolver derives the process, task, thread,

@@ -173,6 +173,21 @@ of a clean run.
 
 Notes:
 
+- `iPhone12,1` / 24B120 (27.2, OTA only) reads and downloads the 24B119
+  image: its `kernelcache.release.iphone12b` member is byte-identical to the
+  24B119 restore IPSW's (member sha256 `b3704e21…cc663`, decoded kernel
+  `8cc8eccc…6e6bc`). From Revealer-team/Terminus #62, run on a physical
+  iPhone12,1/24B120 (socket carrier, legacy overlay RemoteCall). Other phones
+  stay blocked on 24B120.
+- `iPhone18,3` / 24B156: `proc_name` uses `p_comm` at `0x55c` (`0x56d` is
+  `p_name` on this kernel), and `allproc` (`0xfffffe000b868940`) / `kernproc`
+  (`0xfffffe0007f14fa8`) come from the exact kernelcache; they match the
+  FlagFlipper `lara.log` offsets relative to kernbase `0xfffffe0007004000`.
+  From kolbicz/Cyanide-terminus #103.
+- `iPhone14,2`-`14,5` / 24A446: `allproc` `0xfffffff00ad74580` from the
+  proc_iterate loops of the exact kernelcache (decoded SHA-256
+  `d99b7719…`), live-verified on iPhone14,4/24A446 (sandbox escape and OTA
+  writes). From kolbicz/Cyanide-terminus #159.
 - `iPhone16,1` reuses the kernel-R/W profile, RemoteCall block and completed
   model-load acceptance of `iPhone16,2` / 24A446 (identical kernelcache,
   sha256 `71d3232a…feea6f243`). Its only device-specific change is a larger

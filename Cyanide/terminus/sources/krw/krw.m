@@ -3,6 +3,7 @@
 #import "kaslr_slide.h"
 #import "grabkernel.h"
 #import "cy_vm_stats.h"
+#import "build_alias.h"
 
 #import <CommonCrypto/CommonDigest.h>
 #import <errno.h>
@@ -487,6 +488,15 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     NSString *os = [machine.lowercaseString hasPrefix:@"ipad"] ?
         @"iPadOS" : @"iOS";
     NSString *imageBuild = build;
+    // Builds without a firmware image of their own use the image that carries
+    // their kernelcache: iPhone 11 on 27.2 reports 24B120 (OTA only; appledb
+    // lists it with a prerequisite build), but ships the 24B119
+    // kernelcache.release.iphone12b (Revealer-team/Terminus #62).
+    const char *aliasedBuild = KRWOffsetsBuild(machine.UTF8String,
+                                               build.UTF8String);
+    if (aliasedBuild && strcmp(aliasedBuild, build.UTF8String) != 0) {
+        imageBuild = @(aliasedBuild);
+    }
     if ([machine isEqualToString:@"iPhone19,4"] &&
         [build isEqualToString:@"24A94232"]) {
         // 24A94232 is the factory-preinstalled 27.1 build. It has no public

@@ -12,10 +12,15 @@ A15 = A17   # the 13 Pro offsets have the same thread and task fields
 A16 = A17   # so do the iPhone 15 offsets
 A18 = dict(t_tro=0x418, ctid=0x4f0, ast=0x434, threads=0x408, code=0x3c0, guard=0x614, cpu=0x1b8, name=0x55c, rop=0x1c8, jop=0x1d0, wide=0)
 A19 = dict(t_tro=0x420, ctid=0x4f8, ast=0x43c, threads=0x410, code=0x3c8, guard=0x614, cpu=0x1b8, name=0x56d, rop=0x1d0, jop=0x1d8, wide=1)
+# iPhone18,3/24B156: +0x56d is p_name, the by-name lookup wants p_comm (PR #103).
+A19_PCOMM = dict(A19, name=0x55c)
 A20 = dict(t_tro=0x428, ctid=0x500, ast=0x444, threads=0x418, code=0x3d0, guard=0x614, cpu=0x1b8, name=0x56d, rop=0x1d0, jop=0x1d8, wide=1)
 LIGHTNING, COLL, NEW = "0x462504D2", "0x2876F5B5", "0x1"
 CASES = [("iPhone12,1", "24B156", "27.2.1", LIGHTNING, A13), ("iPhone12,3", "24B156", "27.2.1", LIGHTNING, A13),
          ("iPhone12,5", "24B156", "27.2.1", LIGHTNING, A13),
+         # iPhone 11 on 27.2 reports 24B120 (OTA-only) and uses the 24B119
+         # kernelcache and rows (Revealer-team/Terminus #62).
+         ("iPhone12,1", "24B120", "27.2", LIGHTNING, A13),
          ("iPhone12,8", "24B156", "27.2.1", LIGHTNING, A13), ("iPhone12,8", "24A446", "27.0.1", LIGHTNING, A13),
          ("iPhone16,1", "24A446", "27.0.1", COLL, A17), ("iPhone16,2", "24A446", "27.0.1", COLL, A17),
          ("iPhone17,1", "24A446", "27.0.1", NEW, A18), ("iPhone17,2", "24A446", "27.0.1", NEW, A18),
@@ -124,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp:
               (got["off_proc_p_pid"], got["off_proc_ro_p_ucred"]) == (0x60, 0x28))
         bad += not ok
         print("ok  " if ok else "FAIL", machine, build, "beta: files only")
-    for machine, build, ios in (("iPhone18,3", "24C5037i", "27.3"), ("iPad13,17", "24A5390f", "27.0"),
+    for machine, build, ios in (("iPhone12,3", "24B120", "27.2"), ("iPhone18,3", "24C5037i", "27.3"), ("iPad13,17", "24A5390f", "27.0"),
                                 ("iPhone19,2", "24A8428", "27.0"), ("iPhone19,7", "24A427", "27.0"),
                                 ("iPhone11,8", "24A5390f", "27.0")):
         out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
