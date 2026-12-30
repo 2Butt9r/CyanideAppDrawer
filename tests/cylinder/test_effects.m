@@ -95,7 +95,11 @@ static void picture(CylRecording *r, NSArray<NSValue *> *icons, NSString *file)
 int main(int argc, char **argv)
 {
     @autoreleasepool {
-        const int part = atoi(argv[1]), parts = atoi(argv[2]);
+        // Launching the test app directly gives it no arguments. Run every
+        // effect in that case instead of dereferencing argv[1].
+        const int part = argc > 1 ? atoi(argv[1]) : 0;
+        int parts = argc > 2 ? atoi(argv[2]) : 1;
+        if (parts < 1) parts = 1;
         CylGeometry g = { { 440, 700 }, { 440, 956 }, 4, 6, 24 };
         NSArray *layouts = @[grid(24, false), grid(17, true), grid(3, false), @[]];
         NSArray<NSString *> *all = cyl_all_effects();
