@@ -11,7 +11,6 @@
 #import "kexploit/terminus_a13_legacy.h"
 
 static NSString * const kLive    = @"Live tweaks aren't available on this device yet.";
-static NSString * const kFiles   = @"Needs file access, which isn't available on iOS 27 yet.";
 static NSString * const kProcess = @"Needs access to another system process, which isn't available on iOS 27 yet.";
 static NSString * const kProcessA13 = @"Not tested on this device with iOS 27 yet.";
 static NSString * const kAdapt   = @"Not adapted to iOS 27 yet.";
@@ -114,13 +113,15 @@ NSString *ios27_unavailable_tool(NSString *tool)
             // Call Recording Sound, MobileGestalt, Daemon Manager, System
             // Cleanup and 3-App Limit use Terminus root tokens / APFS inode
             // writes.
-            // Font Overwrite still rewrites system font pages. App Decrypt
-            // uses Terminus kernel reads and a SpringBoard session; it stays
-            // blocked only on devices that can't open that session.
-            lara(LaraToolFonts):       kFiles,
+            // App Decrypt uses Terminus kernel reads and a SpringBoard session;
+            // it stays blocked only on devices that can't open that session.
             lara(LaraToolSpringBoard): kAdapt,
         };
     });
+    // Font Overwrite maps the font's file object writable, which RemoteCall
+    // does with SpringBoard's pages on the A13. Elsewhere it's untested.
+    if ([tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolFonts]] &&
+        !TerminusA13LegacyDevice()) return kProcessA13;
     // These need a SpringBoard session.
     if (([tool isEqualToString:@"homebar"] ||
          [tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolDecrypt]]) &&

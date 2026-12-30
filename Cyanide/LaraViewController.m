@@ -8,7 +8,7 @@
 //
 
 #import "LaraViewController.h"
-#import "AppDecryptProgressViewController.h"
+#import "ToolProgressViewController.h"
 #import "utils/file_access.h"
 #import "kexploit/terminus_sbx.h"
 #import "SettingsViewController.h"
@@ -19,6 +19,7 @@
 #import "FileBrowserViewController.h"
 #import "LogTextView.h"
 #import "Localization/CyanideLanguage.h"
+#import <CoreText/CoreText.h>
 #import <errno.h>
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -139,21 +140,76 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+// "Aa" in the font itself, so the sheet shows what is being written.
+- (UIImage *)fontsIconFor:(NSString *)path
+{
+    UIFont *font = nil;
+    NSArray *found = path ? CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)[NSURL fileURLWithPath:path])) : nil;
+    if (found.count) font = CFBridgingRelease(CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)found.firstObject, 26, NULL));
+    NSDictionary *look = @{ NSFontAttributeName: font ?: [UIFont systemFontOfSize:26 weight:UIFontWeightSemibold],
+                            NSForegroundColorAttributeName: UIColor.whiteColor };
+    CGSize size = [@"Aa" sizeWithAttributes:look];
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(52, 52)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.systemIndigoColor setFill];
+        [context fillRect:CGRectMake(0, 0, 52, 52)];
+        [@"Aa" drawAtPoint:CGPointMake((52 - size.width) / 2, (52 - size.height) / 2) withAttributes:look];
+    }];
+}
+
 - (void)fontsRun:(BOOL)apply target:(FontOWTarget)target font:(NSString *)fontPath
 {
-    __block NSString *outcome = nil;
+    if (self.busy) return;
     __weak typeof(self) weakSelf = self;
-    [self runNamed:apply ? @"Replacing the font" : @"Restoring the font"
-              work:^BOOL{ return apply ? fontow_apply(target, fontPath, &outcome) : fontow_restore(target, &outcome); }
-              done:^(BOOL ok) {
+    void (^askForAccess)(void) = ^{
         typeof(self) me = weakSelf;
         if (!me) return;
-        me.status = outcome ?: (ok ? nil : @"It didn't work. Check the log.");
-        if (ok && me.view.window)
-            settings_present_respring_prompt(me, @"Respring Now?",
-                [NSString stringWithFormat:CyanideLocalized(@"SpringBoard loads the %@ again after a respring. If it keeps crashing afterwards, force-restart the device: the original font comes back."),
-                 CyanideLocalized(fontow_target_title(target)).lowercaseString]);
-    }];
+        me.status = kSettingsNoKernelAccessHint;
+        [me.tableView reloadData];
+        settings_tool_needs_exploit(me, me.tableView, @"Font Overwrite", ^{ [weakSelf fontsRun:apply target:target font:fontPath]; });
+    };
+    // Ask before the progress sheet comes up, not on top of it.
+    if (file_access_applies() && !settings_kernel_access_available()) { askForAccess(); return; }
+    self.busy = YES;
+    self.status = apply ? @"Replacing the font…" : @"Restoring the font…";
+    [self.tableView reloadData];
+    NSString *name = CyanideLocalized(fontow_target_title(target));
+    ToolProgressViewController *sheet = [[ToolProgressViewController alloc]
+        initWithTitle:[NSString stringWithFormat:CyanideLocalized(apply ? @"Replacing: %@" : @"Restoring: %@"), name]
+                 icon:[self fontsIconFor:fontPath]
+                steps:@[ @"Connect to the Home Screen", apply ? @"Prepare the font" : @"Read the original font",
+                         @"Write and check the font", @"Disconnect from the Home Screen" ]
+         measuredFrom:NSNotFound detail:@"This can take up to 20 seconds."];
+    [self presentViewController:sheet animated:YES completion:nil];
+    void (^progress)(FontOWPhase, NSString *) = ^(FontOWPhase phase, NSString *detail) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [sheet showStep:phase detail:detail fraction:0]; });
+    };
+    __block NSString *outcome = nil;
+    settings_springboard_tool_async("Font Overwrite", ^BOOL{
+        return apply ? fontow_apply(target, fontPath, progress, &outcome) : fontow_restore(target, progress, &outcome);
+    }, ^(BOOL ok, NSString *message) {
+        typeof(self) me = weakSelf;
+        me.busy = NO;
+        if ([message isEqualToString:kSettingsFullExploitRequiredMessage]) {
+            [sheet dismissViewControllerAnimated:YES completion:askForAccess];
+            return;
+        }
+        NSString *text = outcome ?: (ok ? nil : message ?: @"It didn't work. Check the log.");
+        me.status = text;
+        [me.tableView reloadData];
+        if (!ok) {
+            [sheet failWithTitle:apply ? @"The Font Wasn't Replaced" : @"The Font Wasn't Restored" message:text];
+            return;
+        }
+        [sheet finishWithTitle:apply ? @"Font Replaced" : @"Original Font Restored" message:text actionTitle:@"Respring…" closeTitle:@"Later"
+                        action:^(UIViewController *presenter, UIView *source) {
+            [presenter dismissViewControllerAnimated:YES completion:^{
+                if (!weakSelf) return;
+                settings_present_respring_prompt(weakSelf, @"Respring Now?",
+                    [NSString stringWithFormat:CyanideLocalized(@"SpringBoard loads the %@ again after a respring. If it keeps crashing afterwards, force-restart the device: the original font comes back."),
+                     name.lowercaseString]);
+            }];
+        }];
+    });
 }
 
 // Apps signed with get-task-allow; needs the filesystem sandbox lifted.
@@ -883,7 +939,10 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     self.busy = YES;
     self.status = [NSString stringWithFormat:@"Decrypting %@…", app[@"name"]];
     [self.tableView reloadData];
-    AppDecryptProgressViewController *sheet = [[AppDecryptProgressViewController alloc] initWithAppName:app[@"name"] icon:app[@"icon"]];
+    ToolProgressViewController *sheet = [[ToolProgressViewController alloc]
+        initWithTitle:[NSString stringWithFormat:@"Decrypting %@", app[@"name"]] icon:app[@"icon"]
+                steps:@[ @"Connect to the Home Screen", @"Start the app", @"Decrypt the code", @"Build the IPA", @"Disconnect from the Home Screen" ]
+         measuredFrom:AppDecryptPhaseDecrypt detail:@"This takes about 10 seconds."];
     [self presentViewController:sheet animated:YES completion:nil];
     // A large app takes a while: keep going for a bit if Cyanide is backgrounded.
     __block UIBackgroundTaskIdentifier bg = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"Decrypt" expirationHandler:^{
@@ -899,7 +958,7 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
         if (now - lastUI < 0.1 && phase == lastPhase) return;
         lastUI = now;
         lastPhase = phase;
-        dispatch_async(dispatch_get_main_queue(), ^{ [sheet showPhase:phase detail:detail fraction:fraction]; });
+        dispatch_async(dispatch_get_main_queue(), ^{ [sheet showStep:phase detail:detail fraction:fraction]; });
     };
     // Inside a SpringBoard session: when iOS won't decrypt in Cyanide,
     // SpringBoard does it (same kernel-access rules as the other tools).
@@ -917,12 +976,16 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
         NSString *failure = error ?: message ?: @"Decryption failed. Check the log.";
         me.status = ipa ? [NSString stringWithFormat:@"Saved %@.", ipa.lastPathComponent] : failure;
         [me.tableView reloadData];
-        if (!ipa) { [sheet failWithMessage:failure]; return; }
+        if (!ipa) {
+            [sheet failWithTitle:[NSString stringWithFormat:CyanideLocalized(@"%@ Wasn't Decrypted"), app[@"name"]] message:failure];
+            return;
+        }
         NSString *path = ipa;
         NSString *summary = [NSString stringWithFormat:CyanideLocalized(@"%@ is saved in Decrypted IPAs.%@%@"), ipa.lastPathComponent,
                              customBundleID.length ? [NSString stringWithFormat:CyanideLocalized(@"\n\nCustom bundle ID: %@. Re-sign the IPA with a profile for that ID before installing."), customBundleID] : @"",
                              error.length ? [@"\n\n" stringByAppendingString:error] : @""];
-        [sheet finishWithMessage:summary onShare:^(UIViewController *presenter, UIView *source) {
+        [sheet finishWithTitle:@"IPA Ready" message:summary actionTitle:@"Share…" closeTitle:@"Done"
+                        action:^(UIViewController *presenter, UIView *source) {
             filebrowser_share_file(presenter, path, NO, nil, source, nil);
         }];
     });

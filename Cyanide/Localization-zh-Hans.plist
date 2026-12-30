@@ -7232,6 +7232,34 @@ Cyanide 即将关闭。请重新打开以开始使用。你可以在“设置”
 		<string>自定名称</string>
 		<key>Real name</key>
 		<string>原名</string>
+		<key>Replacing: %@</key>
+		<string>正在替换：%@</string>
+		<key>Restoring: %@</key>
+		<string>正在恢复：%@</string>
+		<key>Prepare the font</key>
+		<string>准备字体</string>
+		<key>Read the original font</key>
+		<string>读取原始字体</string>
+		<key>Write and check the font</key>
+		<string>写入并检查字体</string>
+		<key>This can take up to 20 seconds.</key>
+		<string>最多可能需要 20 秒。</string>
+		<key>Backing up the original and adapting the new font.</key>
+		<string>正在备份原始字体并适配新字体。</string>
+		<key>This takes a few seconds.</key>
+		<string>这需要几秒钟。</string>
+		<key>Restarting the Lock Screen and widgets first.</key>
+		<string>正在先重启锁定屏幕和小组件。</string>
+		<key>The Font Wasn't Replaced</key>
+		<string>字体未替换</string>
+		<key>The Font Wasn't Restored</key>
+		<string>字体未恢复</string>
+		<key>Font Replaced</key>
+		<string>字体已替换</string>
+		<key>Original Font Restored</key>
+		<string>已恢复原始字体</string>
+		<key>Respring…</key>
+		<string>注销…</string>
 		<key>Start the app</key>
 		<string>启动 App</string>
 		<key>Tap a carrier to rename it. Run Cyanide to apply the changes.</key>
