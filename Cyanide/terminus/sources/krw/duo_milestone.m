@@ -146,6 +146,9 @@ static BOOL RCIsOldKernelVALayout(void) {
         || target == KRWDuoRemoteCallTarget24B115iPhone14_6 || target == KRWDuoRemoteCallTarget24B115iPhone14_7 || target == KRWDuoRemoteCallTarget24B115iPhone15_2 || target == KRWDuoRemoteCallTarget24B115iPhone15_4 || target == KRWDuoRemoteCallTarget24B115iPhone17_3
         || target == KRWDuoRemoteCallTarget24B115iPhone17_5) return YES;
     /* FULL-MATRIX-VA39 end */
+    /* FINAL-GAPS-VA39 begin */
+    if (target == KRWDuoRemoteCallTarget24A435iPad12_1 || target == KRWDuoRemoteCallTarget24A435iPad8_9 || target == KRWDuoRemoteCallTarget24B115iPad8_9) return YES;
+    /* FINAL-GAPS-VA39 end */
     /* iPhone17,5 from Terminus PR #13, iPhone14,2 from PR #22: both are
      * 39-bit 0xfffffff... kernels like iPhone16,2. */
     return target == KRWDuoRemoteCallTarget24A446H18Phone16 ||

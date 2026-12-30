@@ -1,5 +1,13 @@
 {
   "anchors": {
+    "ipad12,1-24A435": {
+      "allproc": "0xfffffff00ac14140",
+      "source": "iPad12,1 24A435 kernelcache sha256 0ad327bd0b127d337b8aaf05b103ec6883eb4ae3993cdc3b9c236255962d03a3: XPF kernelSymbol.allproc on exact iPad12,1 24A435 kernelcache (sha256 0ad327bd0b127d337b8aaf05b103ec6883eb4ae3993cdc3b9c236255962d03a3) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad12,1-24A437": {
+      "allproc": "0xfffffff00ac14140",
+      "source": "iPad12,1 24A437 kernelcache sha256 be4b5742f3c09d180c0a773f2a36ca11bd721894dbd90227a93e9fea669f2b67: XPF kernelSymbol.allproc on exact iPad12,1 24A437 kernelcache (sha256 be4b5742f3c09d180c0a773f2a36ca11bd721894dbd90227a93e9fea669f2b67) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
     "ipad12,1-24A446": {
       "allproc": "0xfffffff00ac14140",
       "source": "XPF kernelSymbol.allproc on the exact iPad12,1 24A446 release kernelcache (sha256 b05907a11b644f348d95c1d0bc6698256c12d2b8e587cd61998d45b2038ee37c)"
@@ -15,6 +23,18 @@
     "ipad12,1-24B156": {
       "allproc": "0xfffffff00ac58200",
       "source": "XPF kernelSymbol.allproc on the exact iPad12,1 24B156 release kernelcache (sha256 19a5fc8c7eed62377995fda89b2f620760e99613aa00c27427240c83df555912)"
+    },
+    "ipad12,2-24A435": {
+      "allproc": "0xfffffff00ac14140",
+      "source": "iPad12,2 24A435 kernelcache sha256 0ad327bd0b127d337b8aaf05b103ec6883eb4ae3993cdc3b9c236255962d03a3: XPF kernelSymbol.allproc on exact iPad12,2 24A435 kernelcache (sha256 0ad327bd0b127d337b8aaf05b103ec6883eb4ae3993cdc3b9c236255962d03a3) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad12,2-24A437": {
+      "allproc": "0xfffffff00ac14140",
+      "source": "iPad12,2 24A437 kernelcache sha256 be4b5742f3c09d180c0a773f2a36ca11bd721894dbd90227a93e9fea669f2b67: XPF kernelSymbol.allproc on exact iPad12,2 24A437 kernelcache (sha256 be4b5742f3c09d180c0a773f2a36ca11bd721894dbd90227a93e9fea669f2b67) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad12,2-24A446": {
+      "allproc": "0xfffffff00ac14140",
+      "source": "iPad12,2 24A446 kernelcache sha256 b05907a11b644f348d95c1d0bc6698256c12d2b8e587cd61998d45b2038ee37c: Existing Cyanide target KRWDuoRemoteCallTarget24A446iPad12_1 on identical kernel SHA b05907a11b644f348d95c1d0bc6698256c12d2b8e587cd61998d45b2038ee37c (plan_supported=false, ANE plan unsupported)"
     },
     "ipad12,2-24B115": {
       "allproc": "0xfffffff00ac58200",
@@ -1071,6 +1091,102 @@
     "ipad19,2-24B8156": {
       "allproc": "0xfffffe000b7f0940",
       "source": "iPad19,2 24B8156 kernelcache sha256 f04b9aef52d60fb499e349a53df502b5a05ec7b291b7a06a4d9f8ac47dd5ac83: XPF kernelSymbol.allproc on exact iPad19,2 24B8156 kernelcache (sha256 f04b9aef52d60fb499e349a53df502b5a05ec7b291b7a06a4d9f8ac47dd5ac83); matches lara DB extra_db_offsets.allproc (0xfffffe000b7f0940) (candidate, unverified on hardware)"
+    },
+    "ipad8,10-24A435": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,10 24A435 kernelcache sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36: XPF kernelSymbol.allproc on exact iPad8,10 24A435 kernelcache (sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,10-24A437": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,10 24A437 kernelcache sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295: XPF kernelSymbol.allproc on exact iPad8,10 24A437 kernelcache (sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,10-24A446": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,10 24A446 kernelcache sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0: XPF kernelSymbol.allproc on exact iPad8,10 24A446 kernelcache (sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,10-24B115": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,10 24B115 kernelcache sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba: XPF kernelSymbol.allproc on exact iPad8,10 24B115 kernelcache (sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,10-24B119": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,10 24B119 kernelcache sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753: XPF kernelSymbol.allproc on exact iPad8,10 24B119 kernelcache (sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,10-24B156": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,10 24B156 kernelcache sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde: XPF kernelSymbol.allproc on exact iPad8,10 24B156 kernelcache (sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,11-24A435": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,11 24A435 kernelcache sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36: XPF kernelSymbol.allproc on exact iPad8,11 24A435 kernelcache (sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,11-24A437": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,11 24A437 kernelcache sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295: XPF kernelSymbol.allproc on exact iPad8,11 24A437 kernelcache (sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,11-24A446": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,11 24A446 kernelcache sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0: XPF kernelSymbol.allproc on exact iPad8,11 24A446 kernelcache (sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,11-24B115": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,11 24B115 kernelcache sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba: XPF kernelSymbol.allproc on exact iPad8,11 24B115 kernelcache (sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,11-24B119": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,11 24B119 kernelcache sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753: XPF kernelSymbol.allproc on exact iPad8,11 24B119 kernelcache (sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,11-24B156": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,11 24B156 kernelcache sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde: XPF kernelSymbol.allproc on exact iPad8,11 24B156 kernelcache (sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,12-24A435": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,12 24A435 kernelcache sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36: XPF kernelSymbol.allproc on exact iPad8,12 24A435 kernelcache (sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,12-24A437": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,12 24A437 kernelcache sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295: XPF kernelSymbol.allproc on exact iPad8,12 24A437 kernelcache (sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,12-24A446": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,12 24A446 kernelcache sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0: XPF kernelSymbol.allproc on exact iPad8,12 24A446 kernelcache (sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,12-24B115": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,12 24B115 kernelcache sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba: XPF kernelSymbol.allproc on exact iPad8,12 24B115 kernelcache (sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,12-24B119": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,12 24B119 kernelcache sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753: XPF kernelSymbol.allproc on exact iPad8,12 24B119 kernelcache (sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,12-24B156": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,12 24B156 kernelcache sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde: XPF kernelSymbol.allproc on exact iPad8,12 24B156 kernelcache (sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,9-24A435": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,9 24A435 kernelcache sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36: XPF kernelSymbol.allproc on exact iPad8,9 24A435 kernelcache (sha256 3cf759d1d5aff7baa58162e8373d979e857305d01b0aaba9588a673c231bfc36) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,9-24A437": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,9 24A437 kernelcache sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295: XPF kernelSymbol.allproc on exact iPad8,9 24A437 kernelcache (sha256 b1f88ad4acec46d8fddcabb1ebcb1fe810477828069535537332a86e963ee295) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,9-24A446": {
+      "allproc": "0xfffffff00ad29230",
+      "source": "iPad8,9 24A446 kernelcache sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0: XPF kernelSymbol.allproc on exact iPad8,9 24A446 kernelcache (sha256 ab36a00c49ca1b61a15726d7d3b4e5b232b528fda6dce84e92fd43bf0a1d65a0) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,9-24B115": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,9 24B115 kernelcache sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba: XPF kernelSymbol.allproc on exact iPad8,9 24B115 kernelcache (sha256 3455f77b681a0462b841500b6fc92b6149cf406bc3c944d9ba549d40d7ea4fba) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,9-24B119": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,9 24B119 kernelcache sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753: XPF kernelSymbol.allproc on exact iPad8,9 24B119 kernelcache (sha256 ba094e2da076bc7e87309924808c07e7beefb3089c9c8093a2e4daeecef80753) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
+    },
+    "ipad8,9-24B156": {
+      "allproc": "0xfffffff00ad652f0",
+      "source": "iPad8,9 24B156 kernelcache sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde: XPF kernelSymbol.allproc on exact iPad8,9 24B156 kernelcache (sha256 b07e095ae759a0d08b1a2437b119de873abfb47f03d4f56d3420f9c0d689ddde) confirmed by lara extra_db_offsets.allproc (plan_supported=false, ANE plan unsupported)"
     },
     "iphone12,1-24B115": {
       "allproc": "0xfffffff00ad58200",

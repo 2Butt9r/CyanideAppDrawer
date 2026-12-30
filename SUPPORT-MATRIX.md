@@ -12,7 +12,7 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Experimental | 318 | 83 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
-| Blocked: no ANE carrier plan | 4 | 4 |
+| Blocked: no ANE carrier plan | 33 | 10 |
 
 Supported means the allowlist admits the pair; check the Tested column for on-device confirmation. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them.
 
@@ -98,6 +98,12 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air 5 | iPad13,16 | M1 | Experimental | bf2d964f (2 models) | no |
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 15587818 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 15587818 (2 models) | no |
+| iPad (9th generation) Wi-Fi | iPad12,1 | A13 | Blocked: no ANE carrier plan | be4b5742 (2 models) | no |
+| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Blocked: no ANE carrier plan | be4b5742 (2 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | b1f88ad4 (4 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | b1f88ad4 (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | b1f88ad4 (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi + Cellular | iPad8,12 | A12Z | Blocked: no ANE carrier plan | b1f88ad4 (4 models) | no |
 
 ### iOS 27.0 RC (`24A435`)
 
@@ -178,9 +184,15 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air (5th generation) Wi-Fi + Cellular | iPad13,17 | M1 | Experimental | ac886523 (2 models) | no |
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 3384d5ab (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 3384d5ab (2 models) | no |
+| iPad (9th generation) Wi-Fi | iPad12,1 | A13 | Blocked: no ANE carrier plan | 0ad327bd (2 models) | no |
+| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Blocked: no ANE carrier plan | 0ad327bd (2 models) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
 | iPhone 11 Pro Max | iPhone12,5 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Blocked: no ANE carrier plan | 271414e4 (1 model) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | 3cf759d1 (4 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | 3cf759d1 (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | 3cf759d1 (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi + Cellular | iPad8,12 | A12Z | Blocked: no ANE carrier plan | 3cf759d1 (4 models) | no |
 
 ### iOS 27.0.1 (`24A446`)
 
@@ -221,7 +233,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | db2e20b3 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | c28f4fc9 (2 models) | no |
 | iPad Air 5 | iPad13,17 | M1 | Supported | a89069cb (2 models) | yes |
-| iPad (9th generation) | iPad12,1 | A13 | Experimental | b05907a1 (1 model) | no |
+| iPad (9th generation) | iPad12,1 | A13 | Experimental | b05907a1 (2 models) | no |
 | iPad Air (4th generation) Wi-Fi | iPad13,1 | A14 | Experimental | 9264df4d (2 models) | no |
 | iPad mini (6th generation) | iPad14,1 | A15 | Experimental | c9e98916 (2 models) | no |
 | iPad mini (A17 Pro) Wi-Fi | iPad16,1 | A17 Pro | Experimental | 4bc5a005 (2 models) | no |
@@ -265,6 +277,11 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air 5 | iPad13,16 | M1 | Experimental | a89069cb (2 models) | no |
 | iPad (10th generation) | iPad13,18 | A14 | Experimental | 03c2bad0 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 03c2bad0 (2 models) | no |
+| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Blocked: no ANE carrier plan | b05907a1 (2 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | ab36a00c (4 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | ab36a00c (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | ab36a00c (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi + Cellular | iPad8,12 | A12Z | Blocked: no ANE carrier plan | ab36a00c (4 models) | no |
 
 ### iOS 27.1 (`24A94232`)
 
@@ -362,6 +379,10 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air (5th generation) Wi-Fi + Cellular | iPad13,17 | M1 | Experimental | febeeaad (2 models) | no |
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 412bfafa (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 412bfafa (2 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | ba094e2d (4 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | ba094e2d (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | ba094e2d (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi + Cellular | iPad8,12 | A12Z | Blocked: no ANE carrier plan | ba094e2d (4 models) | no |
 
 ### iOS 27.2 (`24B8120`)
 
@@ -460,6 +481,10 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air (5th generation) Wi-Fi + Cellular | iPad13,17 | M1 | Experimental | 3a36b20e (2 models) | no |
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 9b30c234 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 9b30c234 (2 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | 3455f77b (4 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | 3455f77b (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | 3455f77b (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi + Cellular | iPad8,12 | A12Z | Blocked: no ANE carrier plan | 3455f77b (4 models) | no |
 
 ### iOS 27.2.1 (`24B156`)
 
@@ -545,6 +570,10 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad (10th generation) | iPad13,18 | A14 | Experimental | 932bb799 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 932bb799 (2 models) | no |
 | iPad Pro 11-inch (4th generation) Wi-Fi | iPad14,3 | M2 | Blocked: no ANE carrier plan | 728da17f (4 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | b07e095a (4 models) | no |
+| iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | b07e095a (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | b07e095a (4 models) | no |
+| iPad Pro 12.9-inch (4th generation) Wi-Fi + Cellular | iPad8,12 | A12Z | Blocked: no ANE carrier plan | b07e095a (4 models) | no |
 
 ### iOS 27.2.1 (`24B8156`)
 
