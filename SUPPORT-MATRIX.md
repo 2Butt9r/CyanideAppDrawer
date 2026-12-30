@@ -9,7 +9,7 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
 | Supported | 161 | 36 |
-| Experimental | 46 | 31 |
+| Experimental | 43 | 28 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
 | Blocked: no ANE carrier plan | 3 | 3 |
@@ -96,9 +96,6 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone SE (3rd generation) | iPhone14,6 | A15 | Supported | 3eff9377 (1 model) | no |
 | iPhone 14 | iPhone14,7 | A15 | Supported | 018e3b06 (2 models) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 018e3b06 (2 models) | no |
-| iPhone 18 Pro | iPhone19,2 | A20 Pro | Experimental | a67e89ac (2 models) | no |
-| iPhone 18 Pro Max (US) | iPhone19,3 | A20 Pro | Experimental | d453b3c3 (1 model) | no |
-| iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Experimental | a67e89ac (2 models) | no |
 | iPad Air 11-inch (M2) | iPad14,8 | M2 | Experimental | 65d43236 (1 model) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
 | iPhone 11 Pro Max | iPhone12,5 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
@@ -170,13 +167,6 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | --- | --- | --- | --- | --- | --- |
 | iPhone Duo | iPhone19,4 | A20 Pro | Supported | cfd0dad7 (1 model) | no |
 
-### iOS 27.1 (`24B115`)
-
-| Device | Model | Chip | Status | Kernel group | Tested |
-| --- | --- | --- | --- | --- | --- |
-| iPhone 15 Pro Max | iPhone16,2 | A17 Pro | Experimental | acc820ae (1 model) | no |
-| iPhone 16 Pro Max | iPhone17,2 | A18 Pro | Experimental | 56789572 (1 model) | no |
-
 ### iOS 27.2 (`24B119`)
 
 | Device | Model | Chip | Status | Kernel group | Tested |
@@ -223,6 +213,13 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | Device | Model | Chip | Status | Kernel group | Tested |
 | --- | --- | --- | --- | --- | --- |
 | iPhone Duo | iPhone19,4 | A20 Pro | Experimental | 13f15d95 (1 model) | no |
+
+### iOS 27.2 RC (`24B115`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPhone 15 Pro Max | iPhone16,2 | A17 Pro | Experimental | acc820ae (1 model) | no |
+| iPhone 16 Pro Max | iPhone17,2 | A18 Pro | Experimental | 56789572 (1 model) | no |
 
 ### iOS 27.2.1 (`24B156`)
 

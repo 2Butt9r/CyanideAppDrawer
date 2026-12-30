@@ -101,12 +101,10 @@ def test_no_allowlisted_pair_lacks_duo_target():
             elif exp:
                 gaps_exp.append(mb)
         assert gaps_allow == [], f"allowlisted pairs missing Duo RemoteCall target: {gaps_allow}"
-        # Only the 3 relabeled iPhone19,* 24A435 profiles remain without Duo
-        # targets (their rows are copies of 24A437). Any other Experimental pair
-        # lacking a RemoteCall target fails here and is refused cleanly by the gate.
-        assert set(gaps_exp) == {
-            ("iPhone19,2", "24A435"), ("iPhone19,3", "24A435"), ("iPhone19,7", "24A435")
-        }, gaps_exp
+        # No Experimental-admitted profile may lack a Duo/A13 session target
+        # (the 3 relabeled iPhone19,* 24A435 profiles were removed). The gate
+        # above still refuses cleanly if a future gap ever appears.
+        assert gaps_exp == [], gaps_exp
 
 
 if __name__ == "__main__":
