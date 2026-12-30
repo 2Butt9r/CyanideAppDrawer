@@ -497,6 +497,15 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         // kernelcache.release.iphone12b (Revealer-team/Terminus #62).
         imageBuild = @"24B119";
     }
+    if (([machine isEqualToString:@"iPhone19,2"] ||
+         [machine isEqualToString:@"iPhone19,3"] ||
+         [machine isEqualToString:@"iPhone19,7"]) &&
+        ([build isEqualToString:@"24A427"] || [build isEqualToString:@"24A8428"])) {
+        // 24A427 and 24A8428 are factory/carrier build labels with the exact
+        // 24A446 T8160 kernel compile (same kern.version timestamp and xnu tag)
+        // and no public image of their own in appledb (#312, #2, #218).
+        imageBuild = @"24A446";
+    }
     if ([machine isEqualToString:@"iPhone19,4"] &&
         [build isEqualToString:@"24A94232"]) {
         // 24A94232 is the factory-preinstalled 27.1 build. It has no public

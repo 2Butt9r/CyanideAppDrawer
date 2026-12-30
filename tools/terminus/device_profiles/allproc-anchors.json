@@ -1056,6 +1056,22 @@
       "allproc": "0xfffffe000b96d000",
       "source": "Byte-identical kernelcache to iPad17,1 24B156 (kernelcache.release.iPad17,1_2_3_4, sha256 26766ede824116440f25d3f21392e6a2882a02927643b9abdd7bf92215de2da4)"
     },
+    "ipad19,1-24B8120": {
+      "allproc": "0xfffffe000b7f0940",
+      "source": "iPad19,1 24B8120 kernelcache sha256 dfae4cac385ba9cdf2a862f40260e1a778ee2fad2a3db85f50f2bfe9875bb62b: XPF kernelSymbol.allproc on exact iPad19,1 24B8120 kernelcache (sha256 dfae4cac385ba9cdf2a862f40260e1a778ee2fad2a3db85f50f2bfe9875bb62b); matches lara DB extra_db_offsets.allproc (0xfffffe000b7f0940) (candidate, unverified on hardware)"
+    },
+    "ipad19,1-24B8156": {
+      "allproc": "0xfffffe000b7f0940",
+      "source": "iPad19,1 24B8156 kernelcache sha256 f04b9aef52d60fb499e349a53df502b5a05ec7b291b7a06a4d9f8ac47dd5ac83: XPF kernelSymbol.allproc on exact iPad19,1 24B8156 kernelcache (sha256 f04b9aef52d60fb499e349a53df502b5a05ec7b291b7a06a4d9f8ac47dd5ac83); matches lara DB extra_db_offsets.allproc (0xfffffe000b7f0940) (candidate, unverified on hardware)"
+    },
+    "ipad19,2-24B8120": {
+      "allproc": "0xfffffe000b7f0940",
+      "source": "iPad19,2 24B8120 kernelcache sha256 dfae4cac385ba9cdf2a862f40260e1a778ee2fad2a3db85f50f2bfe9875bb62b: XPF kernelSymbol.allproc on exact iPad19,2 24B8120 kernelcache (sha256 dfae4cac385ba9cdf2a862f40260e1a778ee2fad2a3db85f50f2bfe9875bb62b); matches lara DB extra_db_offsets.allproc (0xfffffe000b7f0940) (candidate, unverified on hardware)"
+    },
+    "ipad19,2-24B8156": {
+      "allproc": "0xfffffe000b7f0940",
+      "source": "iPad19,2 24B8156 kernelcache sha256 f04b9aef52d60fb499e349a53df502b5a05ec7b291b7a06a4d9f8ac47dd5ac83: XPF kernelSymbol.allproc on exact iPad19,2 24B8156 kernelcache (sha256 f04b9aef52d60fb499e349a53df502b5a05ec7b291b7a06a4d9f8ac47dd5ac83); matches lara DB extra_db_offsets.allproc (0xfffffe000b7f0940) (candidate, unverified on hardware)"
+    },
     "iphone12,1-24B115": {
       "allproc": "0xfffffff00ad58200",
       "source": "iPhone12,1 24B115 kernelcache sha256 b94f15a2944cc68a7df2e70274a9f8a7f5dc03a7eb3e7adb704b85433ad13170: XPF kernelSymbol.allproc on exact iPhone12,1 24B115 kernelcache (sha256 b94f15a2944cc68a7df2e70274a9f8a7f5dc03a7eb3e7adb704b85433ad13170) (candidate, unverified on hardware)"

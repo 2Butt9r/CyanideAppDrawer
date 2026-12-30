@@ -485,6 +485,9 @@ typedef enum {
     KRWDuoRemoteCallTarget24B115iPhone19_3,
     KRWDuoRemoteCallTarget24B115iPhone19_7,
 /* FULL-MATRIX-ENUM end */
+/* IPAD19-B8-ENUM begin */
+    KRWDuoRemoteCallTarget24B8120iPad19,
+/* IPAD19-B8-ENUM end */
 } KRWDuoRemoteCallTarget;
 
 /* These run the A13 Legacy path (terminus_a13_legacy.m). From PR #163. */
@@ -545,6 +548,15 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
     static dispatch_once_t once;
     static KRWDuoRemoteCallTarget target;
     dispatch_once(&once, ^{
+        /* IPAD19-B8-TARGETS begin */
+            if ((KRWDuoSystemValueEquals("hw.machine", "iPad19,1") ||
+                 KRWDuoSystemValueEquals("hw.machine", "iPad19,2")) &&
+                (KRWDuoOffsetsBuildEquals("24B8120") ||
+                 KRWDuoOffsetsBuildEquals("24B8156"))) {
+                target = KRWDuoRemoteCallTarget24B8120iPad19;
+                return;
+            }
+        /* IPAD19-B8-TARGETS end */
         /* FULL-MATRIX-TARGETS begin */
             if ((KRWDuoSystemValueEquals("hw.machine", "iPad13,1") && KRWDuoSystemValueEquals("kern.osversion", "24A435"))
             || (KRWDuoSystemValueEquals("hw.machine", "iPad13,1") && KRWDuoSystemValueEquals("kern.osversion", "24A446"))
@@ -9770,6 +9782,87 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
         return &offsets;
     }
     /* FULL-MATRIX-OFFSETS end */
+    /* IPAD19-B8-OFFSETS begin */
+    /* iPad19,1 / iPad19,2 on 24B8120 and 24B8156 share one exact kernel layout
+     * and identical 60-field offsets; derived from exact kernelcache via rcfinder
+     * and XPF kernelSymbol.allproc (confirmed by lara DB allproc).
+     * Candidate, unverified on hardware; Experimental mode opt-in only. */
+    if (target == KRWDuoRemoteCallTarget24B8120iPad19) {
+        static dispatch_once_t once;
+        static KRWDuoRemoteCallOffsets offsets;
+        dispatch_once(&once, ^{
+            offsets = kKRWDuoRemoteCallOffsets24A94425;
+            offsets.allproc = UINT64_C(0xfffffe000b7f0940);
+            offsets.pid_hash_descriptor = UINT64_C(0xfffffe000b8a7a28);
+            offsets.platform_task_policy = UINT64_C(0x0);
+            offsets.proc_list_next = 0x0;
+            offsets.proc_ro = 0x18;
+            offsets.proc_ro_ucred = 0x30;
+            offsets.proc_pid = 0x60;
+            offsets.proc_name = 0x55c;
+            offsets.proc_task = 0x768;
+            offsets.proc_pid_hash_link = 0xa0;
+            offsets.proc_uthlist = 0x90;
+            offsets.proc_sigacts = 0x190;
+            offsets.proc_sigmask = 0x548;
+            offsets.proc_sigignore = 0x54c;
+            offsets.proc_sigcatch = 0x550;
+            offsets.task_threads = 0x50;
+            offsets.task_map = 0x28;
+            offsets.task_itk_space = 0x310;
+            offsets.task_exc_guard = 0x614;
+            offsets.task_map_access_flags = 0x6c8;
+            offsets.task_shared_region_slide = 0x640;
+            offsets.vm_map_pmap = 0x58;
+            offsets.pmap_tte = 0x0;
+            offsets.pmap_ttep = 0x8;
+            offsets.pmap_min = 0x10;
+            offsets.pmap_max = 0x18;
+            offsets.pmap_pt_attr = 0x20;
+            offsets.thread_task_threads = 0x418;
+            offsets.thread_t_tro = 0x428;
+            offsets.thread_options = 0xc8;
+            offsets.thread_machine_flags = 0x100;
+            offsets.thread_control_port = 0x460;
+            offsets.thread_machine_user_state = 0x110;
+            offsets.thread_machine_kstackptr = 0x150;
+            offsets.thread_machine_cpu_data = 0x1b8;
+            offsets.thread_rop_pid = 0x1d0;
+            offsets.thread_jop_pid = 0x1d8;
+            offsets.thread_mutex_lck_mtx_data = 0x450;
+            offsets.thread_ctid = 0x500;
+            offsets.thread_mach_exc_os_reason = 0x3c8;
+            offsets.thread_mach_exc_type = 0x3cc;
+            offsets.thread_mach_exc_code = 0x3d0;
+            offsets.thread_mach_exc_subcode = 0x3d8;
+            offsets.thread_ipc_active = 0x443;
+            offsets.thread_ast = 0x444;
+            offsets.thread_size = 0x5e8;
+            offsets.cpu_active_thread = 0x30;
+            offsets.cpu_pending_ast = 0x4c;
+            offsets.uthread_siglist = 0xf4;
+            offsets.uthread_sigmask = 0xfc;
+            offsets.uthread_list = 0x118;
+            offsets.thread_zone_element_size = 0x7e8;
+            offsets.thread_ro_owner = 0x0;
+            offsets.thread_ro_task = 0x28;
+            offsets.thread_ro_exc_actions = 0x30;
+            offsets.arm_kernel_saved_state_sp = 0x60;
+            offsets.ipc_space_table = 0x48;
+            offsets.ipc_entry_object = 0x0;
+            offsets.ipc_entry_size = 0x18;
+            offsets.ipc_port_kobject = 0x50;
+            if (TerminusResolvedAllproc) offsets.allproc = TerminusResolvedAllproc;
+            if (TerminusResolvedPidHashDescriptor) offsets.pid_hash_descriptor = TerminusResolvedPidHashDescriptor;
+            if (TerminusResolvedPlatformTaskPolicy) offsets.platform_task_policy = TerminusResolvedPlatformTaskPolicy;
+        });
+        if (TerminusResolvedTaskSharedSlideOffset) offsets.task_shared_region_slide = TerminusResolvedTaskSharedSlideOffset;
+        if (TerminusResolvedProcTaskOffset) offsets.proc_task = TerminusResolvedProcTaskOffset;
+        if (TerminusResolvedThreadTROOffset) offsets.thread_t_tro = TerminusResolvedThreadTROOffset;
+        if (TerminusResolvedThreadROTaskOffset) offsets.thread_ro_task = TerminusResolvedThreadROTaskOffset;
+        return &offsets;
+    }
+    /* IPAD19-B8-OFFSETS end */
     return NULL;
 }
 

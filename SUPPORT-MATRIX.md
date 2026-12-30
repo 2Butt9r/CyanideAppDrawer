@@ -9,7 +9,7 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
 | Supported | 161 | 36 |
-| Experimental | 314 | 81 |
+| Experimental | 318 | 83 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
 | Blocked: no ANE carrier plan | 4 | 4 |
@@ -363,6 +363,13 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 412bfafa (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 412bfafa (2 models) | no |
 
+### iOS 27.2 (`24B8120`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPad mini (A20 Pro) Wi-Fi | iPad19,1 | A20 Pro | Experimental | dfae4cac (2 models) | no |
+| iPad mini (A20 Pro) Wi-Fi + Cellular | iPad19,2 | A20 Pro | Experimental | dfae4cac (2 models) | no |
+
 ### iOS 27.2 (`24B91020`)
 
 | Device | Model | Chip | Status | Kernel group | Tested |
@@ -538,6 +545,13 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad (10th generation) | iPad13,18 | A14 | Experimental | 932bb799 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 932bb799 (2 models) | no |
 | iPad Pro 11-inch (4th generation) Wi-Fi | iPad14,3 | M2 | Blocked: no ANE carrier plan | 728da17f (4 models) | no |
+
+### iOS 27.2.1 (`24B8156`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPad mini (A20 Pro) Wi-Fi | iPad19,1 | A20 Pro | Experimental | f04b9aef (2 models) | no |
+| iPad mini (A20 Pro) Wi-Fi + Cellular | iPad19,2 | A20 Pro | Experimental | f04b9aef (2 models) | no |
 
 ### iOS 27.2.1 (`24B91034`)
 
