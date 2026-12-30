@@ -128,7 +128,6 @@ static const NSInteger kSecSnowBoardLite    = SectionSnowBoardLite;
 static const NSInteger kSecLiveWP           = SectionLiveWP;
 static const NSInteger kSecLocationSim      = SectionLocationSim;
 static const NSInteger kSecAppSwitcherGrid  = SectionAppSwitcherGrid;
-static const NSInteger kSecFloatingDock     = SectionFloatingDock;
 static const NSInteger kSecFastLockXLite    = SectionFastLockXLite;
 static const NSInteger kSecQuickLoader      = SectionQuickLoader;
 static const NSInteger kSecRepoTweaks       = SectionRepoTweaks;
@@ -373,7 +372,6 @@ static const NSInteger kSecCylinder         = SectionCylinder;
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsFloatingDockEnabled
                                           isNew:YES];
-        floatingDock.settingsSection = kSecFloatingDock;
         floatingDock.unstableWarning = @"Uses SpringBoard's private Dock controllers in memory. If the Dock looks wrong, turn it off or respring.";
 
         Package *lockedPreviews = [[Package alloc] initWithIdentifier:@"com.darksword.locked-previews"
@@ -427,6 +425,18 @@ static const NSInteger kSecCylinder         = SectionCylinder;
                                      enabledKey:kSettingsCylinderEnabled
                                           isNew:YES];
         cylinder.settingsSection = kSecCylinder;
+
+        Package *circleIcons = [[Package alloc] initWithIdentifier:@"com.darksword.circleicons"
+                                           name:@"Circle Icons"
+                               shortDescription:@"Round icons on the home screen and in the Dock"
+                                longDescription:@"Makes the app and folder icons on your home screen pages and in the Dock round. Works with SnowBoard Lite themes and Cylinder.\n\nIt is a single change: nothing keeps running afterwards. Icons you add or move later keep the usual shape until you run Cyanide again. Widgets, the App Library, search, icons inside open folders and suggested apps in an iPad's Dock don't change.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
+                                        version:@"1.0"
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"circle.grid.3x3.fill"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsCircleIconsEnabled
+                                          isNew:YES];
 
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.darksword.quickloader"
                                            name:@"QuickLoader"
@@ -613,6 +623,7 @@ static const NSInteger kSecCylinder         = SectionCylinder;
             lockedPreviews,
             carrierAlias,
             cylinder,
+            circleIcons,
             autoClose,
             carPlayWithoutSiri,
             quickLoader,

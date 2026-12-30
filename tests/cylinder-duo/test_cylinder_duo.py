@@ -13,6 +13,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = (ROOT / "Cyanide/tweaks/cylinder.m").read_text()
+HOME = (ROOT / "Cyanide/tweaks/cylinder_home.h").read_text()
 
 
 def body(text, signature):
@@ -24,7 +25,7 @@ def body(text, signature):
 
 class CylinderDuoTests(unittest.TestCase):
     def test_home_enumeration_walks_connected_scenes_and_keeps_the_main_fallback(self):
-        fn = body(SRC, "static int cyl_find_homes(")
+        fn = body(SRC, "int cyl_find_homes(")
         self.assertIn('r_class("SBIconController")', fn)
         self.assertIn('"connectedScenes"', fn)
         self.assertIn('"allObjects"', fn)
@@ -35,9 +36,9 @@ class CylinderDuoTests(unittest.TestCase):
         self.assertIn("homes[count++] = home", fn)
 
     def test_each_home_gets_its_own_screen_height_and_apply_loop(self):
-        home_end = SRC.index("} CylHome;")
-        home_start = SRC.rindex("typedef struct {", 0, home_end)
-        home = SRC[home_start:home_end]
+        home_end = HOME.index("} CylHome;")
+        home_start = HOME.rindex("typedef struct {", 0, home_end)
+        home = HOME[home_start:home_end]
         self.assertIn("double screenHeight;", home)
         layout = body(SRC, "static bool cyl_read_layout(")
         self.assertIn("home->screenHeight", layout)

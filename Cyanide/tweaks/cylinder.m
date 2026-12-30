@@ -49,6 +49,7 @@
 //
 
 #import "cylinder.h"
+#import "cylinder_home.h"
 #import "cylinder_recorder.h"
 #import "remote_objc.h"
 #import "../LogTextView.h"
@@ -304,12 +305,12 @@ static NSDictionary<NSNumber *, CAAnimation *> *cyl_bake(NSArray<NSString *> *ef
 
 #pragma mark - Remote basics
 
-static uint64_t cyl_send(uint64_t obj, const char *sel, uint64_t a0, uint64_t a1)
+uint64_t cyl_send(uint64_t obj, const char *sel, uint64_t a0, uint64_t a1)
 {
     return r_is_objc_ptr(obj) ? r_msg2(obj, sel, a0, a1, 0, 0) : 0;
 }
 
-static uint64_t cyl_main(uint64_t obj, const char *sel, uint64_t a0, uint64_t a1)
+uint64_t cyl_main(uint64_t obj, const char *sel, uint64_t a0, uint64_t a1)
 {
     return r_is_objc_ptr(obj) ? r_msg2_main(obj, sel, a0, a1, 0, 0) : 0;
 }
@@ -320,7 +321,7 @@ static uint64_t cyl_calloc(size_t size)
 }
 
 // [obj sel:@"key"] or [obj sel:value forKey:@"key"], on the main thread.
-static uint64_t cyl_get(uint64_t obj, const char *key)
+uint64_t cyl_get(uint64_t obj, const char *key)
 {
     uint64_t k = r_nsstr_retained(key);
     uint64_t v = r_is_objc_ptr(k) ? cyl_main(obj, "valueForKey:", k, 0) : 0;
@@ -328,7 +329,7 @@ static uint64_t cyl_get(uint64_t obj, const char *key)
     return r_is_objc_ptr(v) ? v : 0;
 }
 
-static bool cyl_set(uint64_t obj, const char *key, uint64_t value)
+bool cyl_set(uint64_t obj, const char *key, uint64_t value)
 {
     uint64_t k = r_nsstr_retained(key);
     if (!r_is_objc_ptr(k)) return false;
@@ -338,7 +339,7 @@ static bool cyl_set(uint64_t obj, const char *key, uint64_t value)
     return ok;
 }
 
-static uint64_t cyl_number(double value)
+uint64_t cyl_number(double value)
 {
     // Strings avoid a floating point argument.
     char text[40];
@@ -351,11 +352,6 @@ static uint64_t cyl_number(double value)
 }
 
 #pragma mark - The home screen
-
-typedef struct {
-    uint64_t folderView, scrollView, layer;
-    double screenHeight;
-} CylHome;
 
 static double cyl_scene_screen_height(uint64_t scene)
 {
@@ -420,7 +416,7 @@ static bool cyl_home_from_controller(uint64_t controller, uint64_t scene, CylHom
 // iPhone Duo has one home screen per display scene. The old sharedInstance
 // path only found the main display's controller. Keep that path for every
 // device, then add each connected scene's homeScreenController and de-duplicate.
-static int cyl_find_homes(CylHome *homes, int cap)
+int cyl_find_homes(CylHome *homes, int cap)
 {
     if (!homes || cap <= 0) return 0;
     int count = 0;
@@ -747,7 +743,7 @@ static uint64_t cyl_send_table(CylBuild *b, NSDictionary *table)
 
 #pragma mark - Install / remove
 
-static uint64_t cyl_filtered(uint64_t array, const char *condition)
+uint64_t cyl_filtered(uint64_t array, const char *condition)
 {
     uint64_t format = r_nsstr_retained(condition);
     uint64_t predicate = r_is_objc_ptr(format) ? cyl_send(r_class("NSPredicate"), "predicateWithFormat:argumentArray:", format, 0) : 0;

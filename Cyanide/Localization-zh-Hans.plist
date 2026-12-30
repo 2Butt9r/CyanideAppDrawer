@@ -7384,6 +7384,20 @@ Set the names in the tweak's settings. The first run finds your carriers, or typ
 		<string>在主屏幕页面之间轻扫时播放。</string>
 		<key>Choose Effect…</key>
 		<string>选择效果…</string>
+		<key>Circle Icons</key>
+		<string>圆形图标</string>
+		<key>Round icons on the home screen and in the Dock</key>
+		<string>将主屏幕和程序坞中的图标变为圆形</string>
+		<key>Makes the app and folder icons on your home screen pages and in the Dock round. Works with SnowBoard Lite themes and Cylinder.
+
+It is a single change: nothing keeps running afterwards. Icons you add or move later keep the usual shape until you run Cyanide again. Widgets, the App Library, search, icons inside open folders and suggested apps in an iPad's Dock don't change.
+
+Applied in memory: a respring undoes it until the next Cyanide run.</key>
+		<string>将主屏幕各页面和程序坞中的 App 与文件夹图标变为圆形。可与 SnowBoard Lite 主题和 Cylinder 一起使用。
+
+这是一次性更改，之后不会有任何内容持续运行。之后添加或移动的图标会保持原来的形状，直到再次运行 Cyanide。小组件、App 资源库、搜索、打开的文件夹内的图标以及 iPad 程序坞中的建议 App 不会改变。
+
+仅在内存中生效：注销后会恢复原状，直到下次运行 Cyanide。</string>
 		<key>Cylinder</key>
 		<string>Cylinder</string>
 		<key>Live tweaks aren't available on this device yet.</key>
