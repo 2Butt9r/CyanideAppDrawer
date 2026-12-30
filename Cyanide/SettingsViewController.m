@@ -9420,6 +9420,15 @@ static bool settings_apply_cylinder(NSUserDefaults *d)
     return ok;
 }
 
+// After icons have moved: an effect that is on belongs to where they were.
+static bool settings_refit_cylinder(NSUserDefaults *d)
+{
+    if (![d boolForKey:kSettingsCylinderEnabled] || !settings_tweak_is_applied(kSettingsCylinderEnabled)) return true;
+    bool ok = settings_apply_cylinder(d);
+    printf("[SETTINGS] Cylinder fitted to the new layout result=%d\n", ok);
+    return ok;
+}
+
 static BOOL settings_key_is_autoclose(NSString *key)
 {
     return [key isEqualToString:kSettingsSwitcherAutoCloseEnabled];
@@ -10501,6 +10510,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
             settings_mark_tweak_applied(kSettingsSBCEnabled,
                                         ok && [d boolForKey:kSettingsSBCEnabled]);
             printf("[SETTINGS] live SBC apply result=%d\n", ok);
+            settings_refit_cylinder(d);
             log_user("%s SBCustomizer settings %s live through SpringBoard.\n",
                      ok ? "[OK]" : "[WARN]",
                      ok ? "applied" : "did not apply; leaving refresh pending");
@@ -11897,18 +11907,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"Carrier Alias"];
                     }
 
-                    // After everything that moves icons: Cylinder reads where they are.
-                    if ((sessionLost = settings_run_session_lost_locked())) {
-                        runCompletionMessage = sessionLost;
-                        return;
-                    }
-                    if (runCylinder) {
-                        settings_progress(&step, total, "Adding page effects");
-                        bool ok = settings_apply_cylinder(d);
-                        printf("[SETTINGS] Cylinder result=%d\n", ok);
-                        if (!ok) [runWarnings addObject:@"Cylinder"];
-                    }
-
                     if ((sessionLost = settings_run_session_lost_locked())) {
                         runCompletionMessage = sessionLost;
                         return;
@@ -12127,6 +12125,22 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                             sbcustomizer_restore_home_labels();
                         }
                         settings_mark_tweak_applied(kSettingsSBCDockLabels, wantDockLabels);
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    // After everything that moves icons: Cylinder reads where they
+                    // are, and icons that move later get no effect.
+                    if (runCylinder) {
+                        settings_progress(&step, total, "Adding page effects");
+                        bool ok = settings_apply_cylinder(d);
+                        printf("[SETTINGS] Cylinder result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Cylinder"];
+                    } else if ((runSBC || runLayoutExtras || restoreLayoutExtras) &&
+                               !settings_refit_cylinder(d)) {
+                        [runWarnings addObject:@"Cylinder"];
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
