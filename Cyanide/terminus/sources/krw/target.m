@@ -235,7 +235,13 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     configured.writeLowPlane = layout->writeLowPlane;
     configured.writeHighPlane = layout->writeHighPlane;
     const uint64_t addressPrefix = layout->staticKernelBase >> 40;
+    // Subtype 3 on redirect planes uses ANE-direct primitives rather than
+    // the socket carrier: the socket setup ack-cache write failed on
+    // iPhone12,3/24A446 (upstream PR #64), and lara-f2's runtime likewise
+    // limits socketCompatible to legacy geometry. ANE-direct does not touch
+    // socket carrier state. Other subtypes keep their existing carrier choice.
     configured.socketCompatible =
+        !(hwxCPUSubtype == 3 && redirectGeometry) &&
         (addressPrefix == 0xffffff || addressPrefix == 0xfffffe) &&
         layout->socketPIDHashDescriptor &&
         layout->socketApertureCountPointer &&
@@ -248,7 +254,16 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     const KRWTemplate *zero = &kZeroGeneric;
     switch (hwxCPUSubtype) {
         case 3:
-            if (!legacyGeometry) break;
+            if (!legacyGeometry && !redirectGeometry) break;
+            // H12 native one-map plan on both legacy (235/236, write 91/92,
+            // link 0) and redirect (237/238, write 93/94, link != 0) planes.
+            // lara-f2's terminus_target.m case 3 applies read_h12_template and
+            // zero_h12_template with zeroMapCount=1 and cloneArchitecture="h12"
+            // to both geometries (zero_h12_template uses its own sink planes
+            // 105/106). With zeroMapCount=1 subtype 3 writes use the H12
+            // composed/clean-zero paths. Candidate on redirect: unverified on
+            // hardware, admitted via Experimental (and existing A13 rows).
+            // Hybrid subtype 3 remains rejected.
             configured.readCarrierKind = KRWReadCarrierNative;
             configured.transientZeroWrite = YES;
             configured.zeroMapCount = 1;

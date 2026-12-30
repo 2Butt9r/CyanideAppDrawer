@@ -23,6 +23,10 @@
     "allproc": "0xfffffff00ac14140",
     "allproc_source": "XPF kernelSymbol.allproc on exact iPad12,2 24A435 kernelcache (sha256 0ad327bd0b127d337b8aaf05b103ec6883eb4ae3993cdc3b9c236255962d03a3) confirmed by lara extra_db_offsets.allproc",
     "hwx_cpu_subtype": 3,
+    "notes": [
+      "Candidate ANE plan: read_h12_template + zero_h12_template (one map), cloneArchitecture h12, socket carrier disabled on subtype 3 redirect.",
+      "Plan source: lara-f2 terminus_target.m case 3 (applied to both geometries); differs from failed upstream PR #64 (two-map zero_h18, socket on)."
+    ],
     "remote_call_offsets": "Cyanide/terminus/sources/krw/offsets_24a94425.h (KRWDuoRemoteCallTarget24A435iPad12_1)"
   },
   "firmware": {
@@ -36,7 +40,7 @@
   "runtime_validated": false,
   "schema": 1,
   "source": "Derived 2026-12-30 from exact iPad12,2 24A435 kernelcache (sha256 0ad327bd0b127d337b8aaf05b103ec6883eb4ae3993cdc3b9c236255962d03a3) via rcfinder (ref 24A446iPad12_1) with XPF/lara allproc cross-check",
-  "status": "offsets derived offline from exact iPad12,2 24A435 kernelcache (rcfinder + XPF/lara allproc); ANE carrier plan unsupported; not run on hardware",
+  "status": "candidate lara-f2 H12 one-map plan on subtype 3 redirect geometry from exact ipad12,2 24A435 kernelcache; unverified on hardware; admitted only via Experimental mode opt-in",
   "templates": [
     {
       "name": "read_h12_template",
@@ -63,9 +67,7 @@
   "terminus_plan": {
     "carrier": null,
     "geometry_class": "redirect",
-    "plan_supported": false,
-    "unsupported_reasons": [
-      "A13 subtype 3 redirect geometry has no confirmed ANE plan in target.m case 3 (Terminus PR #64)"
-    ]
+    "plan_supported": true,
+    "unsupported_reasons": []
   }
 }

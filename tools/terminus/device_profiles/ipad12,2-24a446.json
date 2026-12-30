@@ -23,6 +23,10 @@
     "allproc": "0xfffffff00ac14140",
     "allproc_source": "Existing Cyanide target KRWDuoRemoteCallTarget24A446iPad12_1 on identical kernel SHA b05907a11b644f348d95c1d0bc6698256c12d2b8e587cd61998d45b2038ee37c",
     "hwx_cpu_subtype": 3,
+    "notes": [
+      "Candidate ANE plan: read_h12_template + zero_h12_template (one map), cloneArchitecture h12, socket carrier disabled on subtype 3 redirect.",
+      "Plan source: lara-f2 terminus_target.m case 3 (applied to both geometries); differs from failed upstream PR #64 (two-map zero_h18, socket on)."
+    ],
     "remote_call_offsets": "Cyanide/terminus/sources/krw/offsets_24a94425.h (KRWDuoRemoteCallTarget24A446iPad12_1)"
   },
   "firmware": {
@@ -36,7 +40,7 @@
   "runtime_validated": false,
   "schema": 1,
   "source": "Shares exact kernelcache sha256 b05907a11b644f348d95c1d0bc6698256c12d2b8e587cd61998d45b2038ee37c with iPad12,1 24A446; reuses Cyanide target KRWDuoRemoteCallTarget24A446iPad12_1",
-  "status": "candidate derived offline on kernel-identical sibling (iPad12,1 24A446); blocked by ANE carrier plan; not run on hardware",
+  "status": "candidate lara-f2 H12 one-map plan on subtype 3 redirect geometry from exact ipad12,2 24A446 kernelcache; unverified on hardware; admitted only via Experimental mode opt-in",
   "templates": [
     {
       "name": "read_h12_template",
@@ -63,9 +67,7 @@
   "terminus_plan": {
     "carrier": null,
     "geometry_class": "redirect",
-    "plan_supported": false,
-    "unsupported_reasons": [
-      "A13 subtype 3 redirect geometry has no confirmed ANE plan in target.m case 3 (Terminus PR #64)"
-    ]
+    "plan_supported": true,
+    "unsupported_reasons": []
   }
 }

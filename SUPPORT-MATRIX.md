@@ -9,10 +9,10 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
 | Supported | 161 | 36 |
-| Experimental | 318 | 83 |
+| Experimental | 323 | 83 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
-| Blocked: no ANE carrier plan | 33 | 10 |
+| Blocked: no ANE carrier plan | 28 | 8 |
 
 Supported means the allowlist admits the pair; check the Tested column for on-device confirmation. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them.
 
@@ -55,10 +55,12 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | 1be74162 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 0225a7b5 (2 models) | no |
 | iPad Air 5 | iPad13,17 | M1 | Supported | bf2d964f (2 models) | yes |
+| iPad (9th generation) Wi-Fi | iPad12,1 | A13 | Experimental | be4b5742 (2 models) | no |
 | iPad Air (4th generation) | iPad13,1 | A14 | Experimental | 66379122 (2 models) | no |
 | iPad mini (6th generation) Wi-Fi | iPad14,1 | A15 | Experimental | 1e1bf008 (2 models) | no |
 | iPad mini (A17 Pro) | iPad16,1 | A17 Pro | Experimental | a2c56100 (2 models) | no |
 | iPad Pro 11-inch (M5) | iPad17,1 | M5 | Experimental | 65a477ef (4 models) | no |
+| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Experimental | be4b5742 (2 models) | no |
 | iPad Air (4th generation) Wi-Fi + Cellular | iPad13,2 | A14 | Experimental | 66379122 (2 models) | no |
 | iPad mini (6th generation) Wi-Fi + Cellular | iPad14,2 | A15 | Experimental | 1e1bf008 (2 models) | no |
 | iPad mini (A17 Pro) Wi-Fi + Cellular | iPad16,2 | A17 Pro | Experimental | a2c56100 (2 models) | no |
@@ -98,8 +100,6 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air 5 | iPad13,16 | M1 | Experimental | bf2d964f (2 models) | no |
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 15587818 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 15587818 (2 models) | no |
-| iPad (9th generation) Wi-Fi | iPad12,1 | A13 | Blocked: no ANE carrier plan | be4b5742 (2 models) | no |
-| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Blocked: no ANE carrier plan | be4b5742 (2 models) | no |
 | iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | b1f88ad4 (4 models) | no |
 | iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | b1f88ad4 (4 models) | no |
 | iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | b1f88ad4 (4 models) | no |
@@ -137,10 +137,12 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone SE (3rd generation) | iPhone14,6 | A15 | Supported | 3eff9377 (1 model) | no |
 | iPhone 14 | iPhone14,7 | A15 | Supported | 018e3b06 (2 models) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 018e3b06 (2 models) | no |
+| iPad (9th generation) Wi-Fi | iPad12,1 | A13 | Experimental | 0ad327bd (2 models) | no |
 | iPad Air (4th generation) Wi-Fi | iPad13,1 | A14 | Experimental | 9fb9e942 (2 models) | no |
 | iPad mini (6th generation) Wi-Fi | iPad14,1 | A15 | Experimental | 9f774d45 (2 models) | no |
 | iPad mini (A17 Pro) Wi-Fi | iPad16,1 | A17 Pro | Experimental | 4cad5cf0 (2 models) | no |
 | iPad Pro 11-inch Wi-Fi (M5) | iPad17,1 | M5 | Experimental | 87398eaf (4 models) | no |
+| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Experimental | 0ad327bd (2 models) | no |
 | iPad Air (4th generation) Wi-Fi + Cellular | iPad13,2 | A14 | Experimental | 9fb9e942 (2 models) | no |
 | iPad mini (6th generation) Wi-Fi + Cellular | iPad14,2 | A15 | Experimental | 9f774d45 (2 models) | no |
 | iPad mini (A17 Pro) Wi-Fi + Cellular | iPad16,2 | A17 Pro | Experimental | 4cad5cf0 (2 models) | no |
@@ -184,8 +186,6 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air (5th generation) Wi-Fi + Cellular | iPad13,17 | M1 | Experimental | ac886523 (2 models) | no |
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 3384d5ab (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 3384d5ab (2 models) | no |
-| iPad (9th generation) Wi-Fi | iPad12,1 | A13 | Blocked: no ANE carrier plan | 0ad327bd (2 models) | no |
-| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Blocked: no ANE carrier plan | 0ad327bd (2 models) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
 | iPhone 11 Pro Max | iPhone12,5 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Blocked: no ANE carrier plan | 271414e4 (1 model) | no |
@@ -238,6 +238,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad mini (6th generation) | iPad14,1 | A15 | Experimental | c9e98916 (2 models) | no |
 | iPad mini (A17 Pro) Wi-Fi | iPad16,1 | A17 Pro | Experimental | 4bc5a005 (2 models) | no |
 | iPad Pro 11-inch (M5) | iPad17,1 | M5 | Experimental | 38e6d9fa (4 models) | no |
+| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Experimental | b05907a1 (2 models) | no |
 | iPad Air (4th generation) Wi-Fi + Cellular | iPad13,2 | A14 | Experimental | 9264df4d (2 models) | no |
 | iPad mini (6th generation) Wi-Fi + Cellular | iPad14,2 | A15 | Experimental | c9e98916 (2 models) | no |
 | iPad mini (A17 Pro) Wi-Fi + Cellular | iPad16,2 | A17 Pro | Experimental | 4bc5a005 (2 models) | no |
@@ -277,7 +278,6 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air 5 | iPad13,16 | M1 | Experimental | a89069cb (2 models) | no |
 | iPad (10th generation) | iPad13,18 | A14 | Experimental | 03c2bad0 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 03c2bad0 (2 models) | no |
-| iPad (9th generation) Wi-Fi + Cellular | iPad12,2 | A13 | Blocked: no ANE carrier plan | b05907a1 (2 models) | no |
 | iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | ab36a00c (4 models) | no |
 | iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | ab36a00c (4 models) | no |
 | iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | ab36a00c (4 models) | no |
