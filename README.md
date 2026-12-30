@@ -381,16 +381,23 @@ Ported from [`kolbicz/DarkSword-Tweaks`](https://github.com/kolbicz/DarkSword-Tw
   LSpoof provided the app-side spoofing, picker, bookmarks, and route-simulation
   reference.
 - **Call Recording Sound**: replaces the CallServices
-  `StartDisclosureWithTone` and `StopDisclosure` audio files with Cyanide's
-  bundled silent payloads, with separate Silence and Restore actions. Cyanide
-  backs up the first originals into its app container before replacement, but
-  this is still a persistent system-file edit under
+  `StartDisclosureWithTone.m4a`, optional `StartDisclosure.caf` and
+  `StopDisclosure.caf` audio files with silence matched to each original's
+  duration, sample rate, channels and format. The installed file is read back
+  and decoded to verify that it really is silent. Cyanide backs up the first
+  originals into its app container before replacement, and Restore only
+  replaces files that are still silent, so a newer original installed by an
+  iOS update is left alone. This is still a persistent system-file edit under
   `/var/mobile/Library/CallServices/Greetings/default`. Disclosure sounds may be
   legally required where you live; you are responsible for your use and should
   restore the originals before removing Cyanide if you want Cyanide's backups
   written back. Credits: `YangJiiii` (`@duongduong0908`) for the EnsWilde and
   Disable Call Recording BookRestore reference tools, and `@Little_34306` as
   credited by the original projects for the Disable Call Recording concept.
+  The audio-matched silence, verification, optional file and restore guard
+  follow [Regitela](https://github.com/ichitaso/Regitela) by `ichitaso`
+  (GPL-3.0), which credits AirBeep by `LinkPass888` (GPL-3.0) and
+  AirliftSilence by `YiHoooong` (MIT).
 
 ### In Development
 
@@ -454,6 +461,14 @@ iOS/iPadOS 18.7.2 and 26.1. Later builds are outside this kernel exploit window.
   BookRestore reference tools used while shaping Call Recording Sound.
 - `@Little_34306`: credited by the original call-recording projects for the
   Disable Call Recording concept.
+- [`ichitaso`](https://github.com/ichitaso): [Regitela](https://github.com/ichitaso/Regitela)
+  (GPL-3.0), for the existing-RegionInfo-key safety handling and the
+  audio-matched call-tone silence, read-back verification and restore guard
+  ported into Cyanide.
+- `LinkPass888`: AirBeep (GPL-3.0), credited by Regitela for the call-tone file
+  list and read-back check.
+- `YiHoooong`: AirliftSilence (MIT), credited by Regitela for the call-tone
+  idea.
 - [`rpetrich`](https://github.com/rpetrich): Powercuff.
 - [Julio Verne](https://github.com/julioverne): the original [Gravity](https://github.com/julioverne/Gravity) tweak that Gravity Lite is a core port of.
 - [`d1y`](https://x.com/chenhonzhou): [`cyanide-ios`](https://github.com/d1y/cyanide-ios)
