@@ -275,16 +275,24 @@ static uint64_t cyl_number(double value)
 
 typedef struct {
     uint64_t folderView, scrollView, layer;
+    double screenHeight;
 } CylHome;
 
-static bool cyl_find_home(CylHome *home)
+static double cyl_scene_screen_height(uint64_t scene)
+{
+    if (!r_is_objc_ptr(scene) || !r_responds(scene, "screen")) return 0;
+    uint64_t screen = cyl_main(scene, "screen", 0, 0);
+    if (!r_is_objc_ptr(screen)) return 0;
+    CGRect bounds = CGRectZero;
+    if (!r_msg2_main_struct_ret(screen, "bounds", &bounds, sizeof(bounds),
+                                NULL, 0, NULL, 0, NULL, 0, NULL, 0)) return 0;
+    return bounds.size.height;
+}
+
+static bool cyl_home_from_folder_view(uint64_t folderView, double screenHeight, CylHome *home)
 {
     memset(home, 0, sizeof(*home));
-    uint64_t controller = cyl_main(r_class("SBIconController"), "sharedInstance", 0, 0);
-    uint64_t manager = r_responds(controller, "iconManager") ? cyl_main(controller, "iconManager", 0, 0) : 0;
-    uint64_t root = r_responds(manager, "rootFolderController") ? cyl_main(manager, "rootFolderController", 0, 0) : 0;
-    if (!r_responds(root, "folderView")) return false;
-    uint64_t folderView = cyl_main(root, "folderView", 0, 0);
+    if (!r_is_objc_ptr(folderView)) return false;
     static const char *const needed[] = {
         "scrollView", "iconListViews", "iconVisibilityHandling", "setIconVisibilityHandling:",
     };
@@ -293,7 +301,87 @@ static bool cyl_find_home(CylHome *home)
     home->folderView = folderView;
     home->scrollView = cyl_main(folderView, "scrollView", 0, 0);
     home->layer = cyl_main(home->scrollView, "layer", 0, 0);
+    home->screenHeight = screenHeight;
     return r_is_objc_ptr(home->scrollView) && r_is_objc_ptr(home->layer);
+}
+
+static bool cyl_home_from_manager(uint64_t manager, double screenHeight, CylHome *home)
+{
+    if (!r_is_objc_ptr(manager)) return false;
+    uint64_t root = r_responds(manager, "rootFolderController")
+        ? cyl_main(manager, "rootFolderController", 0, 0) : 0;
+    if (!r_is_objc_ptr(root) && r_responds(manager, "_rootFolderController"))
+        root = cyl_main(manager, "_rootFolderController", 0, 0);
+    if (!r_is_objc_ptr(root) || !r_responds(root, "folderView")) return false;
+    return cyl_home_from_folder_view(cyl_main(root, "folderView", 0, 0),
+                                     screenHeight, home);
+}
+
+static bool cyl_home_from_controller(uint64_t controller, uint64_t scene, CylHome *home)
+{
+    if (!r_is_objc_ptr(controller)) return false;
+    double screenHeight = cyl_scene_screen_height(scene);
+    uint64_t manager = r_responds(controller, "iconManager")
+        ? cyl_main(controller, "iconManager", 0, 0) : 0;
+    if (cyl_home_from_manager(manager, screenHeight, home)) return true;
+
+    if (r_responds(controller, "rootFolderController")) {
+        uint64_t root = cyl_main(controller, "rootFolderController", 0, 0);
+        if (r_is_objc_ptr(root) && r_responds(root, "folderView") &&
+            cyl_home_from_folder_view(cyl_main(root, "folderView", 0, 0),
+                                      screenHeight, home)) return true;
+    }
+    if (r_responds(controller, "folderView")) {
+        return cyl_home_from_folder_view(cyl_main(controller, "folderView", 0, 0),
+                                         screenHeight, home);
+    }
+    return false;
+}
+
+// iPhone Duo has one home screen per display scene. The old sharedInstance
+// path only found the main display's controller. Keep that path for every
+// device, then add each connected scene's homeScreenController and de-duplicate.
+static int cyl_find_homes(CylHome *homes, int cap)
+{
+    if (!homes || cap <= 0) return 0;
+    int count = 0;
+    CylHome home;
+
+    uint64_t controller = cyl_main(r_class("SBIconController"), "sharedInstance", 0, 0);
+    uint64_t manager = r_responds(controller, "iconManager")
+        ? cyl_main(controller, "iconManager", 0, 0) : 0;
+    if (cyl_home_from_manager(manager, 0, &home)) homes[count++] = home;
+
+    uint64_t appClass = r_class("UIApplication");
+    uint64_t app = r_is_objc_ptr(appClass)
+        ? cyl_main(appClass, "sharedApplication", 0, 0) : 0;
+    if (r_is_objc_ptr(app) && r_responds(app, "connectedScenes")) {
+        uint64_t set = r_msg2_main_retained(app, "connectedScenes");
+        uint64_t scenes = r_is_objc_ptr(set) && r_responds(set, "allObjects")
+            ? r_msg2_main_retained(set, "allObjects") : 0;
+        if (r_is_objc_ptr(scenes)) {
+            uint64_t sceneCount = cyl_send(scenes, "count", 0, 0);
+            for (uint64_t i = 0; i < sceneCount && i < 16 && count < cap; i++) {
+                uint64_t scene = cyl_send(scenes, "objectAtIndex:", i, 0);
+                if (!r_is_objc_ptr(scene) || !r_responds(scene, "homeScreenController"))
+                    continue;
+                uint64_t sceneHome = cyl_main(scene, "homeScreenController", 0, 0);
+                if (!cyl_home_from_controller(sceneHome, scene, &home)) continue;
+                bool seen = false;
+                for (int j = 0; j < count; j++) {
+                    if (homes[j].folderView == home.folderView ||
+                        homes[j].scrollView == home.scrollView) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen) homes[count++] = home;
+            }
+            r_release(scenes);
+        }
+        if (r_is_objc_ptr(set)) r_release(set);
+    }
+    return count;
 }
 
 // SpringBoard archives what is asked for, so nothing has to be read one by one.
@@ -373,7 +461,9 @@ static bool cyl_read_layout(const CylHome *home, CylLayout *layout, NSMutableDic
     uint64_t first = cyl_main(lists, "firstObject", 0, 0);
     CylGeometry *g = &layout->geometry;
     g->page = CGSizeMake(width, height);
-    g->screen = CGSizeMake(width, fmax(UIScreen.mainScreen.bounds.size.height, height));
+    double screenHeight = home->screenHeight > 0 ? home->screenHeight
+                                                 : UIScreen.mainScreen.bounds.size.height;
+    g->screen = CGSizeMake(width, fmax(screenHeight, height));
     g->columns = cyl_grid_value(first, "iconColumnsForCurrentOrientation") ?: MAX(1, (long)columns.count);
     g->rows = cyl_grid_value(first, "iconRowsForCurrentOrientation") ?: MAX(1, (long)rows.count);
     g->maxIcons = cyl_grid_value(first, "maximumIconCount") ?: g->columns * g->rows;
@@ -745,30 +835,24 @@ static bool cyl_install(const CylHome *home, NSDictionary *table, double width, 
     return ok;
 }
 
-bool cylinder_apply_in_session(NSString *setting)
+static bool cyl_apply_home(NSArray<NSString *> *effects, const CylHome *home)
 {
-    NSArray<NSString *> *effects = cyl_chosen(setting);
-    CylHome home;
-    if (!cyl_find_home(&home)) {
-        log_user("[CYLINDER] The home screen could not be found on this iOS build. Nothing changed.\n");
-        return false;
-    }
-    if (!cyl_remove(&home)) {
+    if (!cyl_remove(home)) {
         log_user("[CYLINDER] The previous effect couldn't be removed. Respring, then run again.\n");
         return false;
     }
 
     // Build the icons of every page before their places are read.
-    uint64_t handling = cyl_main(home.folderView, "iconVisibilityHandling", 0, 0) & 0xff;
+    uint64_t handling = cyl_main(home->folderView, "iconVisibilityHandling", 0, 0) & 0xff;
     if (!r_last_main_ok()) return false;
     if (handling > CYL_ALL_PAGES_VISIBLE) handling = 1;
-    cyl_main(home.folderView, "setIconVisibilityHandling:", CYL_ALL_PAGES_VISIBLE, 0);
-    uint64_t lists = cyl_main(home.folderView, "iconListViews", 0, 0);
+    cyl_main(home->folderView, "setIconVisibilityHandling:", CYL_ALL_PAGES_VISIBLE, 0);
+    uint64_t lists = cyl_main(home->folderView, "iconListViews", 0, 0);
     cyl_main(lists, "makeObjectsPerformSelector:", r_sel("layoutIconsIfNeeded"), 0);
 
     CylLayout layout;
     NSMutableDictionary<NSNumber *, NSArray<NSValue *> *> *pages = [NSMutableDictionary dictionary];
-    bool ok = r_last_main_ok() && cyl_read_layout(&home, &layout, pages);
+    bool ok = r_last_main_ok() && cyl_read_layout(home, &layout, pages);
     if (!ok) log_user("[CYLINDER] The home screen's layout could not be read. Nothing changed.\n");
     if (ok) {
         const CylGeometry g = layout.geometry;
@@ -784,12 +868,33 @@ bool cylinder_apply_in_session(NSString *setting)
                                                : "This effect has nothing to move here; pick another one.");
             ok = false;
         } else {
-            ok = cyl_install(&home, table, g.page.width, perIcon, handling);
+            ok = cyl_install(home, table, g.page.width, perIcon, handling);
         }
     }
     if (!ok) {
-        cyl_main(home.folderView, "setIconVisibilityHandling:", handling, 0);
+        cyl_main(home->folderView, "setIconVisibilityHandling:", handling, 0);
         return false;
+    }
+    return true;
+}
+
+bool cylinder_apply_in_session(NSString *setting)
+{
+    NSArray<NSString *> *effects = cyl_chosen(setting);
+    CylHome homes[8];
+    int count = cyl_find_homes(homes, 8);
+    if (count == 0) {
+        log_user("[CYLINDER] The home screen could not be found on this iOS build. Nothing changed.\n");
+        return false;
+    }
+
+    int applied = 0;
+    for (int i = 0; i < count; i++) {
+        if (cyl_apply_home(effects, &homes[i])) applied++;
+    }
+    if (applied == 0) return false;
+    if (applied < count) {
+        log_user("[CYLINDER] The effect was not taken by every home screen. Try again, or respring first.\n");
     }
     log_user("[CYLINDER] %s is on. Swipe between home screen pages.\n", cylinder_effect_summary(setting).UTF8String);
     return true;
@@ -797,10 +902,14 @@ bool cylinder_apply_in_session(NSString *setting)
 
 bool cylinder_stop_in_session(void)
 {
-    CylHome home;
-    if (!cyl_find_home(&home)) return false;
-    bool had = cyl_get(home.layer, CYL_STATE) != 0;
-    bool ok = cyl_remove(&home);
+    CylHome homes[8];
+    int count = cyl_find_homes(homes, 8);
+    if (count == 0) return false;
+    bool had = false, ok = true;
+    for (int i = 0; i < count; i++) {
+        had = had || cyl_get(homes[i].layer, CYL_STATE) != 0;
+        if (!cyl_remove(&homes[i])) ok = false;
+    }
     if (!ok) log_user("[CYLINDER] The effect couldn't be removed cleanly; a respring clears it.\n");
     else if (had) log_user("[CYLINDER] Pages scroll normally again.\n");
     return ok;
