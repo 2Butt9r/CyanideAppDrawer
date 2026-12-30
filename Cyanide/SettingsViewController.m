@@ -8673,6 +8673,8 @@ void settings_springboard_tool_async(const char *tag, BOOL (^work)(void),
     };
     if (!settings_device_supported()) { finish(NO, settings_unsupported_message()); return; }
     if (settings_springboard_session_blocked()) { finish(NO, settings_springboard_unsupported_message()); return; }
+    // One connection per launch: don't offer a kernel run that can't help.
+    if (terminus_backend_needs_reopen()) { finish(NO, kSettingsRunNeedsReopenMessage); return; }
     NSString *owner = [NSString stringWithUTF8String:tag ?: "Tool"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         if (!settings_try_claim_actions_lock(owner.UTF8String, "[LARA] Another action is already running.")) {
