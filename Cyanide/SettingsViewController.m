@@ -17195,6 +17195,11 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
         @{ @"key": kSettingsKeepAlive,          @"title": @"Keep app alive in background",
            @"subtitle": @"Required for app-driven live tweaks to persist while minimized, including StatBar receiving fresh live data." },
     ];
+    if (ios27_live_tweaks_removed()) {   // no sources there to switch on
+        rows = [rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *row, NSDictionary *_) {
+            return ![row[@"key"] isEqual:kRepoSourcesEnabledKey];
+        }]];
+    }
     return rows;
 }
 
@@ -18375,6 +18380,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         if ([bundle[@"experimental"] boolValue] && !experimentalOn) continue;
         if (bundle[@"custom"]) { [out addObject:bundle]; continue; }  // opens a custom screen, no config section
         NSInteger sec = [bundle[@"section"] integerValue];
+        if (ios27_removed_section(sec)) continue;
         if ([self rowsForSection:sec].count > 0) {
             [out addObject:bundle];
         }

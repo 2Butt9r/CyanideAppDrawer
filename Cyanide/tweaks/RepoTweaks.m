@@ -8,6 +8,7 @@
 #import "remote_objc.h"
 #import "../TaskRop/RemoteCall.h"
 #import "../LogTextView.h"
+#import "../ios27_availability.h"
 #import "../SettingsViewController.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <math.h>
@@ -1554,6 +1555,7 @@ NSString * const kRepoSourcesEnabledKey = @"RepoSourcesEnabled";
 NSString * const RepoSourcesEnabledDidChangeNotification = @"RepoSourcesEnabledDidChangeNotification";
 
 bool repotweaks_sources_enabled(void) {
+    if (ios27_live_tweaks_removed()) return false;
     // Unset (fresh install, or before settings_register_defaults ran) is On.
     id value = [[NSUserDefaults standardUserDefaults] objectForKey:kRepoSourcesEnabledKey];
     return value ? [value boolValue] : true;

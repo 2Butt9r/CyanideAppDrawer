@@ -9,6 +9,8 @@
 #import "kexploit/offsets.h"
 #import "kexploit/terminus_duo_selftest.h"
 #import "kexploit/terminus_a13_legacy.h"
+#import "kexploit/machine_info.h"
+#import <sys/sysctl.h>
 
 static NSString * const kLive    = @"Live tweaks aren't available on this device yet.";
 static NSString * const kProcess = @"Needs access to another system process, which isn't available on iOS 27 yet.";
@@ -23,6 +25,31 @@ static BOOL ios27_applies(void)
         applies = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27;
     });
     return applies;
+}
+
+BOOL ios27_live_tweaks_removed(void)
+{
+    static BOOL removed;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        uint32_t family = 0;
+        size_t size = sizeof(family);
+        removed = ios27_applies() &&
+                  sysctlbyname("hw.cpufamily", &family, &size, NULL, 0) == 0 &&
+                  family == CPUFAMILY_ARM_LIGHTNING_THUNDER;
+    });
+    return removed;
+}
+
+// kLive marks the live tweaks; anything else that is off stays listed.
+BOOL ios27_removed_key(NSString *enabledKey)
+{
+    return ios27_live_tweaks_removed() && [ios27_unavailable_key(enabledKey) isEqualToString:kLive];
+}
+
+BOOL ios27_removed_section(NSInteger settingsSection)
+{
+    return ios27_live_tweaks_removed() && [ios27_unavailable_section(settingsSection) isEqualToString:kLive];
 }
 
 NSString *ios27_unavailable_key(NSString *enabledKey)
@@ -42,7 +69,7 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
         // file-tools-only beta builds, a helper-hosted session and the A15
         // target where a nested run loop doesn't refresh the watchdog keep the
         // old gate.
-        if (!TerminusDuoLiveSessionSupported()) {
+        if (ios27_live_tweaks_removed() || !TerminusDuoLiveSessionSupported()) {
             for (NSString *key in @[
                 kSettingsStatBarEnabled,
                 kSettingsNSBarEnabled,

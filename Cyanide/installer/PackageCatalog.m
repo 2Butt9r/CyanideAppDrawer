@@ -147,6 +147,7 @@ static const NSInteger kSecCylinder         = SectionCylinder;
     for (Package *p in full) {
         if (p.creatorOnly) continue;
         if (p.experimental && !experimentalOn) continue;
+        if (ios27_removed_key(p.enabledKey) || ios27_removed_section(p.settingsSection)) continue;
         [out addObject:p];
     }
     return out;
