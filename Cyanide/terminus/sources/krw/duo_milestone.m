@@ -162,7 +162,8 @@ static BOOL RCIsOldKernelVALayout(void) {
         target == KRWDuoRemoteCallTarget24B156iPad15_7 ||
         target == KRWDuoRemoteCallTarget24A437iPad16_1 ||
         target == KRWDuoRemoteCallTarget24B115iPhone16_2 ||
-        target == KRWDuoRemoteCallTarget24B115iPhone17_2;
+        target == KRWDuoRemoteCallTarget24B115iPhone17_2 ||
+        target == KRWDuoRemoteCallTarget24B119iPad13_1;
 }
 // Upstream derives the VA width from the live kernel base. Prefer that
 // resolved answer; the static target check above remains a fallback for probes
@@ -954,7 +955,8 @@ static void RCDeriveProcTaskOffset(uint64_t proc) {
          target != KRWDuoRemoteCallTarget24B119iPad15_7 &&
          target != KRWDuoRemoteCallTarget24B156iPad15_7 &&
          target != KRWDuoRemoteCallTarget24A437iPad16_1 &&
-         target != KRWDuoRemoteCallTarget24B115iPhone16_2) ||
+         target != KRWDuoRemoteCallTarget24B115iPhone16_2 &&
+         target != KRWDuoRemoteCallTarget24B119iPad13_1) ||
         TerminusResolvedProcTaskOffset != 0 || !RCIsKernelPointer(proc)) {
         return;
     }

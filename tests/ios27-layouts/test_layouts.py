@@ -88,7 +88,7 @@ CASES = [("iPhone12,1", "24B156", "27.2.1", LIGHTNING, A13), ("iPhone12,3", "24B
 # com.apple.kernel and ANE drivers to 24A446 (compare_kernelcaches.py), so they
 # alias to 24A446 like the other kPhones rows.
 CASES += [(m, b, "27.0", f,
-           None if (b == "24A435" and (m.startswith("iPhone19,") or m.startswith("iPhone12,")))
+           None if (b == "24A435" and (m.startswith("iPhone19,") or (m.startswith("iPhone12,") and m != "iPhone12,1")))
            else want)
           for m, build, _, f, want in CASES if build == "24A446" for b in ("24A435", "24A437")]
 KEYS = dict(t_tro="off_thread_t_tro", ctid="off_thread_ctid", ast="off_thread_ast", threads="off_thread_task_threads_next",

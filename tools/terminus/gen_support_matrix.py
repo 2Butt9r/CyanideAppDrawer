@@ -107,6 +107,9 @@ def admitted(exe, r):
     """True when terminus_backend.m admits the pair (allowlist or beta)."""
     ios = (VERSION.get(r["build"])
            or (f"27.{r['build'][5]}" if r["build"][:5] in ("24A53", "24B50") else "27.0"))
+    # kern.osproductversion on 24A435 is numeric "27.0", not the "27.0 RC" label.
+    if r["build"] == "24A435":
+        ios = "27.0" 
     out = subprocess.run([exe, r["machine"], r["build"], ios,
                           CPU_FAMILY.get(r["chip"], "0x1B588BB3")],
                          check=True, capture_output=True, text=True).stdout

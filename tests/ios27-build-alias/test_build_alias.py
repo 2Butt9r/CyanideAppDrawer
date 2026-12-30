@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for m in BOTH + RELEASE_ONLY + OTHERS:
         base = look(m, "24A446")
         for b in ("24A435", "24A437"):
-            shared = m in BOTH or (m in RELEASE_ONLY and b == "24A437")
+            shared = m in BOTH or (m in RELEASE_ONLY and b == "24A437") or (m == "iPhone12,1" and b == "24A435")
             got = look(m, b)
             if shared:
                 ok = got == base and not base.endswith(" 0")
