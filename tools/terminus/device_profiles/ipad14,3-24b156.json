@@ -44,7 +44,7 @@
   "runtime_validated": false,
   "schema": 1,
   "source": "Derived 2026-12-30 from exact iPad14,3 24B156 kernelcache (sha256 728da17ffbb76f6f5ce12bd12666b189bb00183da9baf2b2f17ef0864ff5f5da) via rcfinder (ref 24A446iPad14_8) and XPF kernelSymbol.allproc",
-  "status": "candidate derived offline from the exact kernelcache (rcfinder, XPF allproc); admitted only via Experimental mode; not run on hardware",
+  "status": "candidate blocked after deterministic hardware kernel panic on iPad14,3 / 24B156 (issue #107)",
   "templates": [
     {
       "name": "read_s5_template",
@@ -71,7 +71,9 @@
   "terminus_plan": {
     "carrier": null,
     "geometry_class": "legacy",
-    "plan_supported": true,
-    "unsupported_reasons": []
+    "plan_supported": false,
+    "unsupported_reasons": [
+      "Deterministic kernel data abort at the frozen host_statistics64 bulk copyout on real iPad14,3 / 24B156 hardware (3/3 runs, issue #107); ANE subtype 5 on 42-bit iPads faults inside host_statistics64 before any tweak runs. Held out of Experimental admission until the subtype-5 bulk copyout path is fixed."
+    ]
   }
 }

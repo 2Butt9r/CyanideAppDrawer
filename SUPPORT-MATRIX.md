@@ -9,10 +9,10 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
 | Supported | 161 | 36 |
-| Experimental | 315 | 81 |
+| Experimental | 314 | 81 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
-| Blocked: no ANE carrier plan | 3 | 3 |
+| Blocked: no ANE carrier plan | 4 | 4 |
 
 Supported means the allowlist admits the pair; check the Tested column for on-device confirmation. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them.
 
@@ -500,7 +500,6 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad mini (A17 Pro) Wi-Fi + Cellular | iPad16,2 | A17 Pro | Experimental | a7dc6ed0 (2 models) | no |
 | iPad Pro 11-inch Wi-Fi + Cellular (M5) | iPad17,2 | M5 | Experimental | 26766ede (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | 2f50ac8d (4 models) | no |
-| iPad Pro 11-inch (4th generation) Wi-Fi | iPad14,3 | M2 | Experimental | 728da17f (4 models) | no |
 | iPad Air 11-inch (M3) Wi-Fi | iPad15,3 | M3 | Experimental | cf4d34ab (4 models) | no |
 | iPad Pro 11-inch (M4) | iPad16,3 | M4 | Experimental | 44577280 (4 models) | no |
 | iPad Pro 13-inch Wi-Fi (M5) | iPad17,3 | M5 | Experimental | 26766ede (4 models) | no |
@@ -538,6 +537,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air (5th generation) Wi-Fi + Cellular | iPad13,17 | M1 | Experimental | a0809863 (2 models) | no |
 | iPad (10th generation) | iPad13,18 | A14 | Experimental | 932bb799 (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 932bb799 (2 models) | no |
+| iPad Pro 11-inch (4th generation) Wi-Fi | iPad14,3 | M2 | Blocked: no ANE carrier plan | 728da17f (4 models) | no |
 
 ### iOS 27.2.1 (`24B91034`)
 
