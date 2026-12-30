@@ -12,13 +12,13 @@
 #import "utils/file_access.h"
 #import "kexploit/terminus_sbx.h"
 #import "SettingsViewController.h"
+#import "Localization/CyanideLanguage.h"
 #import "tweaks/lara_tools.h"
 #import "tweaks/app_decrypt.h"
 #import "tweaks/sb_materials.h"
 #import "tweaks/font_overwrite.h"
 #import "FileBrowserViewController.h"
 #import "LogTextView.h"
-#import "Localization/CyanideLanguage.h"
 #import <CoreText/CoreText.h>
 #import <errno.h>
 #import <PhotosUI/PhotosUI.h>
@@ -36,7 +36,6 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
 @interface LaraViewController () <PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
 @property (nonatomic) LaraTool tool;
 @property (nonatomic) BOOL busy;
-@property (nonatomic, copy) NSString *status;        // shown in the first footer
 @property (nonatomic) int hudMode;                   // -1 off, -2 unknown
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *prefStates;   // index -> 0/1
 @property (nonatomic, copy) NSArray<NSDictionary *> *jitApps;   // nil until listed (JIT / app limit / cards)
@@ -109,7 +108,7 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     NSString *error = nil;
     for (NSURL *url in urls) fontow_import(url, &error);
     self.fonts = fontow_imported_fonts();
-    self.status = error;
+    self.problem = error;
     [self.tableView reloadData];
 }
 
@@ -162,7 +161,7 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     void (^askForAccess)(void) = ^{
         typeof(self) me = weakSelf;
         if (!me) return;
-        me.status = kSettingsNoKernelAccessHint;
+        me.problem = kSettingsNoKernelAccessHint;
         [me.tableView reloadData];
         settings_tool_needs_exploit(me, me.tableView, @"Font Overwrite", ^{ [weakSelf fontsRun:apply target:target font:fontPath]; });
     };
@@ -193,7 +192,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
             return;
         }
         NSString *text = outcome ?: (ok ? nil : message ?: @"It didn't work. Check the log.");
-        me.status = text;
+        if (ok) me.status = text;
+        else me.problem = text;
         [me.tableView reloadData];
         if (!ok) {
             [sheet failWithTitle:apply ? @"The Font Wasn't Replaced" : @"The Font Wasn't Restored" message:text];
@@ -259,7 +259,7 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
             if (!me) return;
             me.busy = NO;
             if ([message isEqualToString:kSettingsFullExploitRequiredMessage]) {
-                me.status = kSettingsNoKernelAccessHint;
+                me.problem = kSettingsNoKernelAccessHint;
                 [me.tableView reloadData];
                 settings_tool_needs_exploit(me, me.tableView, toolName, ^{ [weakSelf listJITApps]; });
                 return;
@@ -268,8 +268,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 ? @"No App Store apps found."
                 : isLimit ? @"No sideloaded apps found."
                 : @"No app here can get JIT. It only works for apps installed with a development profile (get-task-allow), e.g. sideloaded with a developer certificate.";
-            me.status = ok ? (me.jitApps.count ? nil : emptyMsg)
-                           : (message ?: @"The app list could not be read.");
+            [me listedWithStatus:me.jitApps.count ? nil : emptyMsg
+                         problem:ok ? nil : (message ?: @"The app list could not be read.")];
             [me.tableView reloadData];
         });
         return;
@@ -298,15 +298,15 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 if (!opened && !terminus_sbx_is_escaped()) {
                     // Hotd0g failed and no Terminus session is live: offer a
                     // run as the last resort, then retry with its root tokens.
-                    me.status = kSettingsNoKernelAccessHint;
+                    me.problem = kSettingsNoKernelAccessHint;
                     [me.tableView reloadData];
                     settings_tool_needs_exploit(me, me.tableView, @"Wallet Card Art", ^{
                         [weakSelf listJITApps];
                     });
                     return;
                 }
-                me.status = cards ? (cards.count ? nil : @"No cards found in Wallet.")
-                                  : (listErr ?: error ?: @"Could not read Wallet cards.");
+                [me listedWithStatus:cards.count ? nil : @"No cards found in Wallet."
+                             problem:cards ? nil : (listErr ?: error ?: @"Could not read Wallet cards.")];
                 [me.tableView reloadData];
             });
         });
@@ -318,7 +318,7 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
         if (!ok) {
             me.busy = NO;
             BOOL needsRun = [message isEqualToString:kSettingsFullExploitRequiredMessage];
-            me.status = needsRun ? kSettingsNoKernelAccessHint : (message ?: @"Filesystem access is not available.");
+            me.problem = needsRun ? kSettingsNoKernelAccessHint : (message ?: @"Filesystem access is not available.");
             [me.tableView reloadData];
             if (needsRun) settings_tool_needs_exploit(me, me.tableView, @"JIT Enabler", ^{ [weakSelf listJITApps]; });
             return;
@@ -335,20 +335,23 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 if (!me2) return;
                 me2.busy = NO;
                 me2.jitApps = apps;
-                // Keep a result message set while the list reloaded.
-                BOOL placeholder = [me2.status isEqualToString:@"Looking for apps…"];
-                if (!apps)
-                    me2.status = listErr ?: @"The list could not be read.";
-                else
-                    me2.status = apps.count ? (placeholder ? nil : me2.status)
+                [me2 listedWithStatus:apps.count ? nil
                         : decrypt ? @"No App Store apps found."
                         : cards ? @"No cards found in Wallet."
                         : limit ? @"No sideloaded apps found."
-                        : @"No app here can get JIT. It only works for apps installed with a development profile (get-task-allow), e.g. sideloaded with a developer certificate.";
+                        : @"No app here can get JIT. It only works for apps installed with a development profile (get-task-allow), e.g. sideloaded with a developer certificate."
+                              problem:apps ? nil : (listErr ?: @"The list could not be read.")];
                 [me2.tableView reloadData];
             });
         });
     });
+}
+
+// The end of listJITApps. A result set while the list was read again stays.
+- (void)listedWithStatus:(NSString *)status problem:(NSString *)problem
+{
+    if (problem) self.problem = problem;
+    else if (status || [self.status isEqualToString:@"Looking for apps…"]) self.status = status;
 }
 
 #pragma mark Running
@@ -367,14 +370,14 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
         if (!me) return;
         me.busy = NO;
         if ([message isEqualToString:kSettingsFullExploitRequiredMessage]) {
-            me.status = kSettingsNoKernelAccessHint;
+            me.problem = kSettingsNoKernelAccessHint;
             [me.tableView reloadData];
             settings_tool_needs_exploit(me, me.tableView, @"Lara", ^{
                 [weakSelf runNamed:name work:work done:done];
             });
             return;
         }
-        me.status = ok ? nil : (message ?: @"It didn't work. Check the log.");
+        me.problem = ok ? nil : (message ?: @"It didn't work. Check the log.");
         if (done) done(ok);
         [me.tableView reloadData];
     });
@@ -511,8 +514,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     __weak typeof(self) weakSelf = self;
     [self runNamed:@"Applying" work:^BOOL{ return sbmat_apply_in_session(config, &why); }
               done:^(BOOL ok) {
-        weakSelf.status = ok ? @"Applied. Open a folder, Control Center or the app switcher to see the rest."
-                             : (why ?: @"It didn't work. Check the log.");
+        if (ok) weakSelf.status = @"Applied. Open a folder, Control Center or the app switcher to see the rest.";
+        else weakSelf.problem = why ?: @"It didn't work. Check the log.";
         if (ok) settings_sbtools_note(YES);
     }];
 }
@@ -861,8 +864,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
             [self runNamed:[NSString stringWithFormat:@"Opening %@ with JIT", name]
                       work:^BOOL{ err = lara_jit_enable_in_session(bid); return err == 0; }
                       done:^(BOOL ok) {
-                weakSelf.status = ok ? [NSString stringWithFormat:@"JIT is on for %@ until it quits.", name]
-                    : err == ESRCH ? [NSString stringWithFormat:@"%@ didn't start. Open it once, then try again.", name]
+                if (ok) weakSelf.status = [NSString stringWithFormat:@"JIT is on for %@ until it quits.", name];
+                else weakSelf.problem = err == ESRCH ? [NSString stringWithFormat:@"%@ didn't start. Open it once, then try again.", name]
                     : err == EPERM ? [NSString stringWithFormat:@"iOS refused to attach to %@. It needs a development profile (get-task-allow).", name]
                     : [NSString stringWithFormat:@"JIT couldn't be enabled for %@ (error %d). Check the log.", name, err];
             }];
@@ -929,7 +932,7 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     void (^askForAccess)(void) = ^{
         typeof(self) me = weakSelf;
         if (!me) return;
-        me.status = kSettingsNoKernelAccessHint;
+        me.problem = kSettingsNoKernelAccessHint;
         [me.tableView reloadData];
         settings_tool_needs_exploit(me, me.tableView, @"App Decrypt", ^{ [weakSelf decrypt:app customBundleID:customBundleID]; });
     };
@@ -973,7 +976,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
             return;
         }
         NSString *failure = error ?: message ?: @"Decryption failed. Check the log.";
-        me.status = ipa ? [NSString stringWithFormat:@"Saved %@.", ipa.lastPathComponent] : failure;
+        if (ipa) me.status = [NSString stringWithFormat:@"Saved %@.", ipa.lastPathComponent];
+        else me.problem = failure;
         [me.tableView reloadData];
         if (!ipa) {
             [sheet failWithTitle:[NSString stringWithFormat:CyanideLocalized(@"%@ Wasn't Decrypted"), app[@"name"]] message:failure];
@@ -1009,7 +1013,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
             // set after that survives the reload. Set first, as it was, the
             // result -- an error included -- was never shown.
             [weakSelf listJITApps];
-            weakSelf.status = ok ? @"Original restored. Respring or reopen Wallet to see it." : err;
+            if (ok) weakSelf.status = @"Original restored. Respring or reopen Wallet to see it.";
+            else weakSelf.problem = err;
             [weakSelf.tableView reloadData];
         }]];
     }
@@ -1064,7 +1069,8 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     NSString *err = nil;
     BOOL ok = lara_wallet_card_set_image(card, UIImagePNGRepresentation(scaled), &err);
     [self listJITApps];   // then the result: see the Restore Original handler
-    self.status = ok ? @"Card image replaced. Respring or reopen Wallet to see it." : err;
+    if (ok) self.status = @"Card image replaced. Respring or reopen Wallet to see it.";
+    else self.problem = err;
     [self.tableView reloadData];
 }
 
@@ -1093,10 +1099,11 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 if (!me) return;
                 me.busy = NO;
                 [me listJITApps];
-                me.status = done == paths.count
-                    ? [NSString stringWithFormat:@"Removed the mark from %lu app%@.", (unsigned long)done, done == 1 ? @"" : @"s"]
-                    : [NSString stringWithFormat:CyanideLocalized(@"Removed %lu of %lu: %@"), (unsigned long)done, (unsigned long)paths.count,
-                                                 CyanideLocalized(lastError ?: @"see the log")];
+                if (done == paths.count)
+                    me.status = [NSString stringWithFormat:@"Removed the mark from %lu app%@.", (unsigned long)done, done == 1 ? @"" : @"s"];
+                else
+                    me.problem = [NSString stringWithFormat:CyanideLocalized(@"Removed %lu of %lu: %@"), (unsigned long)done, (unsigned long)paths.count,
+                                                            CyanideLocalized(lastError ?: @"see the log")];
             });
         });
     };
