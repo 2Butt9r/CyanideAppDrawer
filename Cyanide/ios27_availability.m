@@ -87,11 +87,10 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
         map[kSettingsSBToolsWithTweaks] = kAdapt;
         blocked = [map copy];
     });
-    // These connect to a process of their own (thermalmonitord, CarPlay). Only
-    // the Duo engine has done that on a device; the A13 one hasn't.
+    // These connect to a process of their own (thermalmonitord, CarPlay).
     if (([enabledKey isEqualToString:kSettingsPowercuffEnabled] ||
          [enabledKey isEqualToString:kSettingsCarPlayWithoutSiriEnabled]) &&
-        !TerminusDuoRemoteCallSupported()) return kProcessA13;
+        !TerminusDuoRemoteCallSupported() && !TerminusA13LegacyDevice()) return kProcessA13;
     return blocked[enabledKey];
 }
 

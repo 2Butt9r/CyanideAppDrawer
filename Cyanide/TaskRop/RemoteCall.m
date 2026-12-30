@@ -5267,7 +5267,7 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
         remote_call_note_init_failure(RemoteCallInitFailureOther, 0);
         return -1;
     }
-    if (process && strcmp(process, "CarPlay") == 0 &&
+    if (process && (strcmp(process, "CarPlay") == 0 || strcmp(process, "thermalmonitord") == 0) &&
         TerminusA13LegacyDevice()) {
         if (!TerminusA13LegacySessionSupported()) {
             NSString *reason = TerminusA13LegacyNeedsRestart()
@@ -5284,9 +5284,9 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
         }
         NSString *legacyError = nil;
         if (TerminusA13LegacySessionStartForProcess(@(process), &legacyError)) return 0;
-        printf("[A13 LEGACY] CarPlay session start failed: %s\n",
+        printf("[A13 LEGACY] %s session start failed: %s\n", process,
                legacyError.UTF8String ?: "unknown error");
-        log_user("[RC] A13 Legacy CarPlay session failed: %s\n",
+        log_user("[RC] A13 Legacy %s session failed: %s\n", process,
                  legacyError.UTF8String ?: "unknown error");
         remote_call_note_init_failure(RemoteCallInitFailureOther, 0);
         return -1;

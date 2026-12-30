@@ -10932,7 +10932,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL undoDarkTweaks = settings_dark_tweaks_undo_needed(d, scopedKeys);
             // iOS 27: one connection per launch, to one process. A run for
             // CarPlay or Powercuff alone leaves SpringBoard's leftovers for later.
-            BOOL oneConnection = TerminusDuoRemoteCallSupported();
+            BOOL oneConnection = TerminusDuoRemoteCallSupported() || TerminusA13LegacyDevice();
             if (oneConnection &&
                 (runCarPlaySiri ||
                  [scopedKeys isEqualToSet:[NSSet setWithObject:kSettingsPowercuffEnabled]])) {

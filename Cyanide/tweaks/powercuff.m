@@ -3,6 +3,7 @@
 //
 
 #import "powercuff.h"
+#import "../kexploit/terminus_a13_legacy.h"
 #import "remote_objc.h"
 #import "../TaskRop/RemoteCall.h"
 #import "../kexploit/terminus_duo_selftest.h"
@@ -55,7 +56,8 @@ bool powercuff_apply(const char *level)
     }
     // Match the v1.3.6 arm count for this daemon without changing the
     // launchd-oriented default or the shared RemoteCall safety checks.
-    if (!duo) remote_call_set_next_init_target_threads("thermalmonitord", 2);
+    // The A13 session on iOS 27 picks its own thread.
+    if (!duo && !TerminusA13LegacyDevice()) remote_call_set_next_init_target_threads("thermalmonitord", 2);
     if (!duo && init_remote_call("thermalmonitord", false) != 0) {
         printf("[POWERCUFF] init_remote_call(thermalmonitord) failed\n");
         return false;
