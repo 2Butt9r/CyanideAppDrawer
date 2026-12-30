@@ -143,7 +143,9 @@ int main(void) { @autoreleasepool {
         return 32;
     }
     // Notification Center is the same sheet, opened while unlocked: it stays.
-    int before = unlocks; gMockPresented = YES;
+    // iOS also reports isUILocked while it is shown, which is why arming the
+    // dismiss must not depend on that flag alone.
+    int before = unlocks; gMockPresented = YES; gMockLocked = YES;
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SBCoverSheetDidPresentNotification" object:nil];
     run(0.6);
     if (!gMockPresented || unlocks != before) { fprintf(stderr, "closed Notification Center unlocks=%d\n", unlocks); return 34; }
