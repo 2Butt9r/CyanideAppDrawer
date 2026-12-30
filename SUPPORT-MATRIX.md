@@ -150,7 +150,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Pro 11-inch (3rd generation) | iPad13,4 | M1 | Experimental | d6715b58 (3 models) | no |
 | iPad Pro 11-inch (4th generation) | iPad14,4 | M2 | Experimental | 9bb7bb12 (2 models) | no |
 | iPad Pro 12.9-inch (6th generation) | iPad14,5 | M2 | Experimental | 9bb7bb12 (2 models) | no |
-| iPad Pro 12.9-inch (5th generation) | iPad13,6 | M1 | Experimental | d6715b58 (3 models) | no |
+| iPad Pro 11-inch (3rd generation) | iPad13,6 | M1 | Experimental | d6715b58 (3 models) | no |
 | iPad Pro 13-inch (M4) | iPad16,6 | M4 | Experimental | c4f690dc (2 models) | no |
 | iPad (A16) | iPad15,7 | A16 | Experimental | 1a7a9f4b (1 model) | no |
 | iPad Pro 12.9-inch (5th generation) | iPad13,8 | M1 | Experimental | d6715b58 (3 models) | no |
