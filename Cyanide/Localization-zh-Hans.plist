@@ -5810,6 +5810,8 @@ Compatibility: SnowBoard Lite keeps live icon repair active and reuses the Sprin
 兼容性：SnowBoard Lite 会持续实时修复图标，并在各次修复之间复用 SpringBoard RemoteCall 通道。如果注销后图标还原，请重新运行。</string>
 		<key>Video wallpaper ported from d1y/cyanide-ios. Select an MP4, MOV, or M4V; Cyanide copies it into Documents/LiveWP and plays it in SpringBoard while the RemoteCall session stays alive.</key>
 		<string>移植自 d1y/cyanide-ios 的视频墙纸。选择 MP4、MOV 或 M4V 文件后，Cyanide 会将其拷贝到 Documents/LiveWP，并在 RemoteCall 会话保持期间于 SpringBoard 中播放。</string>
+		<key>Video wallpaper ported from d1y/cyanide-ios. Select an MP4, MOV, or M4V; Cyanide copies it into Documents/LiveWP and plays it in SpringBoard. It keeps running after Cyanide closes until you turn LiveWP off or SpringBoard restarts.</key>
+		<string>移植自 d1y/cyanide-ios 的视频墙纸。选择 MP4、MOV 或 M4V 文件后，Cyanide 会将其拷贝到 Documents/LiveWP，并在 SpringBoard 中播放。关闭 Cyanide 后它仍会继续运行，直到关闭 LiveWP 或重新启动 SpringBoard。</string>
 		<key>Replaces the Lock Screen keypad artwork with a style you import here. Every write is verified, and each keypad original is saved before the first change so Restore Original Digits can put the stock art back. Run the chain at least once first so kernel access is active. Lock and unlock (or respring) to see the change; touch and hold Import Originals to erase the saved originals. Reinstalling Cyanide also deletes them, so export them first.
 
 Credits: ruter and neonmodder123 (Lara), leonardob8777-bit (Eagle), Cyanide port by FleetingDreamso.</key>

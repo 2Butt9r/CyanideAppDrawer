@@ -364,8 +364,10 @@ Ported from [`kolbicz/DarkSword-Tweaks`](https://github.com/kolbicz/DarkSword-Tw
   through the existing icon replacement pipeline. Ported from
   [`d1y/cyanide-ios`](https://github.com/d1y/cyanide-ios).
 - **LiveWP**: copies a selected MP4/MOV/M4V into Cyanide's app container and
-  plays it behind SpringBoard's home and lock screen windows while the live
-  RemoteCall session is active. Ported from
+  plays it behind SpringBoard's home and lock screen windows. The player and
+  its repair and sleep/wake handling live in SpringBoard, so the video keeps
+  running after Cyanide closes until LiveWP is turned off or SpringBoard
+  restarts. Ported from
   [`d1y/cyanide-ios`](https://github.com/d1y/cyanide-ios).
 - **Watch Pairing Override**: edits the watchOS pairing range stored on the
   iPhone so you can pair a newer Apple Watch or revive an older one. Persists

@@ -845,8 +845,6 @@ static volatile int g_themer_live_stop_requested = 0;
 static volatile int g_themer_repair_running = 0;
 static volatile uint64_t g_themer_repair_generation = 0;
 static volatile int g_themer_stage_suppression_logged = 0;
-static volatile int g_livewp_live_running = 0;
-static volatile int g_livewp_live_stop_requested = 0;
 
 static void settings_mark_tweak_applied(NSString *key, BOOL applied);
 static BOOL settings_sbtools_has_changes(NSUserDefaults *d);
@@ -956,7 +954,6 @@ static void settings_request_gravitylite_stop(void)
 }
 static void settings_request_stagestrip_stop(void) { (void)stagestrip_stop_control_loop(); }
 static BOOL settings_stagestrip_running(void) { return stagestrip_control_loop_running() ? YES : NO; }
-static void settings_request_livewp_stop(void) { g_livewp_live_stop_requested = 1; }
 
 static BOOL settings_statbar_running(void) { return g_statbar_live_running != 0; }
 static BOOL settings_labels_running(void) { return g_labels_live_running != 0; }
@@ -982,7 +979,6 @@ static BOOL settings_nsbar_running(void) { return g_nsbar_live_running != 0; }
 static BOOL settings_nicebarlite_running(void) { return g_nicebarlite_live_running != 0; }
 static BOOL settings_axonlite_running(void) { return g_axonlite_live_running != 0; }
 static BOOL settings_themer_running(void) { return g_themer_live_running != 0 || g_themer_repair_running != 0; }
-static BOOL settings_livewp_running(void) { return g_livewp_live_running != 0; }
 
 static bool settings_stop_statbar_registered(BOOL springboardWillDie)
 {
@@ -1207,7 +1203,10 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
         { kSettingsThemerEnabled, "Themer", settings_request_themer_stop, settings_stop_themer_registered, themer_forget_remote_state, settings_themer_running, YES, YES },
         { kSettingsSnowBoardLiteEnabled, "SnowBoard Lite", NULL, settings_stop_themer_registered, themer_forget_remote_state, NULL, YES, YES },
-        { kSettingsLiveWPEnabled, "LiveWP", settings_request_livewp_stop, settings_stop_livewp_registered, livewp_forget_remote_state, settings_livewp_running, YES, YES },
+        // BOTH NO: LiveWP's player, repair timer and sleep/wake handling live in
+        // SpringBoard. Closing Cyanide leaves the video running; manual Disable
+        // and Clean Up still find and remove that SpringBoard state.
+        { kSettingsLiveWPEnabled, "LiveWP", NULL, settings_stop_livewp_registered, livewp_forget_remote_state, NULL, NO, NO },
         { kSettingsStageStripEnabled, "Stage Strip", settings_request_stagestrip_stop, settings_stop_stagestrip_registered, stagestrip_forget_remote_state, settings_stagestrip_running, YES, YES },
         // BOTH NO: installs SpringBoard-side timers and lock/unlock notification
         // observers that pause/resume on their own without pinning the
@@ -1412,9 +1411,6 @@ static const useconds_t kNiceBarLiteLiveIntervalUS = 1000000;
 static const useconds_t kNiceBarLiteLiveBackgroundIntervalUS = 1500000;
 static const NSUInteger kNiceBarLiteLiveMaxTicks = 43200;
 static const NSTimeInterval kNiceBarLiteWeatherRefreshInterval = 15.0 * 60.0;
-static const useconds_t kLiveWPLiveIntervalUS = 2000000;
-static const useconds_t kLiveWPLiveBackgroundIntervalUS = 3000000;
-static const NSUInteger kLiveWPLiveMaxTicks = 43200;
 static const int64_t kLiveBackgroundTaskGraceSeconds = 10;
 static const useconds_t kAxonLiteLiveIntervalUS = 500000;
 static const useconds_t kAxonLiteLiveBackgroundIntervalUS = 1500000;
@@ -1935,9 +1931,6 @@ static void settings_apply_statbar_once_async(const char *reason);
 static void settings_apply_nsbar_once_async(const char *reason);
 static void settings_apply_nicebarlite_once_async(const char *reason);
 static void settings_apply_labels_once_async(const char *reason);
-static void settings_start_livewp_live_loop(void);
-static void settings_resume_livewp_after_wake_async(const char *reason);
-static void settings_pause_livewp_for_sleep_async(const char *reason);
 static void settings_start_themer_live_loop(void);
 static void settings_schedule_themer_repair_burst(const char *reason);
 static void settings_schedule_themer_quiet_repair_burst(const char *reason);
@@ -2478,7 +2471,6 @@ static void settings_install_screen_awake_observers(void)
                 settings_apply_nsbar_once_async("screen awake");
                 settings_apply_nicebarlite_once_async("screen awake");
                 settings_apply_labels_once_async("screen awake");
-                settings_resume_livewp_after_wake_async("screen awake");
                 // The sleep-time KRW detach stopped the icon live loop (and
                 // left its stop flag set, so a burst alone exits at once);
                 // restart it so themed icons keep being repaired in the
@@ -2505,7 +2497,6 @@ static void settings_install_screen_awake_observers(void)
                 settings_apply_nsbar_once_async("screen awake");
                 settings_apply_nicebarlite_once_async("screen awake");
                 settings_apply_labels_once_async("display awake");
-                settings_resume_livewp_after_wake_async("display awake");
                 settings_start_themer_live_loop();
                 settings_schedule_themer_quiet_repair_burst("display awake");
                 settings_restart_gravity_motion_if_active("display awake");
@@ -6783,97 +6774,6 @@ static void settings_apply_nicebarlite_once_async(const char *reason)
     });
 }
 
-static BOOL settings_livewp_should_play(void)
-{
-    (void)settings_refresh_screen_awake_state("LiveWP playback check");
-    return settings_screen_awake_cached();
-}
-
-static void settings_start_livewp_live_loop(void)
-{
-    if (ios27_unavailable_key(kSettingsLiveWPEnabled)) return;
-    if (!settings_device_supported() || settings_cleanup_in_progress()) return;
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    if (![d boolForKey:kSettingsLiveWPEnabled] || !g_springboard_rc_ready) return;
-
-    if (__sync_lock_test_and_set(&g_livewp_live_running, 1)) return;
-    g_livewp_live_stop_requested = 0;
-    dispatch_async(dispatch_get_global_queue(0, 0), ^{
-        NSUInteger tick = 0;
-        @try {
-            while ([d boolForKey:kSettingsLiveWPEnabled] &&
-                   !settings_cleanup_in_progress() &&
-                   !g_livewp_live_stop_requested &&
-                   tick < kLiveWPLiveMaxTicks) {
-                @synchronized (settings_rc_lock()) {
-                    if (settings_cleanup_in_progress() ||
-                        ![d boolForKey:kSettingsLiveWPEnabled] ||
-                        !g_springboard_rc_ready) break;
-                    if (settings_livewp_should_play()) {
-                        (void)livewp_resume_in_session();
-                        (void)livewp_repair_in_session();
-                    } else {
-                        (void)livewp_pause_in_session();
-                    }
-                }
-                tick++;
-                settings_live_loop_sleep_interruptible(0,
-                    settings_live_interval(kLiveWPLiveIntervalUS, kLiveWPLiveBackgroundIntervalUS),
-                    &g_livewp_live_stop_requested);
-            }
-        } @finally {
-            printf("[SETTINGS] LiveWP live loop exited ticks=%lu enabled=%d stop=%d\n",
-                   (unsigned long)tick,
-                   [d boolForKey:kSettingsLiveWPEnabled],
-                   g_livewp_live_stop_requested);
-            __sync_lock_release(&g_livewp_live_running);
-        }
-    });
-}
-
-static void settings_pause_livewp_for_sleep_async(const char *reason)
-{
-    if (!settings_device_supported() || settings_cleanup_in_progress()) return;
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    if (![d boolForKey:kSettingsLiveWPEnabled] || !g_springboard_rc_ready) return;
-    dispatch_async(dispatch_get_global_queue(0, 0), ^{
-        @synchronized (settings_rc_lock()) {
-            if (settings_cleanup_in_progress() ||
-                ![d boolForKey:kSettingsLiveWPEnabled] ||
-                !g_springboard_rc_ready) return;
-            if (settings_livewp_should_play()) return;
-            bool ok = livewp_pause_in_session();
-            printf("[SETTINGS] LiveWP pause%s%s result=%d\n",
-                   reason ? ": " : "", reason ?: "", ok);
-        }
-    });
-}
-
-static void settings_resume_livewp_after_wake_async(const char *reason)
-{
-    if (!settings_device_supported() || settings_cleanup_in_progress()) return;
-    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    if (![d boolForKey:kSettingsLiveWPEnabled] || !g_springboard_rc_ready) return;
-    dispatch_async(dispatch_get_global_queue(0, 0), ^{
-        bool ok = false;
-        @synchronized (settings_rc_lock()) {
-            if (settings_cleanup_in_progress() ||
-                ![d boolForKey:kSettingsLiveWPEnabled] ||
-                !g_springboard_rc_ready) return;
-            if (!settings_livewp_should_play()) {
-                (void)livewp_pause_in_session();
-                return;
-            }
-            ok = livewp_resume_in_session();
-            if (ok) settings_mark_tweak_applied(kSettingsLiveWPEnabled, YES);
-        }
-        printf("[SETTINGS] LiveWP resume%s%s result=%d\n",
-               reason ? ": " : "", reason ?: "", ok);
-        if (ok) settings_start_livewp_live_loop();
-        settings_notify_package_queue_changed_async();
-    });
-}
-
 static void settings_start_axonlite_live_loop(void)
 {
     if (ios27_unavailable_key(kSettingsAxonLiteEnabled)) return;
@@ -7781,8 +7681,7 @@ void settings_application_did_enter_background(void)
         themerLiveNeeded ||
         settings_labels_running() ||   // iOS 17 Hide Labels loop needs the app kept alive
         settings_quickloader_running() ||
-        settings_repotweaks_running() ||
-        ([d boolForKey:kSettingsLiveWPEnabled]      && g_springboard_rc_ready);
+        settings_repotweaks_running();
     if (anyLiveLoopNeeded) {
         if ([d boolForKey:kSettingsKeepAlive]) {
             ds_keepalive_apply_enabled(YES);
@@ -7807,9 +7706,6 @@ void settings_application_did_enter_background(void)
     }
     if ([d boolForKey:kSettingsNiceBarLiteEnabled] && g_springboard_rc_ready) {
         settings_apply_nicebarlite_once_async("entered background");
-    }
-    if ([d boolForKey:kSettingsLiveWPEnabled] && g_springboard_rc_ready) {
-        settings_pause_livewp_for_sleep_async("entered background");
     }
     if (![d boolForKey:kSettingsStatBarEnabled] || !g_springboard_rc_ready) {
         return;
@@ -7848,7 +7744,6 @@ void settings_application_will_enter_foreground(void)
     (void)settings_refresh_screen_lock_state("will enter foreground");
     settings_sync_fastlockx_lite_for_screen_state_async("will enter foreground");
     settings_start_themer_live_loop();
-    settings_resume_livewp_after_wake_async("will enter foreground");
 }
 
 // Set system-wide Location Services: desired 1 = on, 0 = off, -1 = toggle.
@@ -9297,7 +9192,6 @@ void settings_application_did_become_active(void)
     (void)settings_refresh_screen_lock_state("became active");
     settings_sync_fastlockx_lite_for_screen_state_async("became active");
     settings_start_themer_live_loop();
-    settings_resume_livewp_after_wake_async("became active");
 }
 
 static BOOL settings_key_is_sbc(NSString *key)
@@ -10248,11 +10142,9 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                     settings_mark_tweak_applied(kSettingsLiveWPEnabled, ok);
                 }
                 printf("[SETTINGS] live LiveWP apply result=%d\n", ok);
-                if (ok) settings_start_livewp_live_loop();
                 settings_notify_package_queue_changed_async();
             });
         } else if (![d boolForKey:kSettingsLiveWPEnabled]) {
-            g_livewp_live_stop_requested = 1;
             settings_mark_tweak_applied(kSettingsLiveWPEnabled, NO);
             settings_notify_package_queue_changed_async();
             if (g_springboard_rc_ready) {
@@ -10487,11 +10379,9 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                     settings_mark_tweak_applied(kSettingsLiveWPEnabled, ok);
                     printf("[SETTINGS] live LiveWP apply result=%d\n", ok);
                 }
-                if (ok) settings_start_livewp_live_loop();
                 settings_notify_package_queue_changed_async();
             });
         } else if (![d boolForKey:kSettingsLiveWPEnabled]) {
-            g_livewp_live_stop_requested = 1;
             settings_mark_tweak_applied(kSettingsLiveWPEnabled, NO);
             settings_notify_package_queue_changed_async();
             if (g_springboard_rc_ready) {
@@ -10892,7 +10782,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL lockedPreviewsEnabled = [d boolForKey:kSettingsLockedPreviewsEnabled];
             BOOL themerEnabled = [d boolForKey:kSettingsThemerEnabled];
             BOOL snowboardLiteEnabled = [d boolForKey:kSettingsSnowBoardLiteEnabled];
-            BOOL liveWPEnabled = [d boolForKey:kSettingsLiveWPEnabled];
             BOOL layoutExtrasEnabled = [d boolForKey:kSettingsLayoutExtrasEnabled];
             BOOL stageStripEnabled = settings_stagestrip_install_allowed() && [d boolForKey:kSettingsStageStripEnabled];
             BOOL gravityLiteEnabled = [d boolForKey:kSettingsGravityLiteEnabled];
@@ -11049,7 +10938,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 if (!niceBarLiteEnabled) g_nicebarlite_live_stop_requested = 1;
                 if (!axonLiteEnabled) g_axonlite_live_stop_requested = 1;
                 if (!themerEnabled && !snowboardLiteEnabled) g_themer_live_stop_requested = 1;
-                if (!liveWPEnabled) g_livewp_live_stop_requested = 1;
                 if (!gravityLiteEnabled) settings_request_gravitylite_stop();
                 if (!stageStripEnabled) settings_request_stagestrip_stop();
                 log_user("[DONE] No pending runtime changes to apply.\n");
@@ -12182,11 +12070,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     settings_start_nicebarlite_live_loop();
                 } else if (!niceBarLiteEnabled) {
                     g_nicebarlite_live_stop_requested = 1;
-                }
-                if (runLiveWP) {
-                    settings_start_livewp_live_loop();
-                } else if (!liveWPEnabled) {
-                    g_livewp_live_stop_requested = 1;
                 }
                 if (runAxonLite) {
                     settings_start_axonlite_live_loop();
@@ -18725,7 +18608,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return CyanideLocalized(@"SnowBoard/IconBundles importer ported from d1y/cyanide-ios. Folder imports are copied into Cyanide's Documents/SnowBoardLite library and applied through the existing icon replacement pipeline.\n\nThe import copies theme assets into Cyanide's local storage so the original theme in Files is not changed.\n\nCompatibility: SnowBoard Lite keeps live icon repair active and reuses the SpringBoard RemoteCall channel between repair ticks. Re-run it after a respring if icons reset.");
     }
     if (s == SectionLiveWP) {
-        return CyanideLocalized(@"Video wallpaper ported from d1y/cyanide-ios. Select an MP4, MOV, or M4V; Cyanide copies it into Documents/LiveWP and plays it in SpringBoard while the RemoteCall session stays alive.");
+        return CyanideLocalized(@"Video wallpaper ported from d1y/cyanide-ios. Select an MP4, MOV, or M4V; Cyanide copies it into Documents/LiveWP and plays it in SpringBoard. It keeps running after Cyanide closes until you turn LiveWP off or SpringBoard restarts.");
     }
     if (s == SectionPasscodeTheme) {
         return CyanideLocalized(@"Replaces the Lock Screen keypad artwork with a style you import here. Every write is verified, and each keypad original is saved before the first change so Restore Original Digits can put the stock art back. Run the chain at least once first so kernel access is active. Lock and unlock (or respring) to see the change; touch and hold Import Originals to erase the saved originals. Reinstalling Cyanide also deletes them, so export them first.\n\nCredits: ruter and neonmodder123 (Lara), leonardob8777-bit (Eagle), Cyanide port by FleetingDreamso.");
@@ -19832,7 +19715,6 @@ static NSString *settings_bundle_row_unavailable(NSDictionary *row)
         log_user("%s LiveWP video swap %s.\n",
                  ok ? "[OK]" : "[WARN]",
                  ok ? "completed" : "did not complete");
-        if (ok) settings_start_livewp_live_loop();
         settings_notify_package_queue_changed_async();
     });
 }
@@ -20769,7 +20651,6 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
     [d setObject:@"" forKey:kSettingsLiveWPVideoPath];
     if ([d boolForKey:kSettingsLiveWPEnabled]) {
         [d setBool:NO forKey:kSettingsLiveWPEnabled];
-        g_livewp_live_stop_requested = 1;
     }
     [d synchronize];
     settings_schedule_live_apply_for_key(kSettingsLiveWPEnabled);
