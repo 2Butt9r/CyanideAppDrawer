@@ -21,8 +21,16 @@ static bool valid_level(const char *level) {
             !strcmp(level, "heavy"));
 }
 
+static int g_powercuff_applied_pid;
+
+int powercuff_applied_pid(void)
+{
+    return g_powercuff_applied_pid;
+}
+
 bool powercuff_apply(const char *level)
 {
+    g_powercuff_applied_pid = 0;
     if (!valid_level(level)) {
         printf("[POWERCUFF] invalid level '%s', defaulting to nominal\n", level ? level : "(null)");
         level = "nominal";
@@ -131,5 +139,6 @@ bool powercuff_apply(const char *level)
         #undef PC_NAME
         if (!running) ok = false;
     }
+    if (ok) g_powercuff_applied_pid = daemonPid;
     return ok;
 }

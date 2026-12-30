@@ -1583,6 +1583,7 @@ static BOOL settings_key_persists_applied_state(NSString *key)
 {
     return [key isEqualToString:kSettingsQuickLoaderEnabled] ||
            [key isEqualToString:kSettingsRepoTweaksEnabled] ||
+           [key isEqualToString:kSettingsPowercuffEnabled] ||
            settings_key_is_springboard_oneshot(key);
 }
 
@@ -1656,6 +1657,11 @@ static void settings_set_persisted_applied(NSString *key, BOOL applied)
         // patch lives in; the global channel may point at thermalmonitord,
         // CarPlay or another target. Otherwise keep the pid stored before.
         int pid = g_springboard_rc_ready ? remote_call_current_pid() : 0;
+        // Powercuff's level lives in thermalmonitord, not in SpringBoard.
+        if ([key isEqualToString:kSettingsPowercuffEnabled]) {
+            pid = powercuff_applied_pid();
+            if (pid <= 0) [d removeObjectForKey:pidKey];
+        }
         [d setBool:YES forKey:appliedKey];
         if (pid > 0) [d setInteger:pid forKey:pidKey];
         [d setObject:@(settings_boot_time_seconds()) forKey:bootKey];
@@ -1677,6 +1683,18 @@ static BOOL settings_persisted_applied(NSString *key)
 
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     if (![d boolForKey:settings_persisted_applied_bool_key(key)]) return NO;
+    // Powercuff holds until thermalmonitord exits: neither a respring nor
+    // closing Cyanide undoes it.
+    if ([key isEqualToString:kSettingsPowercuffEnabled]) {
+        NSInteger pid = [d integerForKey:settings_persisted_applied_pid_key(key)];
+        const char *why = NULL;
+        if (!settings_persisted_applied_same_boot(d, key)) why = "different boot";
+        else if (pid > 0 && kill((pid_t)pid, 0) != 0 && errno == ESRCH) why = "thermalmonitord exited";
+        if (!why) return YES;
+        printf("[SETTINGS] %s marker dropped: %s\n", key.UTF8String, why);
+        settings_set_persisted_applied(key, NO);
+        return NO;
+    }
     // If a SpringBoard RemoteCall session is open, validate the marker against
     // that SpringBoard pid. If no session is open yet, trust the persisted
     // marker; explicit Clean Up / Respring / disabling the tweak clears it.
@@ -10936,6 +10954,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             }
             BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
+            if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
+                runPowercuff = NO;   // a full run; it's still in effect
+                log_user("[POWERCUFF] Powercuff is still active, so it isn't applied again.\n");
+            }
             if (oneConnection && needsSpringBoard && (runPowercuff || resetPowercuff)) {
                 runPowercuff = NO;
                 resetPowercuff = NO;
