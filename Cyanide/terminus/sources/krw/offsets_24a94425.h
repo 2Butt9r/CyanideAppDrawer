@@ -704,13 +704,14 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
                     KRWDuoSystemValueEquals("hw.machine", "iPhone12,5")) &&
                    KRWDuoOffsetsBuildEquals("24A446")) {
             target = KRWDuoRemoteCallTarget24A446A13Pro;
-        /* All iPhone 12 models on 24A446 share the byte-identical A14
-         * kernelcache (raw SHA-256 76e0da78...), so they use one row. */
+        /* All iPhone 12 models on 24A446 share the A14 kernelcache. Their
+         * 24A437 and 24A435 kernels carry byte-identical com.apple.kernel and
+         * ANE drivers and alias to 24A446 through KRWOffsetsBuild. */
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone13,1") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,2") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,3") ||
                     KRWDuoSystemValueEquals("hw.machine", "iPhone13,4")) &&
-                   KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
+                   KRWDuoOffsetsBuildEquals("24A446")) {
             target = KRWDuoRemoteCallTarget24A446H13Phone13_3;
         /* iPhone 15 (iPhone15,4 / 24A446) — Terminus PR #51 by @MakrSas. */
         } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone15,4") ||
