@@ -45,7 +45,7 @@ tokens for `/` and `/private/var` plus APFS inode owner/mode writes, so they edi
 data-volume files rather than the sealed system volume. They are enabled in the
 UI but **not yet tested on a physical device** (see
 [FILE-BASED-TWEAKS-PLAN.md](FILE-BASED-TWEAKS-PLAN.md) for verification steps and
-remaining tools). Hide Home Bar remains off on iOS 27 for now. Block Updates
+remaining tools). Block Updates
 in **OTA Updates** was tested on an iPhone 11 Pro with 27.2.1.
 
 ### Home Screen
@@ -159,7 +159,7 @@ These write a file or setting once, so they are not in the Installer.
 | **OTA Updates** | Enable or disable over-the-air system updates. Where iOS 27 forces its update services on, it blocks their update checks instead |
 | **Watch Pairing** | Pair a newer watch or revive an older one |
 | **Call Recording Sound** | Silence disclosure start/stop sounds |
-| **Hide Home Bar** | Hide the bottom home indicator, until the next reboot |
+| **Hide Home Bar** | Hide the bottom home indicator, until the next respring |
 
 ### Settings → System
 

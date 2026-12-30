@@ -4759,24 +4759,6 @@ static BOOL settings_hide_home_bar_respring_pending_current_boot(NSUserDefaults 
     return YES;
 }
 
-static void settings_set_hide_home_bar_registered_hidden(NSUserDefaults *d, BOOL hidden, BOOL needsRespring)
-{
-    NSTimeInterval boot = settings_current_boot_epoch_seconds();
-    if (hidden) {
-        [d setDouble:boot forKey:kSettingsHideHomeBarMaterialKitBootTime];
-        [d setBool:YES forKey:kSettingsHideHomeBarHidden];
-    } else {
-        [d setBool:NO forKey:kSettingsHideHomeBarHidden];
-        [d removeObjectForKey:kSettingsHideHomeBarMaterialKitBootTime];
-    }
-    if (needsRespring) {
-        [d setBool:YES forKey:kSettingsHideHomeBarRespringPending];
-        [d setDouble:boot forKey:kSettingsHideHomeBarRespringPendingBootTime];
-        [d setBool:hidden forKey:kSettingsHideHomeBarPendingHidden];
-    }
-    [d synchronize];
-}
-
 static void settings_clear_hide_home_bar_respring_pending(void)
 {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
@@ -4803,13 +4785,6 @@ BOOL settings_hide_home_bar_hidden(void)
         return NO;
     }
     return YES;
-}
-
-void settings_note_hide_home_bar_respring_pending(void)
-{
-    settings_set_hide_home_bar_registered_hidden(NSUserDefaults.standardUserDefaults,
-                                                 YES,
-                                                 YES);
 }
 
 BOOL settings_hide_home_bar_respring_pending(void)
@@ -6220,20 +6195,20 @@ BOOL settings_apply_hide_home_bar_hidden(BOOL hidden)
     }
 
     @try {
-        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-        if (!hidden) {
-            BOOL ok = hide_home_bar_restore() ? YES : NO;
-            if (ok) {
-                settings_set_hide_home_bar_registered_hidden(d, NO, YES);
-            }
-            return ok;
-        }
-        if (!(file_access_applies() ? settings_ensure_kexploit_for_read() : settings_ensure_kexploit())) {
-            log_user("[HOME BAR] Failed: kernel primitives were not acquired. Please try running chain again.\n");
+        if (!settings_ensure_kexploit_for_read() || !kernel_session_ready()) {
+            log_user("[HOME BAR] Failed: there is no kernel access.\n");
             return NO;
         }
-        BOOL ok = hide_home_bar_apply() ? YES : NO;
-        if (ok) settings_set_hide_home_bar_registered_hidden(d, YES, YES);
+        BOOL ok = NO;
+        @synchronized (settings_rc_lock()) {
+            if (!settings_ensure_springboard_remote_call_locked()) {
+                log_user("[HOME BAR] SpringBoard could not be reached.\n");
+                return NO;
+            }
+            ok = hidden ? hide_home_bar_apply_in_session() : hide_home_bar_restore_in_session();
+            if (!settings_has_persistent_springboard_remote_call_user() && g_springboard_rc_ready)
+                settings_destroy_springboard_remote_call_locked_internal_ex("Hide Home Bar", YES, YES);
+        }
         return ok;
     } @finally {
         settings_release_actions_lock();
@@ -18644,11 +18619,8 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
                @"Credits: Facet by huamidev, Nugget by leminlimez.");
     }
     if (s == SectionHideHomeBar) {
-        return CyanideLocalized(@"Hides the bar at the bottom of the screen. It needs a respring to show, "
-               @"and lasts until the next reboot. Restore Home Bar brings it back after another respring.\n\n"
-               @"The respring also removes tweaks that are applied in memory, so hide the bar first and apply those afterwards.\n\n"
-               @"Credits: C4ndyF1sh/ZeroCalories for the home bar target, jailbreakdotparty/dirtyZero for the "
-               @"page-zeroing idea, Cyanide port by zeroxjf.");
+        return CyanideLocalized(@"Hides the bar at the bottom of the screen, in apps and on the Lock Screen. "
+               @"It works at once and lasts until the next respring. Restore Home Bar brings it back sooner.");
     }
     if (s == SectionOTA) {
         if (!daemon_catalog_ota_disable_supported() && file_access_applies()) {
@@ -23090,10 +23062,14 @@ void cyanide_present_contact(UIViewController *host)
 
     if (indexPath.section == SectionHideHomeBar) {
         BOOL hide = indexPath.row == 0;
-        [self runOneShotTweakNamed:@"Hide Home Bar"
-                 promptsForRespring:YES
-                       successText:hide ? @"Home bar hidden. Respring to see it." : @"Respring to bring the home bar back."
-                              work:^BOOL{ return settings_apply_hide_home_bar_hidden(hide); }];
+        __weak typeof(self) weakSelf = self;
+        settings_ensure_explicit_krw_async(self, @"Hide Home Bar", ^(BOOL ready) {
+            if (!ready) return;
+            [weakSelf runOneShotTweakNamed:@"Hide Home Bar"
+                        promptsForRespring:NO
+                               successText:hide ? @"The home bar is hidden until the next respring." : @"The home bar is back."
+                                      work:^BOOL{ return settings_apply_hide_home_bar_hidden(hide); }];
+        });
         return;
     }
 

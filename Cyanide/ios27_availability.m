@@ -111,10 +111,9 @@ NSString *ios27_unavailable_tool(NSString *tool)
         blocked = @{
             // The Process Viewer reads no kernel memory; Force Quit's does.
             @"kernelprocmgr": kProcess,
-            // Still needs rootfs page-cache writes. Call Recording Sound,
-            // MobileGestalt, Daemon Manager, System Cleanup and 3-App Limit
-            // use Terminus root tokens / APFS inode writes.
-            @"homebar":       kFiles,
+            // Call Recording Sound, MobileGestalt, Daemon Manager, System
+            // Cleanup and 3-App Limit use Terminus root tokens / APFS inode
+            // writes.
             // Font Overwrite still rewrites system font pages. App Decrypt
             // uses Terminus kernel reads and a SpringBoard session; it stays
             // blocked only on devices that can't open that session.
@@ -122,7 +121,9 @@ NSString *ios27_unavailable_tool(NSString *tool)
             lara(LaraToolSpringBoard): kAdapt,
         };
     });
-    if ([tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolDecrypt]] &&
+    // These need a SpringBoard session.
+    if (([tool isEqualToString:@"homebar"] ||
+         [tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolDecrypt]]) &&
         !TerminusDuoRemoteCallSupported() && !TerminusA13LegacyDevice()) return kProcessA13;
     return blocked[tool];
 }

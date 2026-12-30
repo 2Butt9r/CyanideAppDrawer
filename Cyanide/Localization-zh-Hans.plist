@@ -5700,16 +5700,8 @@ Credits: Facet by huamidev, Nugget by leminlimez.</key>
 		<string>选择要移除的效果，然后轻点“应用”。高光是玻璃周围的明亮边缘。需要注销才能看到效果；注销和重启后依然有效，直到你将其恢复。App 内的玻璃效果保持不变。
 
 致谢：huamidev 的 Facet，leminlimez 的 Nugget。</string>
-		<key>Hides the bar at the bottom of the screen. It needs a respring to show, and lasts until the next reboot. Restore Home Bar brings it back after another respring.
-
-The respring also removes tweaks that are applied in memory, so hide the bar first and apply those afterwards.
-
-Credits: C4ndyF1sh/ZeroCalories for the home bar target, jailbreakdotparty/dirtyZero for the page-zeroing idea, Cyanide port by zeroxjf.</key>
-		<string>隐藏屏幕底部的横条。需要注销才能看到效果，有效期到下次重启。“恢复底部横条”并再次注销后，横条会重新出现。
-
-注销还会清除在内存中应用的插件，因此请先隐藏横条，再应用那些插件。
-
-致谢：C4ndyF1sh/ZeroCalories 提供底部横条的目标文件，jailbreakdotparty/dirtyZero 提供页面清零的思路，Cyanide 移植者 zeroxjf。</string>
+		<key>Hides the bar at the bottom of the screen, in apps and on the Lock Screen. It works at once and lasts until the next respring. Restore Home Bar brings it back sooner.</key>
+		<string>隐藏 App 和锁定屏幕底部的横条。立即生效，有效期到下次注销。“恢复底部横条”可以提前将其恢复。</string>
 		<key>This iOS version keeps its update services running, so Cyanide can't turn them off. Block Updates makes them look for updates in the wrong place instead, and turns off new update messages and badges. One that is already shown in the Settings app can stay.
 
 Restart afterwards. Software Update then can't check for updates. The block can also stop other Apple downloads, such as fonts or Siri voices, until you allow updates again.
@@ -6188,10 +6180,10 @@ Cyanide 会修改 CallServices 系统文件，并尽可能保留备份。你可�
 		<string>设备将重启。实时插件会先停止；重启后请重新运行 Cyanide。</string>
 		<key>Deactivates every package and clears pending changes. Already-applied patches stay until respring or reboot. Per-tweak settings are not affected.</key>
 		<string>停用所有软件包，并清除待处理的更改。已应用的补丁会保留到注销或重启为止。各插件自身的设置不受影响。</string>
-		<key>Home bar hidden. Respring to see it.</key>
-		<string>底部横条已隐藏。注销后即可看到效果。</string>
-		<key>Respring to bring the home bar back.</key>
-		<string>注销后，底部横条会重新出现。</string>
+		<key>The home bar is hidden until the next respring.</key>
+		<string>底部横条已隐藏，有效期到下次注销。</string>
+		<key>The home bar is back.</key>
+		<string>底部横条已恢复。</string>
 		<key>Apply Pairing Override?</key>
 		<string>要应用配对覆盖值吗？</string>
 		<key>Saves these watchOS pairing settings on this iPhone. Respring or reboot afterwards before trying to pair.</key>
