@@ -18603,7 +18603,8 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
                @"These sounds may be legally required where you or the other people on the call are. "
                @"You are responsible for how you use this, at your own risk.\n\n"
                @"Credits: YangJiiii (@duongduong0908) for EnsWilde and Disable Call Recording, "
-               @"@Little_34306 for the original concept, Cyanide port by zeroxjf.");
+               @"@Little_34306 for the original concept, ichitaso for Regitela (matched silence and checks), "
+               @"Cyanide port by zeroxjf.");
     }
     if (s == SectionParallax) {
         return CyanideLocalized(@"Stops the wallpaper and icons from moving when you tilt the phone. It needs a respring to show, "

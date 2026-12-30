@@ -15,7 +15,7 @@
 #import "Localization/CyanideLanguage.h"
 
 static NSString * const kMGCredit =
-    @"Ported from lara by rooootdev. Keys from Nugget by leminlimez and SparseBox by khanhduytran0; China restrictions from GestaltX by huamidev.";
+    @"Ported from lara by rooootdev. Keys from Nugget by leminlimez and SparseBox by khanhduytran0; China restrictions from GestaltX by huamidev; region safety from Regitela by ichitaso.";
 
 typedef NS_ENUM(NSInteger, MGRowKind) {
     MGRowApply,

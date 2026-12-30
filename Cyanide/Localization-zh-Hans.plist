@@ -4424,8 +4424,8 @@ Cyanide 无法在此设备上运行。请将其卸载。</string>
 		<string>共享设备信息</string>
 		<key>Attach it to a "Device profile request" issue on GitHub so offsets for this device can be prepared.</key>
 		<string>请将它附加到 GitHub 上的“Device profile request”议题，以便为此设备准备偏移量。</string>
-		<key>Ported from lara by rooootdev. Keys from Nugget by leminlimez and SparseBox by khanhduytran0; China restrictions from GestaltX by huamidev.</key>
-		<string>由 rooootdev 的 lara 移植而来。键值来自 leminlimez 的 Nugget 和 khanhduytran0 的 SparseBox；中国大陆限制相关内容来自 huamidev 的 GestaltX。</string>
+		<key>Ported from lara by rooootdev. Keys from Nugget by leminlimez and SparseBox by khanhduytran0; China restrictions from GestaltX by huamidev; region safety from Regitela by ichitaso.</key>
+		<string>由 rooootdev 的 lara 移植而来。键值来自 leminlimez 的 Nugget 和 khanhduytran0 的 SparseBox；中国大陆限制相关内容来自 huamidev 的 GestaltX；区域设置的安全处理来自 ichitaso 的 Regitela。</string>
 		<key>Reading</key>
 		<string>正在读取</string>
 		<key>The MobileGestalt cache is rewritten. The file as it is now is backed up first, and Restore Original puts the untouched cache back.</key>
@@ -5672,12 +5672,12 @@ Set up in SpringBoard's memory by a run: it then works for every launch of the a
 
 These sounds may be legally required where you or the other people on the call are. You are responsible for how you use this, at your own risk.
 
-Credits: YangJiiii (@duongduong0908) for EnsWilde and Disable Call Recording, @Little_34306 for the original concept, Cyanide port by zeroxjf.</key>
+Credits: YangJiiii (@duongduong0908) for EnsWilde and Disable Call Recording, @Little_34306 for the original concept, ichitaso for Regitela (matched silence and checks), Cyanide port by zeroxjf.</key>
 		<string>将 iOS 在通话录音开始和结束时播放的提示音替换为静音。更改会立即写入，注销和重启后依然有效，但可能需要先注销或重启一次才会生效。Cyanide 会先将原始提示音保存到自己的储存空间；移除 Cyanide 之前，请先轻点“恢复原始提示音”，因为已保存的原始文件会随 Cyanide 一起删除。
 
 在你或通话其他参与者所在的地区，法律可能要求播放这些提示音。你应对自己的使用方式负责，并自行承担风险。
 
-致谢：YangJiiii (@duongduong0908) 的 EnsWilde 和 Disable Call Recording，@Little_34306 的最初创意，Cyanide 移植者 zeroxjf。</string>
+致谢：YangJiiii (@duongduong0908) 的 EnsWilde 和 Disable Call Recording，@Little_34306 的最初创意，ichitaso 的 Regitela（匹配的静音与校验），Cyanide 移植者 zeroxjf。</string>
 		<key>Stops the wallpaper and icons from moving when you tilt the phone. It needs a respring to show, and stays after respring and reboot until you restore it.
 
 Credits: Facet by huamidev, Nugget by leminlimez.</key>
