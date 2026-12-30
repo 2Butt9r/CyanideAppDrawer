@@ -145,12 +145,11 @@ NSString *ios27_unavailable_tool(NSString *tool)
             lara(LaraToolSpringBoard): kAdapt,
         };
     });
-    // Font Overwrite maps the font's file object writable, which RemoteCall
-    // does with SpringBoard's pages on the A13. Elsewhere it's untested.
-    if ([tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolFonts]] &&
-        !TerminusA13LegacyDevice()) return kProcessA13;
-    // These need a SpringBoard session.
+    // Hide Home Bar and App Decrypt need a SpringBoard session. Font Overwrite
+    // maps the font's file object writable, as App Decrypt maps an app's to read
+    // it, so it runs on the same devices.
     if (([tool isEqualToString:@"homebar"] ||
+         [tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolFonts]] ||
          [tool isEqualToString:[NSString stringWithFormat:@"lara.%ld", (long)LaraToolDecrypt]]) &&
         !TerminusDuoRemoteCallSupported() && !TerminusA13LegacyDevice()) return kProcessA13;
     return blocked[tool];

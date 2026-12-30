@@ -11,7 +11,9 @@ GATE = (ROOT / "Cyanide/ios27_availability.m").read_text()
 
 assert "procmgr_" not in SRC, "no kernel process list on iOS 27"
 assert "task_get_vm_map(task)" in CACHE and "task_self()" in CACHE
-assert re.search(r"LaraToolFonts\]\] &&\s*!TerminusA13LegacyDevice\(\)\) return kProcessA13;", GATE)
+# The same devices as App Decrypt, which maps files the same way to read them.
+assert re.search(r"LaraToolFonts\]\] \|\|\s*\[tool isEqualToString:.*LaraToolDecrypt\]\]\) &&\s*"
+                 r"!TerminusDuoRemoteCallSupported\(\) && !TerminusA13LegacyDevice\(\)\) return kProcessA13;", GATE)
 assert not re.search(r"lara\(LaraToolFonts\):", GATE)
 
 
@@ -88,4 +90,4 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(["xcrun", "--sdk", "macosx", "clang", "-fobjc-arc", "-fsanitize=address", "-Wno-unused",
                     str(d / "t.m"), "-framework", "Foundation", "-o", str(d / "t")], check=True)
     subprocess.run([str(d / "t"), str(d / "font.bin")], check=True, stdout=subprocess.DEVNULL)
-print("PASS: Font Overwrite write, undo and read-back; iPhone 11 models only")
+print("PASS: Font Overwrite write, undo and read-back; same devices as App Decrypt")
