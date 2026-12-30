@@ -103,6 +103,8 @@ static uint64_t gNBLTextColor = 0;
 static uint64_t gNBLFillColor = 0;
 static uint64_t gNBLBorderColor = 0;
 static uint64_t gNBLClearColor = 0;
+static double gNBLBackgroundOpacity = kNBLPillFillAlpha;
+static double gNBLAppliedBackgroundOpacity = -1.0;
 static uint64_t gNBLFontNormal = 0;
 static uint64_t gNBLFontTop = 0;
 static uint64_t gNBLApplyTick = 0;
@@ -1121,7 +1123,7 @@ static uint64_t nbl_pill_fill_color(void)
     if (!r_is_objc_ptr(gNBLUIColorClass)) return 0;
     if (!r_is_objc_ptr(gNBLFillColor)) {
         double white = 0.0;
-        double alpha = kNBLPillFillAlpha;
+        double alpha = gNBLBackgroundOpacity;
         gNBLFillColor = r_msg2_main_raw(gNBLUIColorClass, "colorWithWhite:alpha:",
                                         &white, sizeof(white),
                                         &alpha, sizeof(alpha),
@@ -1140,7 +1142,7 @@ static uint64_t nbl_pill_border_color(void)
     if (!r_is_objc_ptr(gNBLUIColorClass)) return 0;
     if (!r_is_objc_ptr(gNBLBorderColor)) {
         double white = 0.72;
-        double alpha = kNBLPillBorderAlpha;
+        double alpha = fmin(kNBLPillBorderAlpha, gNBLBackgroundOpacity);
         gNBLBorderColor = r_msg2_main_raw(gNBLUIColorClass, "colorWithWhite:alpha:",
                                           &white, sizeof(white),
                                           &alpha, sizeof(alpha),
@@ -1280,6 +1282,8 @@ static NBLRect nbl_rect_for_slot(NiceBarLiteSlot slot,
     } else {
         x = layout.screenWidth - width - sideMargin;
     }
+    x += config.xOffset;
+    y += config.yOffset;
     return (NBLRect){ floor(x), floor(y), width, kNBLWinH };
 }
 
@@ -1369,6 +1373,22 @@ static uint64_t nbl_ensure_label(NiceBarLiteSlot slot)
 
 bool nicebarlite_apply_in_session(NiceBarLiteConfig config)
 {
+    double backgroundOpacity = config.backgroundOpacity;
+    if (!(backgroundOpacity >= 0.0 && backgroundOpacity <= 1.0))
+        backgroundOpacity = kNBLPillFillAlpha;
+    if (fabs(backgroundOpacity - gNBLAppliedBackgroundOpacity) > 0.0001) {
+        gNBLBackgroundOpacity = backgroundOpacity;
+        gNBLAppliedBackgroundOpacity = backgroundOpacity;
+        // These colors keep the alpha they were made with. Drop them and
+        // restyle labels that already exist, so a live opacity change takes
+        // effect without recreating the window.
+        gNBLFillColor = 0;
+        gNBLBorderColor = 0;
+        for (int i = 0; i < NiceBarLiteSlotCount; i++) {
+            if (r_is_objc_ptr(gNBLLabels[i]))
+                nbl_apply_label_style(gNBLLabels[i], (NiceBarLiteSlot)i);
+        }
+    }
     uint64_t applyStartUs = nbl_now_us();
     gNBLApplyTick++;
     uint32_t oldSettleUS = r_settle_us(0);
@@ -1749,6 +1769,8 @@ void nicebarlite_forget_remote_state(void)
     gNBLFillColor = 0;
     gNBLBorderColor = 0;
     gNBLClearColor = 0;
+    gNBLBackgroundOpacity = kNBLPillFillAlpha;
+    gNBLAppliedBackgroundOpacity = -1.0;
     gNBLFontNormal = 0;
     gNBLFontTop = 0;
 }

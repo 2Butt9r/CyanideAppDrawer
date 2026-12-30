@@ -1943,6 +1943,8 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 		<string>摄氏度</string>
 		<key>Center X offset</key>
 		<string>中间水平偏移量</string>
+		<key>Background opacity</key>
+		<string>背景不透明度</string>
 		<key>Change Type</key>
 		<string>更改类型</string>
 		<key>Changes are locked.</key>

@@ -315,6 +315,8 @@
 		<string>مئوية</string>
 		<key>Center X offset</key>
 		<string>إزاحة المركز على محور X</string>
+		<key>Background opacity</key>
+		<string>عتامة الخلفية</string>
 		<key>Change Type</key>
 		<string>تغيير النوع</string>
 		<key>Changes are locked.</key>

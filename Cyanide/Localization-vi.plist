@@ -315,6 +315,8 @@
 		<string>Độ C</string>
 		<key>Center X offset</key>
 		<string>Độ lệch X ở giữa</string>
+		<key>Background opacity</key>
+		<string>Độ đục của nền</string>
 		<key>Change Type</key>
 		<string>Đổi kiểu dữ liệu</string>
 		<key>Changes are locked.</key>

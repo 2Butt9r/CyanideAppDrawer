@@ -315,6 +315,8 @@
 		<string>Цельсий</string>
 		<key>Center X offset</key>
 		<string>Смещение центра по X</string>
+		<key>Background opacity</key>
+		<string>Непрозрачность фона</string>
 		<key>Change Type</key>
 		<string>Изменить тип</string>
 		<key>Changes are locked.</key>

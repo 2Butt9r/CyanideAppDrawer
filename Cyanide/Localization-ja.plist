@@ -315,6 +315,8 @@
 		<string>摂氏</string>
 		<key>Center X offset</key>
 		<string>中央のXオフセット</string>
+		<key>Background opacity</key>
+		<string>背景の不透明度</string>
 		<key>Change Type</key>
 		<string>型を変更</string>
 		<key>Changes are locked.</key>

@@ -315,6 +315,8 @@
 		<string>Celsius</string>
 		<key>Center X offset</key>
 		<string>Mittlerer X-Versatz</string>
+		<key>Background opacity</key>
+		<string>Hintergrunddeckkraft</string>
 		<key>Change Type</key>
 		<string>Typ ändern</string>
 		<key>Changes are locked.</key>

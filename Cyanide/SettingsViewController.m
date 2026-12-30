@@ -626,6 +626,9 @@ static NSString * const kSettingsNiceBarLiteLayoutBottomSideInset = @"NiceBarLit
 static NSString * const kSettingsNiceBarLiteLayoutTopY = @"NiceBarLiteLayoutTopY";
 static NSString * const kSettingsNiceBarLiteLayoutBottomY = @"NiceBarLiteLayoutBottomY";
 static NSString * const kSettingsNiceBarLiteLayoutCenterX = @"NiceBarLiteLayoutCenterX";
+static NSString * const kSettingsNiceBarLiteBackgroundOpacity = @"NiceBarLiteBackgroundOpacity";
+static NSString * const kSettingsNiceBarLiteSlotXOffsetPrefix = @"NiceBarLiteSlotXOffset";
+static NSString * const kSettingsNiceBarLiteSlotYOffsetPrefix = @"NiceBarLiteSlotYOffset";
 
 
 NSString * const kSettingsAxonLiteEnabled = @"AxonLiteEnabled";
@@ -4587,6 +4590,10 @@ static NiceBarLiteConfig settings_nicebar_config_from_defaults(NSUserDefaults *d
     cfg.topYOffset = [d integerForKey:kSettingsNiceBarLiteLayoutTopY];
     cfg.bottomYOffset = [d integerForKey:kSettingsNiceBarLiteLayoutBottomY];
     cfg.centerXOffset = [d integerForKey:kSettingsNiceBarLiteLayoutCenterX];
+    NSInteger opacity = [d integerForKey:kSettingsNiceBarLiteBackgroundOpacity];
+    if (opacity < 0) opacity = 0;
+    if (opacity > 100) opacity = 100;
+    cfg.backgroundOpacity = (double)opacity / 100.0;
     cfg.updateMask = UINT32_MAX;
 
     for (NSInteger i = 0; i < NiceBarLiteSlotCount; i++) {
@@ -4600,6 +4607,8 @@ static NiceBarLiteConfig settings_nicebar_config_from_defaults(NSUserDefaults *d
         cfg.slots[i].timeFormat = time.UTF8String;
         cfg.slots[i].weatherText = weather.UTF8String;
         cfg.slots[i].systemLanguage = language.UTF8String;
+        cfg.slots[i].xOffset = (double)[d integerForKey:settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, i)];
+        cfg.slots[i].yOffset = (double)[d integerForKey:settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, i)];
     }
     return cfg;
 }
@@ -9381,7 +9390,8 @@ static BOOL settings_key_is_nicebarlite(NSString *key)
         [key isEqualToString:kSettingsNiceBarLiteLayoutBottomSideInset] ||
         [key isEqualToString:kSettingsNiceBarLiteLayoutTopY] ||
         [key isEqualToString:kSettingsNiceBarLiteLayoutBottomY] ||
-        [key isEqualToString:kSettingsNiceBarLiteLayoutCenterX]) {
+        [key isEqualToString:kSettingsNiceBarLiteLayoutCenterX] ||
+        [key isEqualToString:kSettingsNiceBarLiteBackgroundOpacity]) {
         return YES;
     }
     for (NSInteger i = 0; i < NiceBarLiteSlotCount; i++) {
@@ -9391,7 +9401,9 @@ static BOOL settings_key_is_nicebarlite(NSString *key)
             [key isEqualToString:settings_nicebar_key(kSettingsNiceBarLiteSlotTimePrefix, i)] ||
             [key isEqualToString:settings_nicebar_key(kSettingsNiceBarLiteSlotWeatherPrefix, i)] ||
             [key isEqualToString:settings_nicebar_key(kSettingsNiceBarLiteSlotWeatherLanguagePrefix, i)] ||
-            [key isEqualToString:settings_nicebar_key(kSettingsNiceBarLiteSlotSystemLanguagePrefix, i)]) {
+            [key isEqualToString:settings_nicebar_key(kSettingsNiceBarLiteSlotSystemLanguagePrefix, i)] ||
+            [key isEqualToString:settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, i)] ||
+            [key isEqualToString:settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, i)]) {
             return YES;
         }
     }
@@ -10641,6 +10653,17 @@ void settings_register_defaults(void)
         kSettingsNiceBarLiteLayoutTopY: @0,
         kSettingsNiceBarLiteLayoutBottomY: @0,
         kSettingsNiceBarLiteLayoutCenterX: @0,
+        kSettingsNiceBarLiteBackgroundOpacity: @92,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, NiceBarLiteSlotTopLeft): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, NiceBarLiteSlotTopRight): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, NiceBarLiteSlotBottomLeft): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, NiceBarLiteSlotBottomCenter): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, NiceBarLiteSlotBottomRight): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, NiceBarLiteSlotTopLeft): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, NiceBarLiteSlotTopRight): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, NiceBarLiteSlotBottomLeft): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, NiceBarLiteSlotBottomCenter): @0,
+        settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, NiceBarLiteSlotBottomRight): @0,
         settings_nicebar_key(kSettingsNiceBarLiteSlotKindPrefix, NiceBarLiteSlotTopLeft): @(NiceBarLiteContentTimeFormat),
         settings_nicebar_key(kSettingsNiceBarLiteSlotKindPrefix, NiceBarLiteSlotTopRight): @(NiceBarLiteContentSystem),
         settings_nicebar_key(kSettingsNiceBarLiteSlotKindPrefix, NiceBarLiteSlotBottomLeft): @(NiceBarLiteContentSystem),
@@ -17623,6 +17646,8 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
 {
     return @[
         @{ @"kind": @"nicebar-grid" },
+        @{ @"kind": @"slider", @"key": kSettingsNiceBarLiteBackgroundOpacity,
+           @"title": @"Background opacity", @"min": @0, @"max": @100, @"step": @1, @"unit": @"%", @"default": @92 },
         @{ @"kind": @"info",
            @"title": @"Layout",
            @"subtitle": @"Top and bottom rows move separately. Changes update live while NiceBar Lite is running." },
@@ -17636,6 +17661,7 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
            @"title": @"Bottom Y offset", @"min": @(-40), @"max": @80, @"step": @1, @"unit": @"pt", @"default": @0 },
         @{ @"kind": @"slider", @"key": kSettingsNiceBarLiteLayoutCenterX,
            @"title": @"Center X offset", @"min": @(-120), @"max": @120, @"step": @1, @"unit": @"pt", @"default": @0 },
+        @{ @"kind": @"button", @"title": @"Choose Position…", @"action": @"nicebar-choose-position" },
         @{ @"kind": @"toggle", @"key": kSettingsNiceBarLiteCelsius, @"title": @"Use Celsius" },
         @{ @"kind": @"button", @"title": @"Traffic History", @"action": @"nicebar-traffic-history" },
         @{ @"kind": @"button",
@@ -20753,6 +20779,69 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
     }
 }
 
+- (void)presentNiceBarPositionEditorForSlot:(NSInteger)slot
+{
+    if (slot < 0 || slot >= NiceBarLiteSlotCount) return;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSString *xKey = settings_nicebar_key(kSettingsNiceBarLiteSlotXOffsetPrefix, slot);
+    NSString *yKey = settings_nicebar_key(kSettingsNiceBarLiteSlotYOffsetPrefix, slot);
+    NSInteger x = [d integerForKey:xKey];
+    NSInteger y = [d integerForKey:yKey];
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:CyanideLocalized(@"Position")
+                                                               message:CyanideLocalized(settings_nicebar_slot_name(slot))
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"X";
+        field.text = [NSString stringWithFormat:@"%ld", (long)x];
+        field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+        field.textAlignment = NSTextAlignmentRight;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Y";
+        field.text = [NSString stringWithFormat:@"%ld", (long)y];
+        field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+        field.textAlignment = NSTextAlignmentRight;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [ac addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *_) {
+        NSArray<UITextField *> *fields = ac.textFields;
+        NSInteger newX = fields.count > 0 ? [fields[0].text integerValue] : 0;
+        NSInteger newY = fields.count > 1 ? [fields[1].text integerValue] : 0;
+        if (newX < -200) newX = -200;
+        if (newX > 200) newX = 200;
+        if (newY < -200) newY = -200;
+        if (newY > 200) newY = 200;
+        [d setInteger:newX forKey:xKey];
+        [d setInteger:newY forKey:yKey];
+        [d synchronize];
+        settings_schedule_live_apply_for_key(xKey);
+        [weakSelf reloadSectionOrAll:SectionNiceBarLite];
+    }]];
+    settings_present_controller(ac, self);
+}
+
+- (void)presentNiceBarPositionPicker
+{
+    UIAlertController *sheet = [UIAlertController
+        alertControllerWithTitle:CyanideLocalized(@"Position")
+                         message:nil
+                  preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weakSelf = self;
+    for (NSInteger i = 0; i < NiceBarLiteSlotCount; i++) {
+        NSInteger slot = i;
+        [sheet addAction:[UIAlertAction actionWithTitle:CyanideLocalized(settings_nicebar_slot_name(slot))
+                                                 style:UIAlertActionStyleDefault
+                                               handler:^(UIAlertAction *_) {
+            [weakSelf presentNiceBarPositionEditorForSlot:slot];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    settings_present_controller(sheet, self);
+}
+
 - (void)presentNiceBarSlotEditor:(NSInteger)slot
 {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
@@ -23559,6 +23648,10 @@ void cyanide_present_contact(UIViewController *host)
         if ([action isEqualToString:@"nicebar-traffic-history"]) {
             CyanideNiceBarTrafficHistoryViewController *vc = [[CyanideNiceBarTrafficHistoryViewController alloc] init];
             [self.navigationController pushViewController:vc animated:YES];
+            return;
+        }
+        if ([action isEqualToString:@"nicebar-choose-position"]) {
+            [self presentNiceBarPositionPicker];
             return;
         }
         if ([action isEqualToString:@"nicebar-apply"]) {

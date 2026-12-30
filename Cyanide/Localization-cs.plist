@@ -315,6 +315,8 @@
 		<string>Celsius</string>
 		<key>Center X offset</key>
 		<string>Středový posun X</string>
+		<key>Background opacity</key>
+		<string>Neprůhlednost pozadí</string>
 		<key>Change Type</key>
 		<string>Změnit typ</string>
 		<key>Changes are locked.</key>

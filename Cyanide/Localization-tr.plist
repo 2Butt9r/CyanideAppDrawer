@@ -315,6 +315,8 @@
 		<string>Santigrat</string>
 		<key>Center X offset</key>
 		<string>Merkez X ofseti</string>
+		<key>Background opacity</key>
+		<string>Arka plan opaklığı</string>
 		<key>Change Type</key>
 		<string>Türü değiştir</string>
 		<key>Changes are locked.</key>

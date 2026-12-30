@@ -315,6 +315,8 @@
 		<string>섭씨</string>
 		<key>Center X offset</key>
 		<string>중앙 X 오프셋</string>
+		<key>Background opacity</key>
+		<string>배경 불투명도</string>
 		<key>Change Type</key>
 		<string>유형 변경</string>
 		<key>Changes are locked.</key>

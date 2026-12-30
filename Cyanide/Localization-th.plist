@@ -315,6 +315,8 @@
 		<string>เซลเซียส</string>
 		<key>Center X offset</key>
 		<string>ออฟเซ็ต X ตรงกลาง</string>
+		<key>Background opacity</key>
+		<string>ความทึบของพื้นหลัง</string>
 		<key>Change Type</key>
 		<string>เปลี่ยนประเภท</string>
 		<key>Changes are locked.</key>

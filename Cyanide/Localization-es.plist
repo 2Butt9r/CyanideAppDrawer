@@ -315,6 +315,8 @@
 		<string>Celsius</string>
 		<key>Center X offset</key>
 		<string>Desplazamiento X central</string>
+		<key>Background opacity</key>
+		<string>Opacidad del fondo</string>
 		<key>Change Type</key>
 		<string>Cambiar tipo</string>
 		<key>Changes are locked.</key>
