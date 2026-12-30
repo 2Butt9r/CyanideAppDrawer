@@ -1105,6 +1105,20 @@
 		<string>Limit párování watchOS</string>
 		<key>watchOS limit</key>
 		<string>Limit watchOS</string>
+		<key>It works! Share compatibility?</key>
+		<string>Funguje to! Sdílet kompatibilitu?</string>
+		<key>Kernel R/W worked on this device. Help fill the public GitHub compatibility table? Sends ONLY model, board, iOS version/build, kernel hash and tier — never serial, UDID or device name. After one report, telemetry turns itself off for this build on this device.</key>
+		<string>Kernel R/W na tomto zařízení fungoval. Pomozte doplnit veřejnou tabulku kompatibility na GitHubu? Odešle se POUZE model, deska, verze/sestavení iOS, hash jádra a úroveň – nikdy sériové číslo, UDID ani název zařízení. Po jednom hlášení se telemetrie pro tento build na tomto zařízení sama vypne.</string>
+		<key>Send Once</key>
+		<string>Odeslat jednou</string>
+		<key>Not now</key>
+		<string>Teď ne</string>
+		<key>Never on this device</key>
+		<string>Nikdy na tomto zařízení</string>
+		<key>Thank you</key>
+		<string>Děkujeme</string>
+		<key>Compatibility report sent. Reporting for this iOS build is now turned off on this device.</key>
+		<string>Hlášení kompatibility odesláno. Hlášení pro tento build iOS je na tomto zařízení nyní vypnuté.</string>
 	</dict>
 </dict>
 </plist>

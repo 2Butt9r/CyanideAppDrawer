@@ -1,0 +1,8 @@
+# Copy to wrangler.toml in this folder (do NOT commit your real account ID in wrangler.toml).
+name = "cyanide-compat-telemetry"
+main = "worker.js"
+compatibility_date = "2026-12-31"
+
+[[kv_namespaces]]
+binding = "COMPAT_KV"
+id = "PASTE_YOUR_KV_NAMESPACE_ID"

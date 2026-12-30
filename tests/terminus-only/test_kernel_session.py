@@ -18,8 +18,9 @@ mock = r'''
 #define log_user printf
 static bool allowed=true, supported=true, ready, helper, helper_client;
 static bool fail_read, fail_write, invalid_header, invalid_base, fail_start;
-static int starts, attaches, writes, reads, notices, shutdowns;
+static int starts, attaches, writes, reads, notices, shutdowns, compat_reports;
 static uint64_t base=0xfffffff007004000ULL, slide=0x4000;
+static void CyanideCompatTelemetryOnKernelRWVerified(void) { compat_reports++; }
 static bool CyanideOSAllowed(void) { return allowed; }
 static bool terminus_backend_target_supported(void) { return supported; }
 static bool terminus_backend_is_ready(void) { return ready; }
@@ -60,7 +61,8 @@ int main(void) {
         kernel_session_set_full_run_notice(^{ notices++; });
         fail_start=true; assert(kernel_session_start()==-1 && notices==1 && !kernel_session_active());
         fail_start=false; assert(kernel_session_start()==0 && kernel_session_ready());
-        int acquired=starts; assert(kernel_session_start()==0 && starts==acquired);
+        assert(compat_reports==1);
+        int acquired=starts; assert(kernel_session_start()==0 && starts==acquired && compat_reports==1);
         // Valid reads and writes, including precise failure and range behavior.
         assert(early_kread_checked(base+0x100,b,32) && b[0]==0xa5);
         assert(early_kwrite32bytes_checked(base+0x100,b));
@@ -74,7 +76,7 @@ int main(void) {
         fail_write=true; assert(!early_kwrite32bytes_checked(base,b)); fail_write=false;
         assert(kernel_session_shutdown() && !kernel_session_active() && !g_kernel_base && !g_kernel_slide);
         // Failed verification cannot reuse the previous kernel base.
-        invalid_header=true; assert(kernel_session_start()==-1 && !g_kernel_base && !kernel_session_active());
+        invalid_header=true; assert(kernel_session_start()==-1 && !g_kernel_base && !kernel_session_active() && compat_reports==1);
         invalid_header=false; invalid_base=true; assert(kernel_session_start()==-1 && !kernel_session_active());
         invalid_base=false;
         // Existing helper restores current behavior without triggering a fresh-run notice.
