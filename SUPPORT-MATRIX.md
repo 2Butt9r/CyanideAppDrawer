@@ -9,10 +9,9 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
 | Supported | 127 | 34 |
-| Experimental | 46 | 31 |
+| Experimental | 49 | 34 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
-| Blocked: carrier plan unknown | 1 | 1 |
 | Blocked: no ANE carrier plan | 4 | 4 |
 
 Supported means the allowlist admits the pair; check the Tested column for on-device confirmation. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them.
@@ -136,6 +135,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air 5 | iPad13,17 | M1 | Supported | a89069cb (2 models) | yes |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | 76e0da78 (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | 76e0da78 (4 models) | no |
+| iPad Pro 12.9-inch (6th generation) | iPad14,5 | M2 | Experimental | 9bb7bb12 (1 model) | no |
 | iPad Air 5 | iPad13,16 | M1 | Experimental | a89069cb (2 models) | no |
 
 ### iOS 27.1 (`24A94232`)
@@ -223,11 +223,12 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone 18 Pro Max | iPhone19,7 | A20 | Supported | 61c13ee6 (3 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | 5d69eb50 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 3bdfeb70 (2 models) | no |
+| iPad mini (A17 Pro) | iPad16,1 | A17 Pro | Experimental | a7dc6ed0 (1 model) | no |
+| iPad Pro 11-inch (M5) | iPad17,1 | M5 | Experimental | 26766ede (1 model) | no |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | 2f50ac8d (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | 2f50ac8d (4 models) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | 2f50ac8d (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | 2f50ac8d (4 models) | no |
-| iPad mini (A17 Pro) | iPad16,1 | A17 Pro | Blocked: carrier plan unknown | a7dc6ed0 (1 model) | no |
 
 ### iOS 27.2.1 (`24B91034`)
 
