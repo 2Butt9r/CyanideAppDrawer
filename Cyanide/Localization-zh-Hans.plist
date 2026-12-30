@@ -7232,6 +7232,8 @@ Cyanide 即将关闭。请重新打开以开始使用。你可以在“设置”
 		<string>自定名称</string>
 		<key>Real name</key>
 		<string>原名</string>
+		<key>Below 0 moves the icons toward the edge. They stop before they would leave the screen.</key>
+		<string>小于 0 时，图标会向屏幕边缘移动，并在超出屏幕之前停下。</string>
 		<key>Replacing: %@</key>
 		<string>正在替换：%@</string>
 		<key>Restoring: %@</key>

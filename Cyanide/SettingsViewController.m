@@ -17485,15 +17485,22 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
 
 - (NSArray<NSDictionary *> *)layoutExtrasRows
 {
+    // darksword_layout.m stops earlier where the screen has less room.
+    NSNumber *side = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @-150 : @-40;
+    NSString *outward = @"Below 0 moves the icons toward the edge. They stop before they would leave the screen.";
     return @[
         @{ @"kind": @"number", @"key": kSettingsLayoutHomeExtraLeft,
-           @"title": @"Home extra left",   @"min": @0,  @"max": @300, @"step": @1, @"unit": @"pt", @"default": @0 },
+           @"title": @"Home extra left",   @"min": side,  @"max": @300, @"step": @1, @"unit": @"pt", @"default": @0,
+           @"subtitle": outward },
         @{ @"kind": @"number", @"key": kSettingsLayoutHomeExtraRight,
-           @"title": @"Home extra right",  @"min": @0,  @"max": @300, @"step": @1, @"unit": @"pt", @"default": @0 },
+           @"title": @"Home extra right",  @"min": side,  @"max": @300, @"step": @1, @"unit": @"pt", @"default": @0,
+           @"subtitle": outward },
         @{ @"kind": @"number", @"key": kSettingsLayoutHomeExtraTop,
-           @"title": @"Home extra top",    @"min": @0,  @"max": @400, @"step": @1, @"unit": @"pt", @"default": @0 },
+           @"title": @"Home extra top",    @"min": @-40,  @"max": @400, @"step": @1, @"unit": @"pt", @"default": @0,
+           @"subtitle": outward },
         @{ @"kind": @"number", @"key": kSettingsLayoutHomeExtraBottom,
-           @"title": @"Home extra bottom", @"min": @0,  @"max": @400, @"step": @1, @"unit": @"pt", @"default": @0 },
+           @"title": @"Home extra bottom", @"min": @-40,  @"max": @400, @"step": @1, @"unit": @"pt", @"default": @0,
+           @"subtitle": outward },
         @{ @"kind": @"number", @"key": kSettingsLayoutDockExtraLeft,
            @"title": @"Dock extra left",  @"min": @0,  @"max": @200, @"step": @1, @"unit": @"pt", @"default": @0 },
         @{ @"kind": @"number", @"key": kSettingsLayoutDockExtraRight,
@@ -22031,6 +22038,8 @@ void cyanide_present_contact(UIViewController *host)
         field.keyboardType = (row[@"precision"] && [row[@"precision"] integerValue] > 0)
             ? UIKeyboardTypeDecimalPad
             : UIKeyboardTypeNumberPad;
+        // The number pads have no minus key.
+        if ([row[@"min"] doubleValue] < 0) field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
         [field selectAll:nil];
     }];
