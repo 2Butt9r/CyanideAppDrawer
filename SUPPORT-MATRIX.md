@@ -9,7 +9,7 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
 | Supported | 127 | 34 |
-| Experimental | 44 | 30 |
+| Experimental | 46 | 31 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
 | Blocked: carrier plan unknown | 1 | 1 |
@@ -51,11 +51,12 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Supported | a67e89ac (2 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | 1be74162 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 0225a7b5 (2 models) | no |
-| iPad Air 5 | iPad13,17 | M1 | Supported | bf2d964f (1 model) | yes |
+| iPad Air 5 | iPad13,17 | M1 | Supported | bf2d964f (2 models) | yes |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | 47505609 (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | 47505609 (4 models) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | 47505609 (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | 47505609 (4 models) | no |
+| iPad Air 5 | iPad13,16 | M1 | Experimental | bf2d964f (2 models) | no |
 
 ### iOS 27.0 RC (`24A435`)
 
@@ -132,9 +133,10 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone 18 Pro Max (non-US) | iPhone19,7 | A20 | Supported | dec73956 (2 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | db2e20b3 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | c28f4fc9 (2 models) | no |
-| iPad Air 5 | iPad13,17 | M1 | Supported | a89069cb (1 model) | yes |
+| iPad Air 5 | iPad13,17 | M1 | Supported | a89069cb (2 models) | yes |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | 76e0da78 (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | 76e0da78 (4 models) | no |
+| iPad Air 5 | iPad13,16 | M1 | Experimental | a89069cb (2 models) | no |
 
 ### iOS 27.1 (`24A94232`)
 

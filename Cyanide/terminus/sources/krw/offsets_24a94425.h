@@ -705,7 +705,8 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,8") &&
                    KRWDuoOffsetsBuildEquals("24A446")) {
             target = KRWDuoRemoteCallTarget24A446A13_8;
-        } else if (KRWDuoSystemValueEquals("hw.machine", "iPad13,17") &&
+        } else if ((KRWDuoSystemValueEquals("hw.machine", "iPad13,16") ||
+                    KRWDuoSystemValueEquals("hw.machine", "iPad13,17")) &&
                    KRWDuoOffsetsBuildEquals("24A446")) {
             target = KRWDuoRemoteCallTarget24A446M1;
         } else {

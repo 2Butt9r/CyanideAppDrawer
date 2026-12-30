@@ -22,6 +22,8 @@ typedef struct {
 } KRWKernelManifestEntry;
 
 static const KRWKernelManifestEntry kKRWKernelManifest[] = {
+    { "ipad13,16-24A437", "iPad13,16", "24A437", "bf2d964f127542b77de389b97291344b4a43f0388516149ca3669a400e63da26", 4, 0, 1, 1 },
+    { "ipad13,16-24A446", "iPad13,16", "24A446", "a89069cb2390457b0f2b4e1d1a36bd84b7e984b5ced6784dc900779af750d35e", 4, 0, 1, 1 },
     { "ipad13,17-24A437", "iPad13,17", "24A437", "bf2d964f127542b77de389b97291344b4a43f0388516149ca3669a400e63da26", 4, 0, 1, 1 },
     { "ipad13,17-24A446", "iPad13,17", "24A446", "a89069cb2390457b0f2b4e1d1a36bd84b7e984b5ced6784dc900779af750d35e", 4, 0, 1, 1 },
     { "ipad16,1-24B156", "iPad16,1", "24B156", "a7dc6ed077b1b41edd91a1259fa0a5fa8006f3bfcdf05a4e85d31586b0001fbf", 7, 0, 0, 1 },
