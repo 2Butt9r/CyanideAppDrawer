@@ -1,3 +1,25 @@
+## Install
+
+**For iOS 27.0 to 27.2.1 only.** Check [Supported devices](#supported-devices) first.
+
+<h3 align="center">
+<a href="https://altdirect.app/?url=https://raw.githubusercontent.com/kolbicz/Cyanide-terminus/main/source.json"><img src="https://altdirect.app/assets/png/AltSource_Blue.png" width="200" alt="Add AltSource"></a>
+&nbsp;
+<a href="https://github.com/kolbicz/Cyanide-terminus/releases"><img src="https://altdirect.app/assets/png/Download_Blue.png" width="200" alt="Download the IPA"></a>
+&nbsp;
+<a href="https://flekstore.com/Cyanide"><img src="screenshots/flekstore-badge.png" width="200" alt="Install from FlekSt0re"></a>
+</h3>
+
+Open this page on your iPhone or iPad. **Add AltSource** adds the source in AltStore,
+SideStore and others (via [AltDirect](https://altdirect.app)), or add it by hand:
+
+```
+https://raw.githubusercontent.com/kolbicz/Cyanide-terminus/main/source.json
+```
+
+**Download .ipa** opens the releases, so you can sign Cyanide yourself. **Install from
+FlekSt0re** opens Cyanide on [FlekStore](https://flekstore.com/Cyanide).
+
 ## Supported devices
 
 **Selected iPhones on iOS 27.0 – 27.2.1, through the Terminus ANE primitive.** Each model and build needs its own offsets, so only the ones listed here work.
@@ -253,19 +275,6 @@ disabled until someone finishes and verifies them.
 `zeroxjf` is stepping away from active Cyanide development. The code is now
 open under AGPL-3.0 so anyone can fork it, study it, reuse it, or continue it
 under the license terms.
-
-## Install
-
-Open this page on your iPhone/iPad and tap one of the buttons below.
-
-<p align="center">
-  <a href="https://celloserenity.github.io/altdirect/?url=https://raw.githubusercontent.com/kolbicz/Cyanide-terminus/main/source.json" target="_blank">
-    <img src="https://github.com/CelloSerenity/altdirect/blob/main/assets/png/AltSource_Blue.png?raw=true" alt="Add AltSource" width="200">
-  </a>
-  <a href="https://github.com/kolbicz/Cyanide-terminus/releases" target="_blank">
-    <img src="https://github.com/CelloSerenity/altdirect/blob/main/assets/png/Download_Blue.png?raw=true" alt="Download .ipa" width="200">
-  </a>
-</p>
 
 ## Feedback
 
