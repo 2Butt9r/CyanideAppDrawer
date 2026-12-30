@@ -20,4 +20,11 @@ after = run[effects:effects + 900]
 assert "(runSBC || runLayoutExtras || restoreLayoutExtras)" in after and "settings_refit_cylinder(d)" in after
 live = SRC[SRC.index("live SBC apply result"):]
 assert "settings_refit_cylinder(d);" in live[:200]
+
+# A quick flick begins and ends its drag in one event with the page still in
+# place, so the end of a scroll may only order a look, not switch the effect off.
+CYL = (Path(__file__).resolve().parents[2] / "Cyanide/tweaks/cylinder.m").read_text()
+assert 'cyl_add_if(b, over, layer, onPage, "cylStop");' in CYL and CYL.count('"cylStop");') == 1
+assert "cyl_add(b, settle, cyl_later(b, *finish, CYL_SETTLE_DELAY));" in CYL
+assert "waiting[] = { item[S_FINISH], item[S_TIDY] }" in CYL
 print("PASS: Cylinder is applied after the layout, and fitted again when only the layout changes")

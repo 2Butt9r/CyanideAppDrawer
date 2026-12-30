@@ -98,6 +98,7 @@ static void begin(void)
 }
 static void end(void) { @autoreleasepool { post(@"_UIScrollViewDidEndDeceleratingNotification", gScroll); } }
 static void spin(double s) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:s]]; }
+static void settle(void) { end(); spin(.2); }   // it looks a moment later whether the scroll is over
 static CALayer *shown(UIView *v) { [CATransaction flush]; return v.layer.presentationLayer; }
 // Whether the middle of a layer is seen from behind.
 static BOOL mirrored(CATransform3D t)
@@ -141,21 +142,28 @@ static void test_changes(SBIconListView *p0)
     end(); spin(.5);
     CHECK([added.layer animationForKey:key] != nil && [newPage.subviews[5].layer animationForKey:key] != nil, "and get the effect after it");
     moved.center = home; begin();
-    gScroll.contentOffset = CGPointMake(1.5 * W, 0); spin(.05); end();
+    gScroll.contentOffset = CGPointMake(1.5 * W, 0); spin(.05); settle();
     CHECK(p0.layer.speed == 0, "a scroll that stops between pages stays in the effect");
-    gScroll.contentOffset = CGPointMake(W, 0); end();
+    gScroll.contentOffset = CGPointMake(W, 0); settle();
     CHECK(p0.layer.speed == 1, "and is released once it lands");
+    // A quick flick begins and ends its drag in one event, before the page moves.
+    begin(); post(@"_UIScrollViewDidEndDraggingNotification", gScroll);
+    CHECK(p0.layer.speed == 0, "a quick flick keeps the effect");
+    gScroll.contentOffset = CGPointMake(1.5 * W, 0); spin(.2);
+    CHECK(p0.layer.speed == 0 && fabs(p0.layer.timeOffset - 1.5 * W) < .01, "while its page turns");
+    gScroll.contentOffset = CGPointMake(W, 0); settle();
+    CHECK(p0.layer.speed == 1, "and is released after it");
 
     id state = [gScroll.layer valueForKey:@"cylState"]; NSInvocation *tick = nil;
     for (id o in state[0]) if ([o isKindOfClass:NSInvocation.class] && [o selector] == @selector(makeObjectsPerformSelector:)) { tick = o; break; }
     begin(); CFTimeInterval t0 = CACurrentMediaTime(); for (int i = 0; i < 5000; i++) [tick invoke];
-    printf("      per frame: %.4f ms\n", (CACurrentMediaTime() - t0) * 1e3 / 5000); end();
+    printf("      per frame: %.4f ms\n", (CACurrentMediaTime() - t0) * 1e3 / 5000); settle();
 
     gScroll.contentSize = CGSizeMake(6 * W, H); CGRect f = gScroll.frame; gScroll.frame = CGRectMake(0, 0, W - 40, H); begin();
     CHECK(p0.layer.speed == 1, "another screen width leaves it off"); gScroll.frame = f; gScroll.contentOffset = CGPointMake(W, 0);
 
     state = nil; tick = nil;
-    end(); // still has `tidy` waiting: turning off must cancel it
+    settle(); end(); // still has `tidy` and the look after a scroll waiting: turning off must cancel them
     CHECK(cylinder_stop_in_session(), "turns off"); spin(.5);
     int left = 0; for (UIView *l in gFolder.iconListViews) { left += l.layer.animationKeys.count + (l.layer.speed != 1) + (l.layer.timeOffset != 0); for (UIView *v in l.subviews) left += v.layer.animationKeys.count + ([v.layer valueForKey:@"cylKey"] != nil); }
     CHECK(left == 0 && gFolder.iconVisibilityHandling == 1 && ![gScroll.layer valueForKey:@"cylState"], "leaves nothing behind (%d)", left);
@@ -181,9 +189,9 @@ static void test_changes(SBIconListView *p0)
     }
     own.allowsEdgeAntialiasing = NO;
 
-    // What 2.0.10 left in SpringBoard had one thing fewer in its state.
+    // What 2.0.10 left in SpringBoard had two things fewer in its state.
     cylinder_apply_in_session(@"Wave"); spin(.5);
-    [[gScroll.layer valueForKey:@"cylState"] removeLastObject];
+    for (int i = 0; i < 2; i++) [[gScroll.layer valueForKey:@"cylState"] removeLastObject];
     CHECK(cylinder_stop_in_session() && ![gScroll.layer valueForKey:@"cylState"] && p0.layer.speed == 1, "removes the effect an older Cyanide installed");
 }
 
@@ -234,7 +242,7 @@ static void test(void)
         CHECK(back < .02, "never shows its back (opacity there %.3f)", back);
         CHECK(worst < 2.0 && worstAlpha < .05,   // straight lines between keyframes
               "follows the finger (largest error %.3f, opacity %.4f)", worst, worstAlpha);
-        gScroll.contentOffset = CGPointMake(2 * W, 0); end(); spin(.05);
+        gScroll.contentOffset = CGPointMake(2 * W, 0); settle();
         CHECK(p1.layer.speed == 1 && p1.layer.timeOffset > 1e6 && CATransform3DIsIdentity(shown(p1).transform) && CATransform3DIsIdentity(shown(p1.subviews[8]).transform), "settles");
         gScroll.contentOffset = CGPointMake(W, 0);
     }
@@ -252,7 +260,7 @@ static void test(void)
         int moved = 0;
         for (UIView *v in [@[p0, p1] arrayByAddingObjectsFromArray:[p0.subviews arrayByAddingObjectsFromArray:p1.subviews]])
             moved += !CATransform3DIsIdentity(shown(v).transform) || shown(v).opacity < .99;
-        gScroll.contentOffset = CGPointMake(2 * W, 0); end(); spin(.02);
+        gScroll.contentOffset = CGPointMake(2 * W, 0); settle();
         bool settled = p1.layer.speed == 1 && CATransform3DIsIdentity(shown(p1).transform) && CATransform3DIsIdentity(shown(p1.subviews[8]).transform);
         gScroll.contentOffset = CGPointMake(W, 0);
         CHECK(ok && still && moved && settled, "%s: %d layers move, %d calls, %.0f ms", scripts[e].UTF8String, moved, calls, ms);

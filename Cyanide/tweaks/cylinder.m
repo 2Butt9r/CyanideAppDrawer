@@ -21,9 +21,12 @@
 //            moved and before the frame is committed, so it is never late
 //    wake    a swipe begins: gives icons near the screen that are new or have
 //            moved their animation, stops the page layers, turns the link on
-//    settle  a scroll ends on a page: lets the page layers run again and turns
-//            the link off. Their clock is moved far past every baked animation,
-//            so those do nothing at rest, whatever the uptime is.
+//    settle  a scroll ends: once the run loop is out of its tracking mode, and
+//            if a page is in place then, lets the page layers run again and
+//            turns the link off. Their clock is moved far past every baked
+//            animation, so those do nothing at rest, whatever the uptime is.
+//            Not at once: a quick flick begins and ends its drag in one event,
+//            with the page still in place, and only then starts to move.
 //    tidy    a moment after that, if no swipe has begun: looks at the icons of
 //            every page, so a swipe has only its neighbours to look at. This
 //            took most of a 120 Hz frame on a home screen with many pages.
@@ -66,6 +69,8 @@
 #define CYL_CHUNK 16384
 // Seconds from the end of a swipe to `tidy`.
 #define CYL_TIDY_DELAY 0.3
+// Seconds from the end of a scroll to a look whether it is over.
+#define CYL_SETTLE_DELAY 0.1
 // How many layers deep an icon's edges are smoothed.
 #define CYL_SMOOTH_DEPTH 6
 
@@ -78,7 +83,7 @@
 // Cell numbers.
 enum { C_RUN, C_PAGES, C_X, C_ENUM, C_LAYER, C_KEY, C_ANIM, C_TODO, C_LEVEL, C_ROUGH, C_COUNT };
 // Places in the state array.
-enum { S_KEEP, S_WAKE, S_START, S_SETTLE, S_LINK, S_HANDLING, S_TIDY, S_COUNT };
+enum { S_KEEP, S_WAKE, S_START, S_SETTLE, S_LINK, S_HANDLING, S_TIDY, S_FINISH, S_COUNT };
 
 // The effects in a setting, one per line, without any that don't exist.
 static NSArray<NSString *> *cyl_chosen(NSString *setting)
@@ -709,8 +714,11 @@ static bool cyl_remove(const CylHome *home)
     }
     cyl_main(item[S_LINK], "setEnabled:", 0, 0);
     ok = ok && r_last_main_ok();
-    if (item[S_TIDY]) {
-        cyl_main(r_class("NSObject"), "cancelPreviousPerformRequestsWithTarget:", item[S_TIDY], 0);
+    // Waiting for the end of a swipe first: it would order the tidying.
+    const uint64_t waiting[] = { item[S_FINISH], item[S_TIDY] };
+    for (int i = 0; i < 2; i++) {
+        if (!waiting[i]) continue;
+        cyl_main(r_class("NSObject"), "cancelPreviousPerformRequestsWithTarget:", waiting[i], 0);
         ok = ok && r_last_main_ok();
     }
     if (!ok) return false;
@@ -740,10 +748,26 @@ static bool cyl_remove(const CylHome *home)
     return ok;
 }
 
-// The invocation lists. Fills wake, start and settle, bind and tidy.
+// Runs `inv` after `delay`, in the run loop's default mode: never while a finger
+// is down or a page still moves after a swipe.
+static uint64_t cyl_later(CylBuild *b, uint64_t inv, double delay)
+{
+    uint64_t later = cyl_inv(b, inv, "performSelector:withObject:afterDelay:", "v@::@d", b->invoke, 0);
+    uint64_t bits;
+    memcpy(&bits, &delay, sizeof(bits));
+    cyl_argument(b, later, 4, bits);
+    return later;
+}
+
+static uint64_t cyl_not_yet(CylBuild *b, uint64_t inv)
+{
+    return cyl_inv(b, r_class("NSObject"), "cancelPreviousPerformRequestsWithTarget:", "v@:@", inv, 0);
+}
+
+// The invocation lists. Fills wake, start and settle, bind, tidy and finish.
 static void cyl_build_lists(CylBuild *b, const CylHome *home, uint64_t table, uint64_t link, uint64_t tick,
                             uint64_t tickSet, double width, bool perIcon, bool tilts, uint64_t out[3],
-                            uint64_t *bind, uint64_t *tidy)
+                            uint64_t *bind, uint64_t *tidy, uint64_t *finish)
 {
     const uint64_t layer = home->layer;
     uint64_t valueForKeyPath = 0;
@@ -809,13 +833,7 @@ static void cyl_build_lists(CylBuild *b, const CylHome *home, uint64_t table, ui
     cyl_add(b, tidyList, binds[0]);
     if (tilts) cyl_add_smooth(b, tidyList, layer);
     *tidy = cyl_run(b, tidyList);
-    // In the run loop's default mode, so never while a finger is down.
-    uint64_t later = cyl_inv(b, *tidy, "performSelector:withObject:afterDelay:", "v@::@d", b->invoke, 0);
-    const double delay = CYL_TIDY_DELAY;
-    uint64_t delayBits;
-    memcpy(&delayBits, &delay, sizeof(delayBits));
-    cyl_argument(b, later, 4, delayBits);
-    uint64_t notYet = cyl_inv(b, r_class("NSObject"), "cancelPreviousPerformRequestsWithTarget:", "v@:@", *tidy, 0);
+    uint64_t later = cyl_later(b, *tidy, CYL_TIDY_DELAY), notYet = cyl_not_yet(b, *tidy);
 
     // --- start ---
     uint64_t start = cyl_list(b);
@@ -857,13 +875,16 @@ static void cyl_build_lists(CylBuild *b, const CylHome *home, uint64_t table, ui
     NSString *fits = [NSString stringWithFormat:@"bounds.#size.width > %.6f AND bounds.#size.width < %.6f", width - 0.5, width + 0.5];
     // A swipe is announced twice when it starts and up to three times when it
     // ends; only the first of each has work to do.
-    uint64_t wake = cyl_list(b), wakeOnce = cyl_list(b), settle = cyl_list(b);
+    uint64_t wake = cyl_list(b), wakeOnce = cyl_list(b), settle = cyl_list(b), over = cyl_list(b);
     cyl_add_if(b, wake, layer, fits, "cylStart");
     cyl_add_if(b, wakeOnce, layer, [fits stringByAppendingString:@" AND cylOn != 1"], "cylStart");
     NSString *onPage = [NSString stringWithFormat:
         @"cylOn == 1 AND ((bounds.origin.x / %.6f - floor:(bounds.origin.x / %.6f)) < 0.001 OR (bounds.origin.x / %.6f - floor:(bounds.origin.x / %.6f)) > 0.999)",
         width, width, width, width];
-    cyl_add_if(b, settle, layer, onPage, "cylStop");
+    cyl_add_if(b, over, layer, onPage, "cylStop");
+    *finish = cyl_run(b, over);
+    cyl_add(b, settle, cyl_not_yet(b, *finish));
+    cyl_add(b, settle, cyl_later(b, *finish, CYL_SETTLE_DELAY));
     out[0] = cyl_run(b, wake);
     out[1] = cyl_run(b, wakeOnce);   // for notifications of any sender
     out[2] = cyl_run(b, settle);
@@ -912,8 +933,8 @@ static bool cyl_install(const CylHome *home, NSDictionary *table, double width, 
     // Only after it has an action, or UIKit raises.
     cyl_main(link, "setRequiresContinuousUpdates:", 1, 0);
 
-    uint64_t runs[3] = {0}, bind = 0, tidy = 0;
-    cyl_build_lists(b, home, remoteTable, link, tick, tickSet, width, perIcon, tilts, runs, &bind, &tidy);
+    uint64_t runs[3] = {0}, bind = 0, tidy = 0, finish = 0;
+    cyl_build_lists(b, home, remoteTable, link, tick, tickSet, width, perIcon, tilts, runs, &bind, &tidy, &finish);
 
     uint64_t state = b->failed ? 0 : cyl_send(r_class("NSMutableArray"), "new", 0, 0);
     if (!r_is_objc_ptr(state)) b->failed = true;
@@ -927,6 +948,7 @@ static bool cyl_install(const CylHome *home, NSDictionary *table, double width, 
     const uint64_t items[S_COUNT] = {
         [S_KEEP] = b->keep, [S_WAKE] = runs[0], [S_START] = runs[1], [S_SETTLE] = runs[2],
         [S_LINK] = link, [S_HANDLING] = cyl_number((double)handling), [S_TIDY] = tidy,
+        [S_FINISH] = finish,
     };
     for (int i = 0; i < S_COUNT; i++) cyl_send(state, "addObject:", items[i], 0);
     bool ok = cyl_send(state, "count", 0, 0) == S_COUNT && cyl_set(home->layer, CYL_STATE, state);
@@ -941,7 +963,7 @@ static bool cyl_install(const CylHome *home, NSDictionary *table, double width, 
         uint64_t todo = cyl_get(home->layer, "cylTodo");
         if (cyl_send(todo, "count", 0, 0) == 0) break;
     }
-    ok = ok && cyl_invoke(tidy) && cyl_invoke(runs[2]);
+    ok = ok && cyl_invoke(tidy) && cyl_invoke(finish);
 
     const struct { const char *name; uint64_t run, object; } events[] = {
         { "_UIScrollViewWillBeginDraggingNotification",      runs[0], home->scrollView },
