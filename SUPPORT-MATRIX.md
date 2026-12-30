@@ -9,7 +9,7 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
 | Supported | 129 | 36 |
-| Experimental | 47 | 34 |
+| Experimental | 74 | 50 |
 | Beta: file tools | 158 | 34 |
 | Blocked: beta without profile | 226 | 34 |
 | Blocked: no ANE carrier plan | 4 | 4 |
@@ -51,10 +51,17 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | 1be74162 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 0225a7b5 (2 models) | no |
 | iPad Air 5 | iPad13,17 | M1 | Supported | bf2d964f (2 models) | yes |
+| iPad Air (4th generation) | iPad13,1 | A14 | Experimental | 66379122 (1 model) | no |
+| iPad mini (A17 Pro) | iPad16,1 | A17 Pro | Experimental | a2c56100 (1 model) | no |
+| iPad Pro 11-inch (M5) | iPad17,1 | M5 | Experimental | 65a477ef (1 model) | no |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | 47505609 (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | 47505609 (4 models) | no |
+| iPad Pro 11-inch (4th generation) | iPad14,3 | M2 | Experimental | 72894b15 (1 model) | no |
+| iPad Air 11-inch (M3) | iPad15,3 | M3 | Experimental | 946ff385 (1 model) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | 47505609 (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | 47505609 (4 models) | no |
+| iPad Pro 11-inch (3rd generation) | iPad13,5 | M1 | Experimental | d4833e16 (1 model) | no |
+| iPad Pro 13-inch (M4) | iPad16,5 | M4 | Experimental | e1518e1d (1 model) | no |
 | iPad Air 5 | iPad13,16 | M1 | Experimental | bf2d964f (2 models) | no |
 
 ### iOS 27.0 RC (`24A435`)
@@ -90,6 +97,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone SE (3rd generation) | iPhone14,6 | A15 | Experimental | 3eff9377 (1 model) | no |
 | iPhone 14 | iPhone14,7 | A15 | Experimental | 018e3b06 (2 models) | no |
 | iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Experimental | a67e89ac (2 models) | no |
+| iPad Air 11-inch (M2) | iPad14,8 | M2 | Experimental | 65d43236 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Experimental | 018e3b06 (2 models) | no |
 | iPhone 11 | iPhone12,1 | A13 | Blocked: no ANE carrier plan | fdaf5ccc (1 model) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
@@ -135,8 +143,19 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | db2e20b3 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | c28f4fc9 (2 models) | no |
 | iPad Air 5 | iPad13,17 | M1 | Supported | a89069cb (2 models) | yes |
+| iPad (9th generation) | iPad12,1 | A13 | Experimental | b05907a1 (1 model) | no |
+| iPad mini (6th generation) | iPad14,1 | A15 | Experimental | c9e98916 (1 model) | no |
+| iPad Pro 11-inch (M5) | iPad17,1 | M5 | Experimental | 38e6d9fa (1 model) | no |
+| iPad Pro 11-inch (M4) | iPad16,3 | M4 | Experimental | c4f690dc (2 models) | no |
+| iPad Pro 11-inch (3rd generation) | iPad13,4 | M1 | Experimental | d6715b58 (3 models) | no |
 | iPad Pro 12.9-inch (6th generation) | iPad14,5 | M2 | Experimental | 9bb7bb12 (1 model) | no |
+| iPad Pro 12.9-inch (5th generation) | iPad13,6 | M1 | Experimental | d6715b58 (3 models) | no |
+| iPad Pro 13-inch (M4) | iPad16,6 | M4 | Experimental | c4f690dc (2 models) | no |
+| iPad (A16) | iPad15,7 | A16 | Experimental | 1a7a9f4b (1 model) | no |
+| iPad Pro 12.9-inch (5th generation) | iPad13,8 | M1 | Experimental | d6715b58 (3 models) | no |
+| iPad Air 11-inch (M2) | iPad14,8 | M2 | Experimental | cfedf802 (1 model) | no |
 | iPad Air 5 | iPad13,16 | M1 | Experimental | a89069cb (2 models) | no |
+| iPad (10th generation) | iPad13,18 | A14 | Experimental | 03c2bad0 (1 model) | no |
 
 ### iOS 27.1 (`24A94232`)
 
@@ -149,6 +168,13 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | Device | Model | Chip | Status | Kernel group | Tested |
 | --- | --- | --- | --- | --- | --- |
 | iPhone Duo | iPhone19,4 | A20 Pro | Supported | cfd0dad7 (1 model) | no |
+
+### iOS 27.1 (`24B115`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPhone 15 Pro Max | iPhone16,2 | A17 Pro | Experimental | acc820ae (1 model) | no |
+| iPhone 16 Pro Max | iPhone17,2 | A18 Pro | Experimental | 56789572 (1 model) | no |
 
 ### iOS 27.2 (`24B119`)
 
@@ -188,6 +214,13 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone 12 | iPhone13,2 | A14 | Experimental | 5edba8ba (4 models) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | 5edba8ba (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | 5edba8ba (4 models) | no |
+| iPad (A16) | iPad15,7 | A16 | Experimental | 0ed8204d (1 model) | no |
+
+### iOS 27.2 (`24B91020`)
+
+| Device | Model | Chip | Status | Kernel group | Tested |
+| --- | --- | --- | --- | --- | --- |
+| iPhone Duo | iPhone19,4 | A20 Pro | Experimental | 13f15d95 (1 model) | no |
 
 ### iOS 27.2.1 (`24B156`)
 
@@ -223,12 +256,16 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone 18 Pro Max | iPhone19,7 | A20 | Supported | 61c13ee6 (3 models) | no |
 | iPhone SE (2020) | iPhone12,8 | A13 | Supported | 5d69eb50 (1 model) | no |
 | iPhone 14 Plus | iPhone14,8 | A15 | Supported | 3bdfeb70 (2 models) | no |
+| iPad (9th generation) | iPad12,1 | A13 | Experimental | 19a5fc8c (1 model) | no |
 | iPad mini (A17 Pro) | iPad16,1 | A17 Pro | Experimental | a7dc6ed0 (1 model) | no |
 | iPad Pro 11-inch (M5) | iPad17,1 | M5 | Experimental | 26766ede (1 model) | no |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | 2f50ac8d (4 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | 2f50ac8d (4 models) | no |
+| iPad Pro 11-inch (M4) | iPad16,3 | M4 | Experimental | 44577280 (1 model) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | 2f50ac8d (4 models) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | 2f50ac8d (4 models) | no |
+| iPad (A16) | iPad15,7 | A16 | Experimental | 348c924b (1 model) | no |
+| iPad (10th generation) | iPad13,18 | A14 | Experimental | 932bb799 (1 model) | no |
 
 ### iOS 27.2.1 (`24B91034`)
 
