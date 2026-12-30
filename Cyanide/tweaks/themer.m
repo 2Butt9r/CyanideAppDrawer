@@ -217,6 +217,24 @@ static uint64_t themer_lookup_cached(const char *bundle)
     return 0;
 }
 
+// The theme's image for an app. A sideloaded copy carries its team ID at the
+// end (com.app.name.AB12CD34EF) and gets the icon of the original app.
+static NSData *themer_theme_data_for_bundle(NSDictionary<NSString *, NSData *> *data, NSString *bundle)
+{
+    if (!bundle.length) return nil;
+    NSData *exact = data[bundle];
+    if (exact || bundle.length < 12) return exact;
+    NSUInteger dot = bundle.length - 11;
+    if ([bundle characterAtIndex:dot] != '.') return nil;
+    bool digit = false;
+    for (NSUInteger i = dot + 1; i < bundle.length; i++) {
+        unichar c = [bundle characterAtIndex:i];
+        if (c >= '0' && c <= '9') digit = true;
+        else if (c < 'A' || c > 'Z') return nil;
+    }
+    return digit ? data[[bundle substringToIndex:dot]] : nil;
+}
+
 static ThemerEntry *themer_lookup_entry(const char *bundle)
 {
     if (!bundle || !bundle[0]) return NULL;
@@ -1496,13 +1514,16 @@ static bool themer_iconview_is_done(uint64_t iconView,
     if (!image) {
         // Not in the theme: right as long as no recycled image is left on it.
         NSString *key = [NSString stringWithUTF8String:bundle];
-        return shown == 0 && key && !dataByBundle[key];
+        return shown == 0 && key && !themer_theme_data_for_bundle(dataByBundle, key);
     }
     if (shown != image) return false;
     uint64_t inner = themer_icon_image_view_for_iconview(iconView);
     return inner && r_responds_main(inner, "displayedImage") &&
            r_msg2_main(inner, "displayedImage", 0, 0, 0, 0) == image && r_last_main_ok();
 }
+
+// Icons the theme has an image for that could not be changed.
+static int gThemerFailedIcons = 0;
 
 // done: NULL = repaint every icon; otherwise skip and count the finished ones.
 static int themer_iter_iconviews(uint64_t listView,
@@ -1561,10 +1582,11 @@ static int themer_iter_iconviews(uint64_t listView,
             themer_clear_dynamic_overlay(v);
             themer_clear_visible_override(v);
             if (gThemerLogBudget > 0) {
-                char ivCls[96] = {0};
+                char ivCls[96] = {0}, iconCls[96] = {0};
                 themer_read_class_name(v, ivCls, sizeof(ivCls));
-                printf("[THEMER]   bundle read failed iconView=0x%llx class=%s\n",
-                       (unsigned long long)v, ivCls);
+                themer_read_class_name(r_msg2_main(v, "icon", 0, 0, 0, 0), iconCls, sizeof(iconCls));
+                printf("[THEMER]   not an app icon, or no bundle ID: iconView=0x%llx class=%s icon=%s\n",
+                       (unsigned long long)v, ivCls, iconCls[0] ? iconCls : "none");
                 gThemerLogBudget--;
             }
             continue;
@@ -1584,7 +1606,7 @@ static int themer_iter_iconviews(uint64_t listView,
         uint64_t image = themer_lookup_cached(bundle);
         if (!image) {
             NSString *key = [NSString stringWithUTF8String:bundle];
-            NSData *pngBytes = key ? dataByBundle[key] : nil;
+            NSData *pngBytes = themer_theme_data_for_bundle(dataByBundle, key);
             if (!pngBytes) {
                 themer_clear_dynamic_overlay(v);
                 themer_clear_visible_override(v);
@@ -1601,6 +1623,7 @@ static int themer_iter_iconviews(uint64_t listView,
                 themer_clear_dynamic_overlay(v);
                 themer_clear_visible_override(v);
                 if (misses) (*misses)++;
+                gThemerFailedIcons++;
                 continue;
             }
             if (!themer_cache_image(bundle, image)) {
@@ -1608,6 +1631,7 @@ static int themer_iter_iconviews(uint64_t listView,
                 themer_clear_dynamic_overlay(v);
                 themer_clear_visible_override(v);
                 if (misses) (*misses)++;
+                gThemerFailedIcons++;
                 continue;
             }
             if (gThemerLogBudget > 0) {
@@ -1680,6 +1704,7 @@ static int themer_iter_iconviews(uint64_t listView,
             }
         } else {
             if (misses) (*misses)++;
+            gThemerFailedIcons++;
             if (gThemerLogBudget > 0) {
                 printf("[THEMER] no rung stuck bundle=%s iconView=0x%llx\n",
                        bundle, (unsigned long long)v);
@@ -2225,6 +2250,8 @@ bool themer_repaint_page_in_session(uint64_t pageListView)
     return applied > 0 || done > 0;
 }
 
+static bool themer_unthem_model_icon(const char *bundle);
+
 // Cached remote images belong to the theme bytes they were built from. When a
 // different theme is applied while the tweak stays enabled, release and drop
 // every entry whose bytes changed or that the new theme no longer has, so a
@@ -2239,13 +2266,16 @@ static int themer_drop_stale_cache_entries(NSDictionary<NSString *, NSData *> *p
     for (int i = 0; i < gThemerCacheCount; i++) {
         ThemerEntry *e = &gThemerCache[i];
         NSString *key = e->bundle[0] ? [NSString stringWithUTF8String:e->bundle] : nil;
-        NSData *oldBytes = key ? previous[key] : nil;
-        NSData *newBytes = key ? next[key] : nil;
+        NSData *oldBytes = themer_theme_data_for_bundle(previous, key);
+        NSData *newBytes = themer_theme_data_for_bundle(next, key);
         if (oldBytes && newBytes && [oldBytes isEqualToData:newBytes]) {
             if (kept != i) gThemerCache[kept] = *e;
             kept++;
             continue;
         }
+        // A sideloaded copy isn't in the theme by name, so
+        // themer_unthem_removed_bundles would miss it.
+        if (key && !newBytes && !previous[key]) (void)themer_unthem_model_icon(e->bundle);
         if (r_is_objc_ptr(e->image))
             r_msg2(e->image, "release", 0, 0, 0, 0);
         if (r_is_objc_ptr(e->dataSource))
@@ -2430,10 +2460,12 @@ bool themer_apply_data_in_session(NSDictionary<NSString *, NSData *> *imageDataB
                (unsigned long)kThemerBulkModelGraftCap);
     }
     int applied = 0;
+    gThemerFailedIcons = 0;
     for (int i = 0; i < nlv; i++) {
         applied += themer_iter_iconviews(lvs[i], imageDataByBundle, iconViewCls,
                                          rungHits, &misses, NULL);
     }
+    bool reachable = r_last_main_ok();
 
     r_settle_us(prevSettle);
     uint64_t elapsedUS = themer_now_us() - startUS;
@@ -2443,7 +2475,13 @@ bool themer_apply_data_in_session(NSDictionary<NSString *, NSData *> *imageDataB
            gThemerCacheCount,
            (unsigned long long)(elapsedUS / 1000ULL),
            kThemerApplySettleUS);
-    return applied > 0;
+    if (applied > 0) return true;
+    if (gThemerFailedIcons > 0 || !reachable) return false;
+    // The icons showing now may all be folders, bookmarks or apps the theme
+    // doesn't have. That is no failure: the live pass themes other pages and
+    // folders as they open.
+    log_user("[SBL] No icon showing right now is in this theme. Open another page or a folder to see its icons change.\n");
+    return true;
 }
 
 bool themer_apply_in_session(const char *themePath)

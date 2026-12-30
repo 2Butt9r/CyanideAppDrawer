@@ -4960,6 +4960,8 @@ user %.3f s · system %.3f s</key>
 		<string>定位服务正在更改中。</string>
 		<key>Cyanide is closing from the previous run. Try again in a few seconds.</key>
 		<string>Cyanide 正在结束上一次运行。请过几秒再试。</string>
+		<key>Cyanide can't get kernel access on this model with this iOS version yet. Trying again won't help. Nothing was changed.</key>
+		<string>Cyanide 目前还无法在此机型的这个 iOS 版本上获得内核访问权限。重试也无济于事。未作任何更改。</string>
 		<key>Failed: kernel primitives were not acquired. Please try running chain again.</key>
 		<string>失败：未能获得内核原语。请重新运行漏洞利用链。</string>
 		<key>KASLR recovery failed. Restart your device, then run Terminus again.</key>

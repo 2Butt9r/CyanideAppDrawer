@@ -649,6 +649,9 @@ static NSString * const kSettingsFastLockXLiteRetryInterval = @"FastLockXLiteRet
 // so the two can never drift apart.
 NSString * const kSettingsRunKRWFailedMessage =
     @"Failed: kernel primitives were not acquired. Please try running chain again.";
+// Trying again can't help here, so this one is never retried.
+static NSString * const kSettingsRunBuildNotReadyMessage =
+    @"Cyanide can't get kernel access on this model with this iOS version yet. Trying again won't help. Nothing was changed.";
 static NSString *settings_springboard_unsupported_message(void)
 {
     if (terminus_backend_file_tools_only())
@@ -11082,6 +11085,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 if (!settings_ensure_kexploit()) {
                     if (terminus_backend_kaslr_restart_required()) {
                         runCompletionMessage = kSettingsRunKASLRFailedMessage;
+                    } else if (terminus_backend_build_not_ready()) {
+                        runCompletionMessage = kSettingsRunBuildNotReadyMessage;
                     } else {
                         runCompletionMessage = terminus_backend_needs_restart()
                             ? kSettingsRunNeedsRestartMessage : kSettingsRunKRWFailedMessage;

@@ -16,7 +16,7 @@ uint64_t r_msg2_main(uint64_t o, const char *s, uint64_t a, uint64_t b, uint64_t
 bool themer_lookup_icon_bundle(uint64_t i, char *b, size_t n) { if (!known) return false; strlcpy(b, known, n); return true; }
 uint64_t themer_lookup_cached(const char *b) { return !strcmp(b, "a.app") ? IMG : 0; }
 uint64_t themer_icon_image_view_for_iconview(uint64_t v) { return INNER; }
-''' + fn(T, "static bool themer_prefers_view_level_overlay(") + fn(T, "static bool themer_iconview_is_done(") + r'''
+''' + fn(T, "static bool themer_prefers_view_level_overlay(") + fn(T, "static NSData *themer_theme_data_for_bundle(") + fn(T, "static bool themer_iconview_is_done(") + r'''
 int main(void) { @autoreleasepool { NSDictionary *d = @{@"a.app": NSData.data, @"failed.app": NSData.data};
 #define DONE themer_iconview_is_done(VIEW, d)
     assert(!DONE); over = IMG; assert(!DONE); shown = IMG; assert(DONE);          // both must show the theme
@@ -24,7 +24,11 @@ int main(void) { @autoreleasepool { NSDictionary *d = @{@"a.app": NSData.data, @
     over = IMG; ok = false; assert(!DONE); ok = true; icon = 0; assert(!DONE); icon = ICON;
     known = NULL; assert(!DONE); known = "com.apple.mobiletimer"; assert(!DONE);  // Clock redraws itself
     known = "stock.app"; assert(!DONE); over = 0; assert(DONE);                  // not in the theme, nothing left over
-    known = "failed.app"; assert(!DONE); puts("done check ok"); } }
+    known = "failed.app"; assert(!DONE);
+    known = "failed.app.AB12CD34EF"; assert(!DONE);                              // a sideloaded copy is in the theme too
+#define HAS(b) (themer_theme_data_for_bundle(d, b) != nil)
+    assert(HAS(@"a.app") && HAS(@"a.app.XFB567J6A6") && !HAS(@"b.app.XFB567J6A6") && !HAS(nil) && !HAS(@""));
+    assert(!HAS(@"a.app.CALCULATOR") && !HAS(@"a.app.xfb567j6a6") && !HAS(@"a.app.XFB567J6A") && !HAS(@".XFB567J6A6")); puts("done check ok"); } }
 '''
 with tempfile.TemporaryDirectory() as t:
     t = pathlib.Path(t); (t / "m.m").write_text(SRC)
@@ -36,6 +40,9 @@ restore = fn(T, "bool themer_restore_stock_in_session(void)")
 assert restore.index("themer_unthem_model_icon(") < restore.index("themer_clear_visible_override(v)")   # views ask their icon
 cached = fn(T, "static int themer_repaint_cached_iconviews(")
 assert cached.index("overrideRead == image && displayedRead == image") < cached.index("if (!dynamicOverlay) themer_clear_visible_override(v);")
+apply = fn(T, "bool themer_apply_data_in_session(")      # no match on this page keeps the session; a failed icon doesn't
+assert apply.index("if (applied > 0) return true;") < apply.index("if (gThemerFailedIcons > 0 || !reachable) return false;") < apply.rindex("return true;")
+assert fn(T, "static int themer_iter_iconviews(").count("gThemerFailedIcons++;") == 3
 loop = fn(S, "static void settings_start_themer_live_loop(void)\n{")
 assert "themer_repaint_page_in_session(token)" in loop and "bool again = token != 0 &&" in loop
 print("snowboard lite ok")

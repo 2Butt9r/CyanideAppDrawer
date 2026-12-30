@@ -13,7 +13,6 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = (ROOT / "Cyanide/tweaks/cylinder.m").read_text()
-SOURCE = pathlib.Path(__file__).with_name("find_test.m")
 
 
 def body(text, signature):
@@ -67,8 +66,7 @@ class CylinderDuoTests(unittest.TestCase):
 
 
 class CylinderDuoCompiledTests(unittest.TestCase):
-    @unittest.skipUnless(sys.platform == "darwin", "needs Mac Catalyst")
-    def test_two_display_homes_are_found_without_duplicates(self):
+    def run_source(self, name):
         sdk = subprocess.check_output(
             ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True
         ).strip()
@@ -88,7 +86,7 @@ class CylinderDuoCompiledTests(unittest.TestCase):
                     "-framework", "QuartzCore",
                     "-framework", "Foundation",
                     "-framework", "CoreGraphics",
-                    str(SOURCE), "-o", str(exe),
+                    str(pathlib.Path(__file__).with_name(name)), "-o", str(exe),
                 ],
                 check=True,
                 capture_output=True,
@@ -96,9 +94,27 @@ class CylinderDuoCompiledTests(unittest.TestCase):
             )
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + "\n" + run.stderr)
-            self.assertIn("found both display home screens", run.stdout)
-            self.assertIn("inner home keeps its own screen height", run.stdout)
-            self.assertIn("main-controller fallback still works", run.stdout)
+            return run.stdout
+
+    @unittest.skipUnless(sys.platform == "darwin", "needs Mac Catalyst")
+    def test_two_display_homes_are_found_without_duplicates(self):
+        out = self.run_source("find_test.m")
+        self.assertIn("found both display home screens", out)
+        self.assertIn("inner home keeps its own screen height", out)
+        self.assertIn("main-controller fallback still works", out)
+
+    @unittest.skipUnless(sys.platform == "darwin", "needs Mac Catalyst")
+    def test_effects_wait_while_a_page_crosses_a_two_page_screen(self):
+        out = self.run_source("side_by_side_test.m")
+        self.assertIn("Duo: two pages, half a screen a turn", out)
+        self.assertEqual(out.count("waits from the right half to the left"), 3)
+
+    @unittest.skipUnless(sys.platform == "darwin", "needs Mac Catalyst")
+    def test_no_effect_starts_while_icons_are_edited(self):
+        out = self.run_source("editing_test.m")
+        self.assertEqual(out.count("no effect while editing"), 2)
+        self.assertEqual(out.count("an effect after it"), 2)
+        self.assertEqual(out.count("a swipe that began lets go"), 4)
 
 
 if __name__ == "__main__":
