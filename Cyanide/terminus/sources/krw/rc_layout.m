@@ -55,6 +55,12 @@ static BOOL RCKernelUsesMTE(void)
 {
     KRWDuoRemoteCallTarget target = KRWDuoRemoteCallCurrentTarget();
     return target != KRWDuoRemoteCallTarget24A446M1 &&
+        /* FULL-MATRIX-MTE begin */
+        target != KRWDuoRemoteCallTarget24A435iPad13_10 &&
+        target != KRWDuoRemoteCallTarget24A435iPad13_16 &&
+        target != KRWDuoRemoteCallTarget24B115iPad13_10 &&
+        target != KRWDuoRemoteCallTarget24B115iPad13_16 &&
+        /* FULL-MATRIX-MTE end */
         target != KRWDuoRemoteCallTarget24A446iPad13_4 &&
         target != KRWDuoRemoteCallTarget24A437iPad13_5 &&
         target != KRWDuoRemoteCallTarget24A446iPad13_6 &&

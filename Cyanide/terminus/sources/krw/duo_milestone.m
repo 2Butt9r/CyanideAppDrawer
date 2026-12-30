@@ -138,6 +138,14 @@ BOOL TerminusDuoCleanupReopenSuffices(void) {
  * 0x43b4d965fc689380 -> 39-bit 0xffffffe5fc689380 (valid), 42-bit 0x165fc689380. */
 static BOOL RCIsOldKernelVALayout(void) {
     KRWDuoRemoteCallTarget target = KRWDuoRemoteCallCurrentTarget();
+    /* FULL-MATRIX-VA39 begin */
+    if (target == KRWDuoRemoteCallTarget24A435iPad13_1 || target == KRWDuoRemoteCallTarget24A435iPad13_18 || target == KRWDuoRemoteCallTarget24A435iPad14_1 || target == KRWDuoRemoteCallTarget24A435iPad15_3 || target == KRWDuoRemoteCallTarget24A435iPad15_7
+        || target == KRWDuoRemoteCallTarget24A435iPad15_8 || target == KRWDuoRemoteCallTarget24A435iPad16_1 || target == KRWDuoRemoteCallTarget24B115A13iPhone12_1 || target == KRWDuoRemoteCallTarget24B115A13iPhone12_3 || target == KRWDuoRemoteCallTarget24B115A13iPhone12_8
+        || target == KRWDuoRemoteCallTarget24B115iPad12_1 || target == KRWDuoRemoteCallTarget24B115iPad13_1 || target == KRWDuoRemoteCallTarget24B115iPad13_18 || target == KRWDuoRemoteCallTarget24B115iPad14_1 || target == KRWDuoRemoteCallTarget24B115iPad15_3
+        || target == KRWDuoRemoteCallTarget24B115iPad15_7 || target == KRWDuoRemoteCallTarget24B115iPad15_8 || target == KRWDuoRemoteCallTarget24B115iPad16_1 || target == KRWDuoRemoteCallTarget24B115iPhone13_1 || target == KRWDuoRemoteCallTarget24B115iPhone14_2
+        || target == KRWDuoRemoteCallTarget24B115iPhone14_6 || target == KRWDuoRemoteCallTarget24B115iPhone14_7 || target == KRWDuoRemoteCallTarget24B115iPhone15_2 || target == KRWDuoRemoteCallTarget24B115iPhone15_4 || target == KRWDuoRemoteCallTarget24B115iPhone17_3
+        || target == KRWDuoRemoteCallTarget24B115iPhone17_5) return YES;
+    /* FULL-MATRIX-VA39 end */
     /* iPhone17,5 from Terminus PR #13, iPhone14,2 from PR #22: both are
      * 39-bit 0xfffffff... kernels like iPhone16,2. */
     return target == KRWDuoRemoteCallTarget24A446H18Phone16 ||
@@ -934,7 +942,35 @@ static void RCDeriveProcTaskOffset(uint64_t proc) {
     /* iPhone14,2 (Terminus PR #22), iPhone15,4 (PR #51), the iPhone 14 Pro
      * models and the A14/H13 row also ship proc_task = 0. */
     KRWDuoRemoteCallTarget target = KRWDuoRemoteCallCurrentTarget();
-    if ((target != KRWDuoRemoteCallTarget24A446H18Phone16 &&
+    if ((/* FULL-MATRIX-PT begin */
+             target != KRWDuoRemoteCallTarget24A435iPad13_1 &&
+             target != KRWDuoRemoteCallTarget24A435iPad13_10 &&
+             target != KRWDuoRemoteCallTarget24A435iPad13_16 &&
+             target != KRWDuoRemoteCallTarget24A435iPad13_18 &&
+             target != KRWDuoRemoteCallTarget24A435iPad14_1 &&
+             target != KRWDuoRemoteCallTarget24A435iPad14_10 &&
+             target != KRWDuoRemoteCallTarget24A435iPad14_3 &&
+             target != KRWDuoRemoteCallTarget24A435iPad15_3 &&
+             target != KRWDuoRemoteCallTarget24A435iPad15_7 &&
+             target != KRWDuoRemoteCallTarget24A435iPad15_8 &&
+             target != KRWDuoRemoteCallTarget24B115iPad13_1 &&
+             target != KRWDuoRemoteCallTarget24B115iPad13_10 &&
+             target != KRWDuoRemoteCallTarget24B115iPad13_16 &&
+             target != KRWDuoRemoteCallTarget24B115iPad13_18 &&
+             target != KRWDuoRemoteCallTarget24B115iPad14_1 &&
+             target != KRWDuoRemoteCallTarget24B115iPad14_10 &&
+             target != KRWDuoRemoteCallTarget24B115iPad14_3 &&
+             target != KRWDuoRemoteCallTarget24B115iPad15_3 &&
+             target != KRWDuoRemoteCallTarget24B115iPad15_7 &&
+             target != KRWDuoRemoteCallTarget24B115iPad15_8 &&
+             target != KRWDuoRemoteCallTarget24B115iPhone13_1 &&
+             target != KRWDuoRemoteCallTarget24B115iPhone14_2 &&
+             target != KRWDuoRemoteCallTarget24B115iPhone14_6 &&
+             target != KRWDuoRemoteCallTarget24B115iPhone14_7 &&
+             target != KRWDuoRemoteCallTarget24B115iPhone15_2 &&
+             target != KRWDuoRemoteCallTarget24B115iPhone15_4 &&
+             /* FULL-MATRIX-PT end */
+             target != KRWDuoRemoteCallTarget24A446H18Phone16 &&
          target != KRWDuoRemoteCallTarget24A446H18Phone14 &&
          target != KRWDuoRemoteCallTarget24A446Phone15 &&
          target != KRWDuoRemoteCallTarget24A446Phone14Pro &&

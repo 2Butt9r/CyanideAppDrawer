@@ -19,10 +19,11 @@ with tempfile.TemporaryDirectory() as tmp:
             if shared:
                 ok = got == base and not base.endswith(" 0")
             else:
-                # Non-aliased builds must never resolve to 24A446 or inherit its
-                # RemoteCall target; they either have no profile or their own
-                # exact <machine>-<build> profile with target 0.
-                ok = got in ("unsupported 0", f"{m.lower()}-{b} 0")
+                # Non-aliased builds must never resolve to the 24A446 profile
+                # identifier or inherit its target via KRWOffsetsBuild. They have
+                # no profile, or their own exact <machine>-<build> profile row
+                # (with target 0 or their own exact wired target).
+                ok = got == "unsupported 0" or got.startswith(f"{m.lower()}-{b} ")
             bad += not ok
             print("ok  " if ok else "FAIL", m, b, "same as 24A446" if shared else f"not aliased ({got})")
         got_beta = look(m, "24A5390f")
