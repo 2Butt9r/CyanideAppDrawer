@@ -4,8 +4,9 @@
 - PR #63 (Revealer-team/Terminus): kernel_layout.c accepts pacibsp function
   starts, hybrid geometry (read 235/236, write 93/94, link 0x2600-0x2738) and
   the 12-word aperture signature fallback. target.m gives hybrid geometry an
-  ANE plan only for subtype 10/11 using the generic one-map zero carrier with
-  acceptsCompletedLoad. iPhone14,5 on 24A5380h derives redirect planes with
+  ANE plan for subtypes 10/11 using the generic one-map zero carrier with
+  acceptsCompletedLoad, and mirrors that plan for subtype 5 on 24A5355q as a
+  candidate (#334). iPhone14,5 on 24A5380h derives redirect planes with
   link 0x2700, which must pass subtype 5's existing redirect plan.
 - PR #65 / M1 wide-VA pointer canonicalization: socket preflight and live
   pointer access must treat every non-MTE device (device_has_mte() == false,
@@ -120,10 +121,16 @@ int main(void) {
     CHECK(plan_ok("iPhone18,1", 11, 16, 2, &t) == 1);
     CHECK(t.zeroMapCount == 1 && t.acceptsCompletedLoad);
 
-    // Hybrid stays fail-closed on subtypes 3, 4, 5, 7 (no hardware-confirmed plan).
+    // Hybrid stays fail-closed on subtypes 3, 4 and 7 (no confirmed plan).
     CHECK(plan_ok("iPhone12,1", 3, 11, 2, &t) == 0);
     CHECK(plan_ok("iPhone13,1", 4, 11, 2, &t) == 0);
-    CHECK(plan_ok("iPhone14,5", 5, 11, 2, &t) == 0);
+    CHECK(plan_ok("iPhone16,1", 7, 16, 2, &t) == 0);
+
+    // A15 / 24A5355q beta hybrid: candidate generic one-map plan (#334).
+    memset(&t, 0, sizeof(t));
+    CHECK(plan_ok("iPhone14,5", 5, 11, 2, &t) == 1);
+    CHECK(t.zeroMapCount == 1 && t.transientZeroWrite && t.acceptsCompletedLoad);
+    CHECK(t.readPostObjectLinkOffset == 0x2700);
 
     // 24A5380h iPhone14,5 (issue #212) derived read 237/238, write 93/94, link 0x2700:
     // must pass subtype 5's existing redirect plan.

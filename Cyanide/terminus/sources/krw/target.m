@@ -208,14 +208,16 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
         layout->readSinkLowPlane == 237 &&
         layout->writeLowPlane == 93;
     // Hybrid geometry pairs the legacy read sink planes with the redirect
-    // write planes and link (seen on 27.0 beta kernels, e.g. 24A5370h).
-    // Scoped to subtype 10/11 whose generic one-map zero plan was verified
-    // on iPhone18,3 / 24A5370h (Revealer-team/Terminus PR #63).
+    // write planes and link (seen on 27.0 beta kernels, e.g. 24A5355q and
+    // 24A5370h). The generic one-map zero plan was verified for subtype 10/11
+    // on iPhone18,3 / 24A5370h (Revealer-team/Terminus PR #63). Subtype 5 is
+    // the same beta hybrid geometry on iPhone14,x / 24A5355q (#334); it uses
+    // that plan as a candidate until A15 testers confirm it.
     const BOOL hybridGeometry =
         layout->readPostObjectLinkOffset != 0 &&
         layout->readSinkLowPlane == 235 &&
         layout->writeLowPlane == 93 &&
-        (hwxCPUSubtype == 10 || hwxCPUSubtype == 11);
+        (hwxCPUSubtype == 5 || hwxCPUSubtype == 10 || hwxCPUSubtype == 11);
     const BOOL m1IPad = KRWIsIPadAir5M1();
     if (!legacyGeometry && !redirectGeometry && !hybridGeometry) {
         return KRWTargetFail(errorMessage,
@@ -297,6 +299,16 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
             }
             break;
         case 5:
+            if (hybridGeometry) {
+                // Beta hybrid on A15: mirror the generic one-map zero carrier
+                // that reaches READY on subtype 10/11 with the same geometry.
+                // Candidate for 24A5355q (#334); not yet device-confirmed.
+                configured.transientZeroWrite = YES;
+                configured.zeroMapCount = 1;
+                configured.acceptsCompletedLoad = YES;
+                zero = &kZeroGeneric;
+                break;
+            }
             configured.transientZeroWrite = redirectGeometry;
             configured.zeroMapCount = 2;
             zero = &kZeroRedirect;
