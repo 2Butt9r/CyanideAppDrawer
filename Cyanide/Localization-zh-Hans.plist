@@ -1713,6 +1713,16 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Force dynamic offsets (live proof)</key>
+		<string>强制使用动态偏移（实时验证）</string>
+		<key>Ignore static RemoteCall rows; re-verify live on next run</key>
+		<string>忽略静态 RemoteCall 表，下次运行时重新实时验证</string>
+		<key>Force live-only offsets?</key>
+		<string>强制仅使用实时偏移？</string>
+		<key>Cyanide will ignore the static RemoteCall offset table and derive every offset from read-only live kernel proofs on the next run. Sessions or tweaks stay blocked if any proof fails. On A13, verified tweaks run through A13 Legacy. Turning this on also resets the stored dynamic promotion for this device/build. Please send the log or use “Copy Live Offset Report”.</key>
+		<string>Cyanide 将忽略静态 RemoteCall 偏移表，并在下次运行时通过只读的实时内核验证推导所有偏移。任何一项验证失败时，会话与插件都不会启用。在 A13 上，通过验证的插件通过 A13 Legacy 运行。开启此项还会重置此设备/系统版本已保存的动态启用状态。请发送日志或使用“拷贝实时偏移报告”。</string>
+		<key>Live Offset Report Copied</key>
+		<string>已拷贝实时偏移报告</string>
 		<key>Crash logs and app caches</key>
 		<string>崩溃日志和 App 缓存</string>
 		<key>Delete crash logs</key>

@@ -546,6 +546,8 @@ static BOOL RCDuoIssueMutexWake(RCDuoMutexWakeContext *context,
 }
 
 BOOL krw_duo_remotecall_milestone_is_supported(void) {
+    if (terminus_backend_force_dynamic_offsets())
+        return KRWDuoRemoteCallOffsetsEffective() != NULL;
     return KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL ||
         terminus_backend_dynamic_tweaks_promoted();
 }
@@ -11886,7 +11888,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     // opening the old ANE bulk overlay can change an MTE tag before use.
     NSString *layoutError = nil;
     const BOOL kernel42 = (info.kernelBase >> 40) != 0xffffff;
-    const BOOL dynamicStaticless = KRWDuoRemoteCallOffsetsForCurrentTarget() == NULL;
+    const BOOL dynamicStaticless = KRWDuoRemoteCallOffsetsForCurrentTarget() == NULL ||
+        terminus_backend_force_dynamic_offsets();
     const BOOL liveResolved = RCDemoResolveTarget(&layoutError);
     if (dynamicStaticless && (!liveResolved || !KRWDuoRemoteCallOffsetsEffective())) {
         if (error) *error = RCError(69, [NSString stringWithFormat:

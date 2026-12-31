@@ -541,7 +541,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     switch ((SISection)section) {
         case SISectionDevice:  return (NSInteger)self.deviceRows.count;
-        case SISectionTerminus: return (NSInteger)self.terminusRows.count + (self.terminusSwitchShown ? 1 : 0);
+        case SISectionTerminus: return (NSInteger)self.terminusRows.count + (self.terminusSwitchShown ? 1 : 0) + 2;
         case SISectionKernel:  return (NSInteger)self.kernelRows.count;
         case SISectionBattery: return (NSInteger)self.batteryRows.count + (self.batteryRows.count ? 0 : self.batteryFailed ? 2 : 1);
         case SISectionStorage: return (NSInteger)self.storageRows.count;
@@ -610,6 +610,54 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     return cell;
 }
 
+- (UITableViewCell *)forceDynamicSwitchCell
+{
+    UITableViewCell *cell = [self.tableView dequeueReusableCellWithIdentifier:@"force-dyn-switch"];
+    UISwitch *toggle;
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"force-dyn-switch"];
+        UIListContentConfiguration *c = cell.defaultContentConfiguration;
+        c.text = CyanideLocalized(@"Force dynamic offsets (live proof)");
+        c.secondaryText = CyanideLocalized(@"Ignore static RemoteCall rows; re-verify live on next run");
+        c.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+        c.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+        c.textProperties.numberOfLines = 0;
+        c.secondaryTextProperties.numberOfLines = 0;
+        cell.contentConfiguration = c;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        toggle = [UISwitch new];
+        [toggle addTarget:self action:@selector(forceDynamicToggleChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+    }
+    toggle = (UISwitch *)cell.accessoryView;
+    toggle.on = terminus_backend_force_dynamic_offsets();
+    return cell;
+}
+
+- (void)forceDynamicToggleChanged:(UISwitch *)toggle
+{
+    if (!toggle.isOn) {
+        terminus_backend_set_force_dynamic_offsets(false);
+        [self refreshLocal];
+        return;
+    }
+    toggle.on = NO;
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:
+        CyanideLocalized(@"Force live-only offsets?")
+        message:CyanideLocalized(@"Cyanide will ignore the static RemoteCall offset table and derive every "
+            "offset from read-only live kernel proofs on the next run. Sessions or tweaks stay blocked if any "
+            "proof fails. On A13, verified tweaks run through A13 Legacy. Turning this on also resets the stored "
+            "dynamic promotion for this device/build. Please send the log or use “Copy Live Offset Report”.")
+        preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:CyanideLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:CyanideLocalized(@"Enable") style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *a) {
+        terminus_backend_set_force_dynamic_offsets(true);
+        [self refreshLocal];
+    }]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
 // Off is applied right away. On asks first: the first run with Experimental
 // may fail or restart the phone.
 - (void)terminusToggleChanged:(UISwitch *)toggle
@@ -645,10 +693,15 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     NSUInteger row = (NSUInteger)indexPath.row;
     switch ((SISection)indexPath.section) {
         case SISectionDevice:  return [self valueCell:self.deviceRows[row]];
-        case SISectionTerminus:
+        case SISectionTerminus: {
+            NSUInteger terminusEnd = (NSUInteger)self.terminusRows.count + (self.terminusSwitchShown ? 1 : 0);
             if (self.terminusSwitchShown && row == (NSUInteger)self.terminusRows.count)
                 return [self terminusSwitchCell];
+            if (row == terminusEnd) return [self forceDynamicSwitchCell];
+            if (row == terminusEnd + 1)
+                return [self actionCell:@"Copy Live Offset Report" busy:NO];
             return [self valueCell:self.terminusRows[row]];
+        }
         case SISectionKernel:  return [self valueCell:self.kernelRows[row]];
         case SISectionStorage: return [self valueCell:self.storageRows[row]];
         case SISectionBattery:
@@ -695,6 +748,23 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == SISectionTerminus) {
+        NSUInteger terminusEnd = (NSUInteger)self.terminusRows.count + (self.terminusSwitchShown ? 1 : 0);
+        if ((NSUInteger)indexPath.row == terminusEnd + 1) {
+            NSString *report = terminus_backend_live_offset_report();
+            UIPasteboard.generalPasteboard.string = report;
+            NSString *summary = report;
+            NSRange r = [report rangeOfString:@"SUMMARY:"];
+            if (r.location != NSNotFound) summary = [report substringFromIndex:r.location];
+            else if (summary.length > 600) summary = [summary substringToIndex:600];
+            UIAlertController *ac = [UIAlertController alertControllerWithTitle:
+                CyanideLocalized(@"Live Offset Report Copied")
+                message:summary preferredStyle:UIAlertControllerStyleAlert];
+            [ac addAction:[UIAlertAction actionWithTitle:CyanideLocalized(@"OK") style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:ac animated:YES completion:nil];
+        }
+        return;
+    }
     if (indexPath.section == SISectionBattery && !self.batteryRows.count && !self.readingBattery) {
         if (file_access_applies() || ![self.batteryStatus isEqualToString:kSettingsNoKernelAccessHint])
             [self readBatteryAllowingFullExploit:NO];

@@ -28,10 +28,11 @@ HARNESS = r'''
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+static const char *gMachine = "iPhone99,9", *gBuild = "24A5399z";
 static int fake_sysctl(const char *name, void *out, size_t *size, void *n, size_t nl) {
     (void)n; (void)nl;
-    const char *s = strcmp(name, "hw.machine") == 0 ? "iPhone99,9" :
-                    strcmp(name, "kern.osversion") == 0 ? "24A5399z" :
+    const char *s = strcmp(name, "hw.machine") == 0 ? gMachine :
+                    strcmp(name, "kern.osversion") == 0 ? gBuild :
                     strcmp(name, "kern.osproductversion") == 0 ? "27.0" : NULL;
     if (s) {
         size_t need = strlen(s) + 1;
@@ -248,7 +249,38 @@ int main(int argc, char **argv) {
         t_tro = 0x420; userStateOff = 0x110; ctrlPort = 0x458; ropOff = 0x1d0;
     }
 
+    if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0) {
+        gMachine = "iPhone17,2";
+        gBuild = "24B115";
+    }
+
     build_kernel(selfIndex, t_tro, userStateOff, ctrlPort, ropOff, badAP, dupU);
+
+    if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0) {
+        failures += check(KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL, "expected static row for iPhone17,2/24B115");
+        BOOL forceExpected = strcmp(mode, "listed-force") == 0;
+        failures += check(KRWDuoRemoteCallForceLiveOffsetsEnabled() == forceExpected, "force-live flag state");
+        NSString *err2 = nil;
+        failures += check(RCDemoResolveTarget(&err2), "listed RCDemoResolveTarget succeeds");
+        const KRWDuoRemoteCallOffsets *ef = KRWDuoRemoteCallOffsetsEffective();
+        failures += check(ef != NULL, "listed Effective non-NULL");
+        if (ef) {
+            if (forceExpected) {
+                failures += check(ef->thread_control_port == 0x458 && ef->thread_machine_user_state == 0x110,
+                                  "force-live returns live-proven user_state/control_port");
+                failures += check(ef->allproc == simBase + 0x1800000ULL - simSlide, "force-live unslid allproc");
+            } else {
+                failures += check(ef->allproc == KRWDuoRemoteCallOffsetsForCurrentTarget()->allproc,
+                                  "normal listed Effective keeps static allproc base");
+            }
+        }
+        NSString *rep = KRWDuoRemoteCallLiveOffsetReport();
+        failures += check([rep containsString:@"SUMMARY:"] &&
+                          [rep containsString:@"platform_task_policy (info):"], "report has summary and policy note");
+        if (failures) { printf("%s: %d checks FAILED\n%s\n", mode, failures, rep.UTF8String); return 1; }
+        printf("%s: listed live/force checks passed\n", mode);
+        return failures ? 1 : 0;
+    }
 
     failures += check(KRWDuoRemoteCallCurrentTarget() == KRWDuoRemoteCallTargetUnsupported, "expected Unsupported enum");
     failures += check(KRWDuoRemoteCallOffsetsForCurrentTarget() == NULL, "expected NULL static ForCurrentTarget");
@@ -310,13 +342,18 @@ class DynamicTweaksTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_scenario(self, name):
-        r = subprocess.run([str(self.exe), name], capture_output=True, text=True)
+    def run_scenario(self, name, extra_args=()):
+        r = subprocess.run([str(self.exe), name, *extra_args], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, f"{name}: {r.stdout}\n{r.stderr}")
 
     def test_dynamic_live_offset_proofs(self):
         for name in ("m5", "variant", "firstnode", "bad_userstate", "bad_allproc"):
             self.run_scenario(name)
+
+    def test_listed_and_force_live_offsets_and_report(self):
+        self.run_scenario("listed")
+        # NSArgumentDomain argument: never touches on-disk preferences.
+        self.run_scenario("listed-force", ["-CyanideTerminusForceDynamicOffsets", "YES"])
 
     def test_gates_and_wiring(self):
         backend = (KEX / "terminus_backend.m").read_text()
@@ -327,6 +364,16 @@ class DynamicTweaksTests(unittest.TestCase):
         self.assertIn("KRWDuoRemoteCallOffsetsEffective() != NULL;", backend)
         self.assertIn("terminus_backend_dynamic_tweaks_promoted();", duo)
         self.assertIn("dynamicStaticless && (!liveResolved || !KRWDuoRemoteCallOffsetsEffective())", duo)
+        # Force-live UI, backend persistence, and A13 Legacy routing.
+        si = (ROOT / "Cyanide/SystemInfoViewController.m").read_text()
+        self.assertIn("terminus_backend_set_force_dynamic_offsets(true)", si)
+        self.assertIn("terminus_backend_live_offset_report()", si)
+        self.assertIn("void terminus_backend_set_force_dynamic_offsets(bool enabled)", backend)
+        self.assertIn("RCDemoCurrentTarget() == RCDemoTargetLegacy", backend)
+        self.assertIn("TerminusCaptureLiveOffsetReport();", backend)
+        self.assertIn('@"CyanideTerminusForceDynamicOffsets"', backend)
+        offsets = (KEX / "offsets.m").read_text()
+        self.assertIn("(KRWDuoRemoteCallOffsetsEffective() ?", offsets)
 
 
 if __name__ == "__main__":
