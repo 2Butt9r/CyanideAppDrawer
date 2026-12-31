@@ -272,6 +272,13 @@ int main(int argc, char **argv) {
     }
 
     build_kernel(selfIndex, t_tro, userStateOff, ctrlPort, ropOff, badAP, dupU);
+    if (strcmp(mode, "slide_618") == 0 || strcmp(mode, "slide_6a0") == 0) {
+        // Move the live slide outside the old 0x620..0x660 window.
+        uint64_t st = simHeapBase + (uint64_t)selfIndex * 0x10000ULL + 0x900ULL;
+        uint32_t v = 0; memcpy(&v, simPtr(st + 0x640), 4);
+        w32(st + 0x640, 0);
+        w32(st + (strcmp(mode, "slide_618") == 0 ? 0x618 : 0x6a0), v);
+    }
 
     if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0) {
         failures += check(KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL, "expected static row for iPhone17,2/24B115");
@@ -329,6 +336,10 @@ int main(int argc, char **argv) {
             failures += check(e->thread_mach_exc_os_reason == (t_tro - 0x60), "mach_exc os_reason mismatch");
             failures += check(e->thread_mach_exc_code == (t_tro - 0x58), "mach_exc code mismatch");
             failures += check(e->task_shared_region_slide != 0, "task_shared_region_slide nonzero");
+            if (strcmp(mode, "slide_618") == 0)
+                failures += check(e->task_shared_region_slide == 0x618, "slide offset 0x618 resolved live");
+            if (strcmp(mode, "slide_6a0") == 0)
+                failures += check(e->task_shared_region_slide == 0x6a0, "slide offset 0x6a0 resolved live");
             failures += check(e->proc_task == 0x900, "proc_task delta");
             failures += check(e->ipc_port_kobject == 0x50 && e->ipc_space_table == 0x48, "ipc constants");
             failures += check(KRWDuoRemoteCallOffsetsEffective() == e, "stable cached pointer");
@@ -369,7 +380,8 @@ class DynamicTweaksTests(unittest.TestCase):
 
     def test_dynamic_live_offset_proofs(self):
         for name in ("m5", "m1", "variant", "firstnode", "bad_userstate",
-                     "bad_allproc", "mirror_userstate", "mirror_userstate39"):
+                     "bad_allproc", "mirror_userstate", "mirror_userstate39",
+                     "slide_618", "slide_6a0"):
             self.run_scenario(name)
 
     def test_listed_and_force_live_offsets_and_report(self):
@@ -383,7 +395,7 @@ class DynamicTweaksTests(unittest.TestCase):
         self.assertIn("!TerminusDynamicTweaksPromotedFor(machine, build);", backend)
         self.assertIn("if (TerminusDynamicTweaksPromotedFor(machine, build))\n        return TerminusSupportSupported;", backend)
         self.assertIn("TerminusTryVerifyDynamicTweaksNow();", backend)
-        self.assertIn("KRWDuoRemoteCallOffsetsEffective() != NULL;", backend)
+        self.assertNotIn("TerminusDynamicTweaksPromotedFor(m, TerminusSysctl(@\"kern.osversion\")) &&", backend)
         self.assertIn("terminus_backend_dynamic_tweaks_promoted();", duo)
         self.assertIn("dynamicStaticless && (!liveResolved || !KRWDuoRemoteCallOffsetsEffective())", duo)
         # Force-live UI, backend persistence, and A13 Legacy routing.

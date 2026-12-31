@@ -379,14 +379,32 @@ static BOOL RCResolveSharedCacheSlide(RCDemoLayout *layout, NSString **error)
     }
     size_t matches = 0;
     uint32_t selected = 0;
-    uint8_t slideWindow[0x44] = {0};
-    // One block read of task+0x620..0x664 replaces 17 separate locked 4-byte
-    // reads; task spans at least 0x680 bytes on all supported kernels.
-    if (RCRead(layout->self_task + 0x620, slideWindow, sizeof(slideWindow))) {
-        for (uint32_t offset = 0x620; offset <= 0x660; offset += 4) {
+    // On static-less targets Effective() is the only source Duo uses for
+    // task_shared_region_slide (RCDiscoverA13TaskSharedSlideOffset only runs
+    // on two static targets). The field can sit outside 0x620..0x660 (e.g.
+    // 0x618 on A13, higher offsets on wider tasks). Scan the whole plausible
+    // task range 0x500..0x6fc in one block read, falling back to per-word
+    // reads if the block spans a page boundary. Unique match still required.
+    enum { RCSlideScanStart = 0x500, RCSlideScanEnd = 0x6fc };
+    uint8_t slideWindow[0x200] = {0};
+    if (RCRead(layout->self_task + RCSlideScanStart, slideWindow,
+               sizeof(slideWindow))) {
+        for (uint32_t offset = RCSlideScanStart; offset <= RCSlideScanEnd;
+             offset += 4) {
             uint32_t value = 0;
-            memcpy(&value, slideWindow + (offset - 0x620), sizeof(value));
+            memcpy(&value, slideWindow + (offset - RCSlideScanStart),
+                   sizeof(value));
             if (value == liveSlide) {
+                ++matches;
+                selected = offset;
+            }
+        }
+    } else {
+        for (uint32_t offset = RCSlideScanStart; offset <= RCSlideScanEnd;
+             offset += 4) {
+            uint32_t value = 0;
+            if (RCRead(layout->self_task + offset, &value, sizeof(value)) &&
+                value == liveSlide) {
                 ++matches;
                 selected = offset;
             }

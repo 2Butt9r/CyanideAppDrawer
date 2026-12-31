@@ -113,6 +113,58 @@ class Beta12GuardAndPageZeroTests(unittest.TestCase):
         self.assertLess(plane_assign, templates_call)
         self.assertIn("configured.acceptsCompletedLoad = YES;\n            zero = &kZeroGeneric;", target[zero_check:plane_assign])
 
+    def test_dynamic_review_fixes_capability_demotion_and_a13(self):
+        backend = (CY / "kexploit/terminus_backend.m").read_text()
+        duo = (CY / "terminus/sources/krw/duo_milestone.m").read_text()
+        layout = (CY / "terminus/sources/krw/rc_layout.m").read_text()
+
+        def body(src, head):
+            i = src.index(head)
+            j = src.index("\n}\n", i) + 3
+            return src[i:j]
+
+        # A: pre-KRW capability predicates do not depend on in-process Effective().
+        cap = body(backend, "bool terminus_backend_dynamic_tweaks_promoted(void)")
+        self.assertNotIn("KRWDuoRemoteCallOffsetsEffective()", cap)
+        mile = body(duo, "BOOL krw_duo_remotecall_milestone_is_supported(void)")
+        self.assertNotIn("KRWDuoRemoteCallOffsetsEffective()", mile)
+        # Session entry still fails closed before spawning general-session thread.
+        gs = body(duo, "BOOL krw_duo_general_session_start_for_process(")
+        self.assertLess(gs.index("if (!KRWDuoRemoteCallOffsetsEffective())"),
+                        gs.index("gRCDuoGeneral.threadStarted = YES;"))
+
+        # B: layout-only arm errors counted; transient codes excluded; demote at 3.
+        self.assertIn("TerminusDynamicIsLayoutArmError(errorCode)", backend)
+        self.assertIn("if (fails >= 3)", backend)
+        self.assertIn("TerminusDemoteDynamicTweaks(m, b);", backend)
+        self.assertIn("if (!injectionPatched && operationError) {", duo)
+        self.assertIn("terminus_backend_note_dynamic_session_success();", duo)
+        pure = body(backend, "bool TerminusDynamicIsLayoutArmError(int errorCode)")
+        harness = ("#include <stdbool.h>\n" + pure + "\n"
+                   "int main(void) {\n"
+                   "  int bad[] = {59,60,64,66,67,109};\n"
+                   "  int transient[] = {0,68,69,72,73,190,192,193};\n"
+                   "  for (unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);i++) if (!TerminusDynamicIsLayoutArmError(bad[i])) return 1;\n"
+                   "  for (unsigned i=0;i<sizeof(transient)/sizeof(transient[0]);i++) if (TerminusDynamicIsLayoutArmError(transient[i])) return 2;\n"
+                   "  return 0;\n}\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            c = pathlib.Path(tmp, "armerr.c")
+            c.write_text(harness)
+            exe = pathlib.Path(tmp, "armerr")
+            subprocess.run(["clang", "-Wall", "-Werror", str(c), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
+        # C: A13 upcb/contextData stay on the 39-bit convention after offsets_init().
+        a13_block = backend[backend.index("if (TerminusIsA13Machine(dynMachine)) {"):]
+        a13_block = a13_block[:a13_block.index('printf("[TERMINUS] live A13 layout not promoted')]
+        self.assertIn("off_thread_machine_contextdata = 0x108;", a13_block)
+        self.assertIn("off_thread_machine_upcb = 0x110;", a13_block)
+
+        # Slide scan widened and still fail-closed on non-unique matches.
+        slide_fn = body(layout, "static BOOL RCResolveSharedCacheSlide(")
+        self.assertIn("RCSlideScanStart = 0x500, RCSlideScanEnd = 0x6fc", slide_fn)
+        self.assertIn("if (matches != 1)", slide_fn)
+
     def test_page_zero_bridge_marks_script_failed(self):
         ql = (CY / "tweaks/QuickLoader.m").read_text()
         rt = (CY / "tweaks/RepoTweaks.m").read_text()

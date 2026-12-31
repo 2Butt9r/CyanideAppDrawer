@@ -546,8 +546,10 @@ static BOOL RCDuoIssueMutexWake(RCDuoMutexWakeContext *context,
 }
 
 BOOL krw_duo_remotecall_milestone_is_supported(void) {
-    if (terminus_backend_force_dynamic_offsets())
-        return KRWDuoRemoteCallOffsetsEffective() != NULL;
+    // Capability predicate (safe before KRW init in a fresh process). Sessions
+    // themselves re-verify Effective() in RCRunDuoRemoteCall and before the
+    // general-session worker thread is spawned.
+    if (terminus_backend_force_dynamic_offsets()) return YES;
     return KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL ||
         terminus_backend_dynamic_tweaks_promoted();
 }
@@ -12955,6 +12957,12 @@ cleanup:
     if (!success) {
         RCLog(logger, @"RC DUO FAIL error=%@",
               operationError.localizedDescription ?: @"unknown");
+        if (!injectionPatched && operationError) {
+            terminus_backend_note_dynamic_session_arm_failure(
+                (int)operationError.code);
+        }
+    } else {
+        terminus_backend_note_dynamic_session_success();
     }
     return success;
 }
@@ -12999,6 +13007,16 @@ BOOL krw_duo_general_session_start_for_process(const char *processName,
         pthread_mutex_unlock(&gRCDuoGeneral.apiMutex);
         if (error) *error = RCError(190,
             @"a Duo general session is already running");
+        return NO;
+    }
+    // Never spawn the general-session worker with NULL Effective(): worker
+    // code dereferences kKRWDuoRemoteCallOffsetsCurrent directly. Static rows
+    // return non-NULL here; dynamic/force-live targets must resolve live first.
+    if (!KRWDuoRemoteCallOffsetsEffective()) {
+        pthread_mutex_unlock(&gRCDuoGeneral.mutex);
+        pthread_mutex_unlock(&gRCDuoGeneral.apiMutex);
+        if (error) *error = RCError(69,
+            @"live RemoteCall offsets are not resolved yet");
         return NO;
     }
     gRCDuoGeneral.threadStarted = YES;
