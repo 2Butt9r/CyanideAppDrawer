@@ -110,8 +110,11 @@ static bool ad_set_assoc_object(uint64_t owner, const char *keyName,
 
 // v3 install-cost cuts. The v2 device run (verbose log on) stretched
 // install from 14.8 s to 150 s over ~105k remote calls and
-// SpringBoard died before the tick timer was even installed, so the
-// install path must make far fewer main-thread hops: every
+// SpringBoard died before the tick timer was installed. v3 (verbose
+// OFF, 12.3 s) died at the same stage, so verbose was an amplifier,
+// not the root cause; the crash is in the v2/v3 init-tick detection
+// path (see appdrawer.js v4 note). The install path should still make
+// far fewer main-thread hops: every
 // r_msg2_main is ~23 RemoteCall round trips. Classes/selectors/colors
 // are cached, known selectors skip r_responds probes, and releases go
 // direct (every object here responds to release).
@@ -1177,8 +1180,6 @@ static const char *kAppDrawerJS =
     "var adLastPinMs = 0;\n"
     "var adDebugWritten = '';\n"
     "var adTickCount = 0;\n"
-    "var adBaselineWindows = -1;\n"
-    "var adLastWindows = -1;\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
     "  try {\n"
@@ -1293,22 +1294,25 @@ static const char *kAppDrawerJS =
     "  } catch (e) {}\n"
     "}\n"
     "\n"
-    "// Spotlight-presented detection (v2, after the 2026-12-31 device run\n"
-    "// where pull-down did nothing): the v1 signal (spotlight content view\n"
-    "// in-window / unhidden / alpha) never flipped on iOS 27, or the drawer\n"
-    "// hosted inside that view stayed invisible with it. Now the drawer is\n"
-    "// hosted on the home view and detection accepts any of:\n"
+    "// Spotlight-presented detection (v2 hosting fix, v4 crash fix): the\n"
+    "// drawer is hosted on the home view (v1 hosted it inside the spotlight\n"
+    "// content view and pull-down showed nothing). Detection accepts any of:\n"
     "//   1. candidate presented-state properties on the presentable VC,\n"
     "//   2. homeVC.presentedViewController,\n"
     "//   3. effective visibility of the spotlight content/host view: walk\n"
-    "//      the superview chain multiplying alpha, any hidden ancestor or\n"
-    "//      no window means not visible, AND its bounds converted to window\n"
-    "//      coordinates land on screen,\n"
-    "//   4. a new window appeared over the baseline captured at install\n"
-    "//      (the keyboard window) while SpringBoard is frontmost.\n"
-    "// Signals + a tick heartbeat are logged to defaults (AD_DEBUG_KEY) so\n"
-    "// the next Cyanide Run can report whether the tick is alive and which\n"
-    "// signal fired.\n"
+    "//      the superview chain multiplying alpha; any hidden ancestor or\n"
+    "//      no window means not visible.\n"
+    "// v2/v3 also checked the view's bounds converted to window coordinates\n"
+    "// (convertRectToView) and the app window count. On device (2026-12-31\n"
+    "// 22:55, verbose log OFF) SpringBoard died during the init tick, after\n"
+    "// evaluateScript succeeded and before the tick timer was installed;\n"
+    "// the only new bridge surface exercised there was struct-returning\n"
+    "// JSExport (bounds getter / convertRect:toView:), which v1 never used\n"
+    "// (v1 only set struct properties). v4 removes every struct-returning\n"
+    "// export and the windows signal, keeping only scalar/id properties of\n"
+    "// the kinds v1 proved resident. Signals + a tick heartbeat are logged\n"
+    "// to defaults (AD_DEBUG_KEY) so the next Cyanide Run can report\n"
+    "// whether the tick is alive and which signal fired.\n"
     "function adEffectiveVisibility(view) {\n"
     "  var alpha = 1;\n"
     "  var node = view;\n"
@@ -1329,29 +1333,6 @@ static const char *kAppDrawerJS =
     "  try { inWindow = !!view.window; } catch (e) {}\n"
     "  return { visible: inWindow && alpha > 0.05, alpha: alpha,\n"
     "           inWindow: inWindow };\n"
-    "}\n"
-    "\n"
-    "function adFrameOnScreen(view) {\n"
-    "  try {\n"
-    "    var r = view.convertRectToView(view.bounds, null);\n"
-    "    if (!r || !(r.width > 50) || !(r.height > 50)) return null;\n"
-    "    var cx = r.x + r.width / 2;\n"
-    "    var cy = r.y + r.height / 2;\n"
-    "    var on = cx > 0 && cx < adLayoutCfg.width &&\n"
-    "             cy > 0 && cy < adLayoutCfg.height;\n"
-    "    return { on: on, x: Math.round(r.x), y: Math.round(r.y),\n"
-    "             w: Math.round(r.width), h: Math.round(r.height) };\n"
-    "  } catch (e) {\n"
-    "    return null;\n"
-    "  }\n"
-    "}\n"
-    "\n"
-    "function adWindowCount() {\n"
-    "  try {\n"
-    "    var w = adApp.windows;\n"
-    "    if (w && typeof w.length === 'number') return w.length;\n"
-    "  } catch (e) {}\n"
-    "  return -1;\n"
     "}\n"
     "\n"
     "function adSpotlightPresented() {\n"
@@ -1386,27 +1367,11 @@ static const char *kAppDrawerJS =
     "  }\n"
     "  for (var j = 0; j < views.length; j++) {\n"
     "    var eff = adEffectiveVisibility(views[j][1]);\n"
-    "    var frame = adFrameOnScreen(views[j][1]);\n"
     "    signals[views[j][0] + 'Alpha'] = Math.round(eff.alpha * 100) / 100;\n"
     "    signals[views[j][0] + 'InWindow'] = eff.inWindow;\n"
-    "    signals[views[j][0] + 'Frame'] = frame;\n"
-    "    if (eff.visible && frame && frame.on) presented = true;\n"
+    "    if (eff.visible) presented = true;\n"
     "  }\n"
-    "  // Window enumeration is the priciest signal; sample it every 4th\n"
-    "  // tick (~1 s). It is only a fallback for the keyboard window.\n"
-    "  if (adTickCount % 4 === 1 || adLastWindows < 0) {\n"
-    "    adLastWindows = adWindowCount();\n"
-    "  }\n"
-    "  signals.windows = adLastWindows;\n"
-    "  signals.baselineWindows = adBaselineWindows;\n"
     "  signals.front = adLastFrontBid;\n"
-    "  if (adLastWindows >= 0 && adBaselineWindows >= 0 &&\n"
-    "      adLastWindows > adBaselineWindows &&\n"
-    "      (adLastFrontBid === '' ||\n"
-    "       adLastFrontBid === 'com.apple.springboard')) {\n"
-    "    signals.keyboardWindow = true;\n"
-    "    presented = true;\n"
-    "  }\n"
     "  signals.presented = presented;\n"
     "  // v3 fix: v2 compared a JSON string that included the tick count,\n"
     "  // so it \"changed\" every tick and wrote + synchronize()d defaults\n"
@@ -1546,7 +1511,6 @@ static const char *kAppDrawerJS =
     "    for (var k in cfg) adLayoutCfg[k] = cfg[k];\n"
     "  }\n"
     "  adLoadState();\n"
-    "  adBaselineWindows = adWindowCount();\n"
     "  adLayoutTiles();\n"
     "  try { adDrawer.hidden = true; } catch (e) {}\n"
     "})();\n";
@@ -1560,7 +1524,6 @@ static const ADJSPropSpec kADViewProps[] = {
     { "hidden", "B", "isHidden", "setHidden:" },
     { "alpha", "d", NULL, "setAlpha:" },
     { "frame", "{CGRect={CGPoint=dd}{CGSize=dd}}", NULL, "setFrame:" },
-    { "bounds", "{CGRect={CGPoint=dd}{CGSize=dd}}", NULL, NULL },
     { "window", "@", NULL, NULL },
     { "superview", "@", NULL, NULL },
     { "tag", "q", NULL, "setTag:" },
@@ -1582,11 +1545,12 @@ static bool ad_install_exports(uint64_t jsExportProto,
         { "UIScrollView", "CyanideADJSScroll2" },
         { "UILabel", "CyanideADJSLabel2" },
     };
+    // v4: no struct-returning methods. v2/v3 exported
+    // convertRect:toView: (CGRect arg + return) and SpringBoard died
+    // in the init tick that first called it; v1 only ever set struct
+    // properties and stayed resident.
     static const ADJSMethodSpec kViewMethods[] = {
         { "bringSubviewToFront:", "v24@0:8@16" },
-        { "convertRect:toView:",
-          "{CGRect={CGPoint=dd}{CGSize=dd}}56@0:8"
-          "{CGRect={CGPoint=dd}{CGSize=dd}}16@48" },
     };
     for (size_t i = 0; i < sizeof(viewClasses) / sizeof(viewClasses[0]); i++) {
         uint64_t cls = r_class(viewClasses[i].cls);
@@ -1604,7 +1568,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             props[n++] = (ADJSPropSpec){ "text", "@", NULL, "setText:" };
         }
         ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                    cls, props, n, kViewMethods, 2);
+                                    cls, props, n, kViewMethods, 1);
     }
 
     uint64_t defaultsCls = r_class("NSUserDefaults");
@@ -1622,21 +1586,21 @@ static bool ad_install_exports(uint64_t jsExportProto,
         ok = false;
     }
 
-    // Frontmost-app observation for last-used recording, plus the
-    // window list: a new window over the install-time baseline is the
-    // keyboard-window signal for Spotlight presentation (v2).
-    if (r_is_objc_ptr(uiApp)) {
+    // Frontmost-app observation for last-used recording. Optional: if
+    // the selector is gone, drawer launches still record use. (v4
+    // dropped the v2 windows/keyWindow exports along with the
+    // keyboard-window signal; see appdrawer.js v4 note.)
+    if (r_is_objc_ptr(uiApp) &&
+        r_responds(uiApp, "_accessibilityFrontMostApplication")) {
         uint64_t appCls = r_dlsym_call(R_TIMEOUT, "object_getClass",
                                        uiApp, 0, 0, 0, 0, 0, 0, 0);
         static const ADJSPropSpec kAppProps[] = {
             { "frontMostApp", "@", "_accessibilityFrontMostApplication",
               NULL },
-            { "windows", "@", NULL, NULL },
-            { "keyWindow", "@", NULL, NULL },
         };
         if (r_is_objc_ptr(appCls)) {
             (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp2",
-                                        appCls, kAppProps, 3, NULL, 0);
+                                        appCls, kAppProps, 1, NULL, 0);
         }
         uint64_t sbAppCls = r_class("SBApplication");
         if (r_is_objc_ptr(sbAppCls)) {
@@ -1905,11 +1869,14 @@ bool appdrawer_apply_in_session(void)
     ad_release(layoutStr);
 
     printf("[AD] phase: exports installed\n");
+    fflush(stdout);
     uint64_t script = r_nsstr_retained(kAppDrawerJS);
     if (r_is_objc_ptr(script)) {
         (void)r_msg2_main(ctx, "evaluateScript:", script, 0, 0, 0);
         ad_release(script);
     }
+    printf("[AD] phase: script evaluated\n");
+    fflush(stdout);
 
     uint64_t fnKey = r_nsstr_retained("adTick");
     uint64_t jsFn = r_is_objc_ptr(fnKey)
@@ -1944,10 +1911,16 @@ bool appdrawer_apply_in_session(void)
         uint64_t rs = r_msg2_main(initRes, "toString", 0, 0, 0, 0);
         ad_read_nsstring(rs, stateBuf, sizeof(stateBuf));
     }
+    printf("[AD] phase: init tick state=%s\n",
+           stateBuf[0] ? stateBuf : "?");
+    fflush(stdout);
 
     ADInvocationArg tickArg = { &emptyArr, sizeof(emptyArr) };
     uint64_t tickInv = ad_invocation(jsFn, "callWithArguments:",
                                      &tickArg, 1);
+    printf("[AD] phase: tick invocation %s\n",
+           r_is_objc_ptr(tickInv) ? "created" : "failed");
+    fflush(stdout);
     if (!r_is_objc_ptr(tickInv) ||
         !ad_schedule_tick_timer(homeVC, tickInv)) {
         printf("[AD] tick timer installation failed\n");
@@ -1962,6 +1935,8 @@ bool appdrawer_apply_in_session(void)
     // while we still have a session to report it (v1 gave no such
     // evidence; pull-down then did nothing and nobody could tell
     // whether the tick or the detection signal was at fault).
+    printf("[AD] phase: timer scheduled\n");
+    fflush(stdout);
     usleep(600000);
     ad_log_debug_signals("heartbeat");
 
@@ -1981,6 +1956,8 @@ bool appdrawer_apply_in_session(void)
     ad_release(ui.markers);
     ad_release(ui.cmdPanel);
     ad_release(ui.pendingLabel);
+    printf("[AD] phase: associated objects set\n");
+    fflush(stdout);
 
     gADHostObject = homeVC;
     gADApplied = true;
