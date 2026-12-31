@@ -39,7 +39,7 @@ All other tweaks stay. LiveWP, FastLockX Lite and Cylinder keep working after yo
 
 ## Fixed
 
-- **iPad Dock:** SBCustomizer could make the Dock icons tiny. Applying it again also repairs a Dock that an earlier beta changed. Not confirmed on a device yet.
+- **iPad Dock:** SBCustomizer could make the Dock icons tiny. Applying it again also repairs a Dock that an earlier beta changed. Confirmed on the iPad Air 5 with 27.0.1.
 - **Powercuff** can be applied while Home Screen tweaks are turned on ([#349](https://github.com/kolbicz/Cyanide-terminus/issues/349)). Before, it never started.
 - **FastLockX Lite** no longer closes Notification Center when you pull it down on an unlocked device ([#320](https://github.com/kolbicz/Cyanide-terminus/issues/320)). Confirmed on the iPhone 15 Pro Max with 27.0.1.
 - **Hide Dock Background** works on both screens of the iPhone Duo ([#180](https://github.com/kolbicz/Cyanide-terminus/issues/180)). Confirmed there with 27.2.1.
