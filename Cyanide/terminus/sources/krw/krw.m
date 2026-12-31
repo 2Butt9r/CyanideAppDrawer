@@ -553,6 +553,116 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     return NO;
 }
 
+// Generalized verified kernelcache resolution for any build that can get a
+// kernelcache. First runs the exact/aliased download unchanged; the image is
+// then checked against the running kernel's identity BEFORE kslide_resolve.
+// If that image is missing or belongs to a different compile (unlisted
+// factory/OTA label, renamed OTA build, or non-identical alias), try up to 8
+// other iOS 27 builds published for the exact same hw.machine from the
+// manifest, accepting a candidate only when it is byte-identified as the
+// running kernel (kern.uuid / kern.version). A wrong kernelcache never enters
+// KASLR disclosure and is never kept as the cached file.
+- (BOOL)prepareKernelcacheToURL:(NSURL *)url
+                         machine:(NSString *)machine
+                           build:(NSString *)build
+                           error:(NSString **)errorOut {
+    if (errorOut) *errorOut = nil;
+    NSString *firstError = nil;
+    BOOL firstDownloaded = [self downloadKernelcacheToURL:url
+                                                  machine:machine
+                                                    build:build
+                                                    error:&firstError];
+    if (firstDownloaded) {
+        int match = kslide_kernelcache_matches_running(url.fileSystemRepresentation);
+        if (match == 1) {
+            [self emit:@"KASLR KERNELCACHE identity verified against running kernel"];
+            return YES;
+        }
+        [self emit:match == 0 ?
+            @"KASLR KERNELCACHE exact/alias image is a different kernel compile; trying nearby builds" :
+            @"KASLR KERNELCACHE exact/alias image failed identity check; trying nearby builds"];
+        [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+    } else {
+        [self emit:[NSString stringWithFormat:
+            @"KASLR KERNELCACHE exact/alias download failed (%@); trying nearby builds",
+            firstError ?: @"unknown error"]];
+    }
+
+    const char *m = machine.UTF8String, *b = build.UTF8String;
+    if (!m || !b) {
+        if (errorOut) *errorOut = firstError ?: @"missing machine or build";
+        return NO;
+    }
+    NSString *board = SysctlString("hw.target");
+    NSString *os = [machine.lowercaseString hasPrefix:@"ipad"] ?
+        @"iPadOS" : @"iOS";
+    if (!board.length) {
+        if (errorOut) *errorOut = firstError ?: @"hw.target is hidden";
+        return NO;
+    }
+
+    NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    if (build.length) [seen addObject:build];
+    const char *aliasB = KRWOffsetsBuild(m, b);
+    if (aliasB) [seen addObject:@(aliasB)];
+    const size_t entryCount = sizeof(kKRWKernelManifest) /
+        sizeof(kKRWKernelManifest[0]);
+    for (size_t i = 0; i < entryCount; ++i) {
+        const KRWKernelManifestEntry *e = &kKRWKernelManifest[i];
+        if (!e->supported || !e->machine || !e->build) continue;
+        if (strcmp(e->machine, m) != 0) continue;
+        NSString *cb = @(e->build);
+        if (![seen containsObject:cb]) {
+            [seen addObject:cb];
+            [candidates addObject:cb];
+        }
+    }
+    NSString *train = build.length >= 3 ? [build substringToIndex:3] : build;
+    [candidates sortUsingComparator:^NSComparisonResult(NSString *a, NSString *other) {
+        BOOL sameTrainA = [a hasPrefix:train];
+        BOOL sameTrainB = [other hasPrefix:train];
+        if (sameTrainA != sameTrainB)
+            return sameTrainA ? NSOrderedAscending : NSOrderedDescending;
+        return [a compare:other options:NSNumericSearch];
+    }];
+
+    NSUInteger tried = 0;
+    NSString *lastReason = firstError;
+    for (NSString *cb in candidates) {
+        if (tried >= 8) break;
+        ++tried;
+        [self emit:[NSString stringWithFormat:
+            @"KASLR KERNELCACHE fallback %lu/8: trying build %@ image for board %@",
+            (unsigned long)tried, cb, board]];
+        [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+        BOOL ok = grab_kernelcache_for(os, cb, machine, board, url.path);
+        NSNumber *size = nil;
+        [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+        if (ok && size.unsignedLongLongValue >= (1ULL << 20) &&
+            kslide_kernelcache_matches_running(url.fileSystemRepresentation) == 1) {
+            [url setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+            [self emit:[NSString stringWithFormat:
+                @"KASLR KERNELCACHE fallback build %@ kernel matches the running kernel; using it", cb]];
+            return YES;
+        }
+        if (size.unsignedLongLongValue >= (1ULL << 20)) {
+            [self emit:[NSString stringWithFormat:
+                @"KASLR KERNELCACHE fallback build %@ is a different kernel compile; rejected", cb]];
+        } else {
+            NSString *reason = grab_kernelcache_last_error();
+            if (reason.length) lastReason = reason;
+            [self emit:[NSString stringWithFormat:
+                @"KASLR KERNELCACHE fallback build %@ download failed: %@",
+                cb, reason ?: @"no image"]];
+        }
+        [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+    }
+    if (errorOut) *errorOut = lastReason.length ? lastReason :
+        @"no published kernelcache matched the running kernel";
+    return NO;
+}
+
 - (void)storeSlide:(uint64_t)slide
                base:(uint64_t)base
              layout:(const KRWKernelLayout *)layout
@@ -813,7 +923,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 if (![NSFileManager.defaultManager
                         fileExistsAtPath:cacheURL.path]) {
                     NSString *downloadError = nil;
-                    if (![self downloadKernelcacheToURL:cacheURL
+                    if (![self prepareKernelcacheToURL:cacheURL
                                                 machine:machine build:build
                                                   error:&downloadError]) {
                         NSString *message = downloadError.length

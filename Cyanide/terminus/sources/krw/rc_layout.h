@@ -68,6 +68,23 @@ typedef struct {
     uint32_t ipc_entry_object;
     uint32_t ipc_entry_size;
     uint32_t ipc_port_kobject;
+
+    // File/vnode/sandbox offsets proven against live kernel objects
+    // (RCResolveFileOffsets). Consumed by offsets.m only when
+    // fileOffsetsReady != 0; every field is uniquely proven on this kernel
+    // against an independent ground truth before that flag is set.
+    uint32_t fileOffsetsReady;
+    uint32_t proc_p_fd;
+    uint32_t proc_p_flag;
+    uint32_t proc_p_textvp;
+    uint32_t ucred_cr_label;
+    uint32_t fd_ofiles;
+    uint32_t fd_cdir;
+    uint32_t fp_glob;
+    uint32_t fg_data;
+    uint32_t vnode_v_name;
+    uint32_t vnode_v_data;
+    uint32_t vnode_v_parent;
 } RCDemoLayout;
 
 /// Resolves and validates the current boot's RemoteCall layout. KRW must be

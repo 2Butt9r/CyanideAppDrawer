@@ -25,7 +25,9 @@ static int fake_sysctlbyname(const char *name, void *out, size_t *size, void *n,
 @end
 
 #define sysctlbyname fake_sysctlbyname
+#import "rc_layout.h"
 #import "offsets.m"
+const RCDemoLayout *RCDemoCurrentLayout(void) { return NULL; }
 const KRWDuoRemoteCallOffsets *KRWDuoRemoteCallOffsetsEffective(void) { return KRWDuoRemoteCallOffsetsForCurrentTarget(); }
 void log_write(const char *s) {} // printf goes to the app log
 uint64_t TerminusResolvedAllproc, TerminusResolvedPidHashDescriptor, TerminusResolvedPlatformTaskPolicy;

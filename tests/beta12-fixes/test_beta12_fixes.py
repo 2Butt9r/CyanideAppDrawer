@@ -162,7 +162,7 @@ class Beta12GuardAndPageZeroTests(unittest.TestCase):
 
         # Slide scan widened and still fail-closed on non-unique matches.
         slide_fn = body(layout, "static BOOL RCResolveSharedCacheSlide(")
-        self.assertIn("RCSlideScanStart = 0x500, RCSlideScanEnd = 0x6fc", slide_fn)
+        self.assertIn("RCSlideScanStart = 0x480, RCSlideScanEnd = 0x880", slide_fn)
         self.assertIn("if (matches != 1)", slide_fn)
 
     def test_page_zero_bridge_marks_script_failed(self):

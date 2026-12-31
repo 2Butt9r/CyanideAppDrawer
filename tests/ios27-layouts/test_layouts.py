@@ -157,14 +157,25 @@ with tempfile.TemporaryDirectory() as tmp:
               (got.get("off_proc_p_pid"), got.get("off_proc_ro_p_ucred")) == (0x60, 0x30))
         bad += not ok
         print("ok  " if ok else "FAIL", machine, build, "iPad beta: dynamic files only")
-    for machine, build, ios in (("iPhone12,3", "24B120", "27.2"), ("iPhone18,3", "24C5037i", "27.3"),
+    for machine, build, ios in (("iPhone18,3", "24C5037i", "27.3"),
                                 ("iPad8,9", "24A5390f", "27.0"), ("iPad14,3", "24B156", "27.2.1"),
-                                ("iPhone19,4", "24A427", "27.0"), ("iPhone19,2", "24A8427", "27.0"),
                                 ("iPhone11,8", "24A5390f", "27.0")):
         out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
         ok = out.strip().endswith("blocked")
         bad += not ok
         print("ok  " if ok else "FAIL", machine, build, "stays blocked")
+    # Unlisted non-beta builds (no manifest row: factory/OTA labels or future
+    # builds) on carrier-capable model identifiers get dynamic file tools
+    # only (never tweaks until the on-device live proof promotes them).
+    for machine, build, ios in (("iPhone12,3", "24B120", "27.2"),
+                                ("iPhone19,4", "24A427", "27.0"),
+                                ("iPhone19,2", "24A8427", "27.0")):
+        out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
+        got = {k: int(v, 16) for k, v in re.findall(r"^(\w+)=(0x\w+)$", out, re.M)}
+        ok = (got.get("files_only") == 1 and
+              (got.get("off_proc_p_pid"), got.get("off_proc_ro_p_ucred")) == (0x60, 0x30))
+        bad += not ok
+        print("ok  " if ok else "FAIL", machine, build, "unlisted non-beta: dynamic files only")
     M1_WANT = {
         "VM_MIN_KERNEL_ADDRESS": 0xFFFFFE0000000000,
         "off_thread_ctid": 0x4e0, "off_thread_machine_rop_pid": 0x1c0,

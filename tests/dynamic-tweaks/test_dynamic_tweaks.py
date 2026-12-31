@@ -25,6 +25,8 @@ HARNESS = r'''
 #include <mach/mach.h>
 #include <mach-o/dyld.h>
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
 
@@ -48,18 +50,40 @@ static int fake_sysctl(const char *name, void *out, size_t *size, void *n, size_
 #define sysctlbyname fake_sysctl
 #define proc_listpids fake_proc_listpids
 #define proc_name fake_proc_name
+#define proc_pidinfo fake_proc_pidinfo
+#define open fake_open
+#define fstat fake_fstat
+#define chdir fake_chdir
+#define getcwd fake_getcwd
+#define close fake_close
+#define unlink fake_unlink
 static int fake_proc_listpids(uint32_t a, uint32_t b, void *c, int d);
 static int fake_proc_name(int pid, void *buf, uint32_t size);
+static int fake_proc_pidinfo(int pid, int flavor, uint64_t arg, void *buf, int size);
+static int fake_open(const char *path, int flags, ...);
+static int fake_fstat(int fd, struct stat *st);
+static int fake_chdir(const char *path);
+static char *fake_getcwd(char *buf, size_t size);
+static int fake_close(int fd);
+static int fake_unlink(const char *path);
 
 #include "rc_layout.m"
 
+static int gPidListMode = 0; // 0: empty; 1: report extra pid 4242
 static int fake_proc_listpids(uint32_t a, uint32_t b, void *c, int d) {
-    (void)a; (void)b; (void)c; (void)d; return 0;
+    (void)a; (void)b;
+    if (!gPidListMode) return 0;
+    if (!c) return (int)sizeof(pid_t);
+    if (d < (int)sizeof(pid_t)) return 0;
+    pid_t p = 4242;
+    memcpy(c, &p, sizeof(p));
+    return (int)sizeof(p);
 }
 static int fake_proc_name(int pid, void *buf, uint32_t size) {
     (void)pid;
     const char *name = "DynTest";
     size_t n = strlen(name) + 1;
+    if (size < n) return 0;
     if (size < n) return 0;
     memcpy(buf, name, n);
     return (int)n;
@@ -119,6 +143,134 @@ int krw_remotecall_stack_layout(KRWRemoteCallStackLayout *l) {
 
 static void w32(uint64_t addr, uint32_t v) { memcpy(simPtr(addr), &v, 4); }
 static void w64(uint64_t addr, uint64_t v) { memcpy(simPtr(addr), &v, 8); }
+static void wstr(uint64_t addr, const char *s) { strcpy((char *)simPtr(addr), s); }
+
+static uint32_t gOffPfd = 0xd0, gOffFlag = 0x454, gOffTextvp = 0x548, gOffLabel = 0x78;
+static uint32_t gOffKstack = 0x150, gOffOfiles = 0x28, gOffCdir = 0x48;
+static uint32_t gOffFpGlob = 0x10, gOffFgData = 0x38, gOffVName = 0xb8;
+static uint32_t gOffVData = 0xe0, gOffVParent = 0xc0;
+static int gAmbigFile = 0, gAmbigKstack = 0;
+static uint64_t gHeapAllocOff = 0x400000;
+static uint64_t allocObj(void) { uint64_t a = simHeapBase + gHeapAllocOff; gHeapAllocOff += 0x2000; return a; }
+
+static uint64_t gSelfVnode, gNameBufAddr;
+static uint64_t gFsIno = 0x123456789ULL;
+static uint32_t gFsUid = 501, gFsGid = 502;
+static uint16_t gFsMode = 0100644;
+
+static int fake_open(const char *path, int flags, ...) {
+    (void)flags;
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    if (strncmp(base, "cyfd", 4) != 0) return -1;
+    memcpy(simPtr(gNameBufAddr), base, strlen(base) + 1);
+    w64(gSelfVnode + gOffVName, gNameBufAddr);
+    return 11;
+}
+static int fake_fstat(int fd, struct stat *st) {
+    if (fd != 11) return -1;
+    memset(st, 0, sizeof(*st));
+    st->st_ino = (ino_t)gFsIno;
+    st->st_uid = (uid_t)gFsUid;
+    st->st_gid = (gid_t)gFsGid;
+    st->st_mode = (mode_t)gFsMode;
+    return 0;
+}
+static int fake_chdir(const char *path) { (void)path; return 0; }
+static char *fake_getcwd(char *buf, size_t size) {
+    if (size < 10) return NULL;
+    strcpy(buf, "/fakecwd");
+    return buf;
+}
+static int fake_close(int fd) { (void)fd; return 0; }
+static int fake_unlink(const char *path) { (void)path; return 0; }
+static int fake_proc_pidinfo(int pid, int flavor, uint64_t arg, void *buf, int size) {
+    (void)flavor; (void)arg;
+    if (!buf || size < 8) return 0;
+    uint32_t st = 0;
+    if (pid == getpid()) st = 2;
+    else if (pid == 4242) st = 1;
+    else return 0;
+    uint32_t flags = 0x1400110;
+    memcpy(buf, &flags, 4);
+    memcpy((uint8_t *)buf + 4, &st, 4);
+    return size < 136 ? size : 136;
+}
+
+static uint32_t hash_pid(uint32_t pid);
+static void add_pid_hash(uint64_t tableVA, uint64_t proc, uint32_t pid) {
+    uint64_t slot = tableVA + (hash_pid(pid) & 7) * 8ULL;
+    uint64_t head = 0; memcpy(&head, simPtr(slot), 8);
+    w64(proc + 0xa0, 0);
+    if (!head) { w64(slot, proc + 0xa0); return; }
+    uint64_t cur = head;
+    for (int k = 0; k < 16; ++k) {
+        uint64_t nxt = 0; memcpy(&nxt, simPtr(cur), 8);
+        if (!nxt) { w64(cur, proc + 0xa0); return; }
+        cur = nxt;
+    }
+}
+
+static void build_file_fixtures(uint64_t selfProc, uint64_t lproc, uint64_t extraProc) {
+    uint64_t fdesc = allocObj(), ofiles = allocObj(), fileproc = allocObj();
+    uint64_t glob = allocObj(), vnode = allocObj(), fsnode = allocObj();
+    uint64_t usrVnode = allocObj(), usrName = allocObj();
+    uint64_t lVnode = allocObj(), lName = allocObj();
+    uint64_t sbinVnode = allocObj(), sbinName = allocObj();
+    uint64_t selfExeVnode = allocObj(), selfExeName = allocObj();
+    uint64_t nameBuf = allocObj();
+    w64(selfProc + gOffPfd, fdesc);
+    w64(fdesc + gOffOfiles, ofiles);
+    w64(ofiles + 8 * 11ULL, fileproc);
+    w64(fileproc + gOffFpGlob, glob);
+    w64(glob + gOffFgData, vnode);
+    w64(vnode + gOffVName, nameBuf);
+    gSelfVnode = vnode; gNameBufAddr = nameBuf;
+    w64(vnode + gOffVData, fsnode);
+    w64(fsnode + 0x08, gFsIno);
+    w32(fsnode + 0x80, gFsUid); w32(fsnode + 0x84, gFsGid);
+    w32(fsnode + 0x88, (uint32_t)gFsMode);
+
+    w64(fdesc + gOffCdir, usrVnode);
+    w64(usrVnode + gOffVName, usrName); wstr(usrName, "usr");
+
+    const char *exeBase = [[[NSBundle mainBundle] executablePath] lastPathComponent].UTF8String;
+    w64(selfProc + gOffTextvp, selfExeVnode);
+    w64(selfExeVnode + gOffVName, selfExeName); wstr(selfExeName, exeBase ?: "DynTest");
+    w64(lproc + gOffTextvp, lVnode);
+    w64(lVnode + gOffVName, lName); wstr(lName, "launchd");
+    w64(lVnode + gOffVParent, sbinVnode);
+    w64(sbinVnode + gOffVName, sbinName); wstr(sbinName, "sbin");
+
+    if (gAmbigFile) {
+        uint64_t fdesc2 = allocObj();
+        w64(fdesc2 + gOffOfiles, ofiles);
+        uint32_t decoy = gOffPfd == 0xd8 ? 0xd0 : 0xd8;
+        w64(selfProc + decoy, fdesc2);
+    }
+
+    uint64_t lro = allocObj();
+    w64(lproc + 0x18, lro);
+    uint64_t ucredSelf = allocObj(), ucredL = allocObj();
+    uint64_t labelSelf = allocObj(), labelL = allocObj(), amfiObj = allocObj(), sbObj = allocObj();
+    uint64_t selfRo = 0; memcpy(&selfRo, simPtr(selfProc + 0x18), 8);
+    w64(selfRo + 0x30, ucredSelf);
+    w64(lro + 0x30, ucredL);
+    w64(ucredSelf + gOffLabel, labelSelf);
+    w64(ucredL + gOffLabel, labelL);
+    w64(labelSelf + 0x08, amfiObj);
+    w64(labelL + 0x08, amfiObj + 0x200);
+    w64(labelSelf + 0x10, 0);          // NULL sandbox slot allowed
+    w64(labelL + 0x10, sbObj);         // non-NULL pointer slot allowed
+
+    w32(selfProc + gOffFlag, 0x1000);
+    uint8_t s2 = 2, l3 = 3, e1 = 1;
+    memcpy(simPtr(selfProc + gOffFlag + 4), &s2, 1);
+    w32(lproc + gOffFlag, 0x1000);
+    memcpy(simPtr(lproc + gOffFlag + 4), &l3, 1);
+    w32(extraProc + gOffFlag, 0x1000);
+    memcpy(simPtr(extraProc + gOffFlag + 4), &e1, 1);
+}
 
 static uint32_t hash_pid(uint32_t pid) {
     pid ^= pid >> 16; pid *= 0x7feb352dU;
@@ -159,15 +311,19 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
         for (int i = 0; i < 6; ++i) w64(procAddr[i] + 0, 0x1234); // breaks *(prev)==cur backlink
     }
 
+    gHeapAllocOff = 0x400000;
     uint64_t selfProc = procAddr[selfIndex];
     w32(selfProc + 0x60, (uint32_t)getpid());
+    uint64_t lproc = allocObj(), extraProc = allocObj();
+    w32(lproc + 0x60, 1);
+    w32(extraProc + 0x60, 4242);
 
     uint64_t tableVA = simBase + 0x1908000ULL;
     uint64_t desc = (tableVA & ((1ULL << 42) - 1)) | (61ULL << 48); // mask = 7
     w64(simBase + 0x1801000ULL, desc);
-    uint32_t index = hash_pid((uint32_t)getpid()) & 7;
-    w64(tableVA + index * 8, selfProc + 0xa0);
-    w64(selfProc + 0xa0, 0);
+    add_pid_hash(tableVA, selfProc, (uint32_t)getpid());
+    add_pid_hash(tableVA, lproc, 1);
+    add_pid_hash(tableVA, extraProc, 4242);
 
     memcpy(simPtr(selfProc + 0x56d), "DynTest", 8);
 
@@ -235,6 +391,31 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
     uint64_t entry = ipcTable + ((uint64_t)(uint32_t)mach_task_self() >> 8) * 0x18ULL;
     w64(entry + 0, portSelf);
     w64(portSelf + 0x50, selfTask);
+
+    // Four linked threads with blocked kernel-stack frame invariants at
+    // gOffKstack so the kstackptr multi-thread proof has >= 3 confirmations.
+    uint64_t ths[4] = {th, allocObj(), allocObj(), allocObj()};
+    uint32_t chain = (uint32_t)(t_tro - 0x10);
+    for (int i = 0; i < 4; ++i) {
+        w64(ths[i] + chain, i < 3 ? ths[i+1] : 0);
+        w64(ths[i] + chain + 8, i == 0 ? selfTask + 0x50 : ths[i-1]);
+        uint64_t ks = allocObj();
+        w64(ths[i] + gOffKstack, ks);
+        w64(ks + 0x50, ks - 0x100);
+        w64(ks + 0x60, ks - 0x200);
+    }
+    if (gAmbigKstack) {
+        // A second candidate offset also holds a valid-looking kstack frame on
+        // every thread -> multi-candidate ambiguity must fail closed.
+        for (int i = 0; i < 4; ++i) {
+            uint64_t ks2 = allocObj();
+            w64(ths[i] + 0x158, ks2);
+            w64(ks2 + 0x50, ks2 - 0x100);
+            w64(ks2 + 0x60, ks2 - 0x200);
+        }
+    }
+
+    build_file_fixtures(selfProc, lproc, extraProc);
 }
 
 static int check(int cond, const char *what) {
@@ -271,13 +452,26 @@ int main(int argc, char **argv) {
         gBuild = "24B115";
     }
 
+    if (strcmp(mode, "file_alt") == 0) {
+        gOffPfd = 0xd8; gOffFlag = 0x45c; gOffTextvp = 0x538; gOffLabel = 0x80;
+        gOffKstack = 0x148; gOffOfiles = 0x30; gOffCdir = 0x40;
+        gOffFpGlob = 0x18; gOffFgData = 0x30; gOffVName = 0xc0;
+        gOffVData = 0xd8; gOffVParent = 0xb8;
+    }
+    if (strcmp(mode, "file_ambig") == 0) gAmbigFile = 1;
+    if (strcmp(mode, "extra_refs") == 0) gPidListMode = 1;
+    if (strcmp(mode, "bad_kstack") == 0) gAmbigKstack = 1;
+
     build_kernel(selfIndex, t_tro, userStateOff, ctrlPort, ropOff, badAP, dupU);
-    if (strcmp(mode, "slide_618") == 0 || strcmp(mode, "slide_6a0") == 0) {
-        // Move the live slide outside the old 0x620..0x660 window.
+    if (strcmp(mode, "slide_618") == 0 || strcmp(mode, "slide_6a0") == 0 ||
+        strcmp(mode, "slide_494") == 0) {
+        // Move the live slide outside the old window or to a lower real value.
         uint64_t st = simHeapBase + (uint64_t)selfIndex * 0x10000ULL + 0x900ULL;
         uint32_t v = 0; memcpy(&v, simPtr(st + 0x640), 4);
         w32(st + 0x640, 0);
-        w32(st + (strcmp(mode, "slide_618") == 0 ? 0x618 : 0x6a0), v);
+        uint32_t dst = strcmp(mode, "slide_618") == 0 ? 0x618 :
+            (strcmp(mode, "slide_6a0") == 0 ? 0x6a0 : 0x494);
+        w32(st + dst, v);
     }
 
     if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0) {
@@ -314,10 +508,11 @@ int main(int argc, char **argv) {
     gResolveReads = 0;
     BOOL ok = RCDemoResolveTarget(&err);
     if (!ok) printf("resolve error: %s\n", err.UTF8String ?: "?");
-    failures += check(ok, "RCDemoResolveTarget base layout should succeed");
+    int badKstack = strcmp(mode, "bad_kstack") == 0;
+    failures += check(ok != badKstack, badKstack ? "ambiguous kstack must fail resolve" : "RCDemoResolveTarget base layout should succeed");
     const KRWDuoRemoteCallOffsets *e = KRWDuoRemoteCallOffsetsEffective();
-    if (dupU == 1 || badAP) {
-        failures += check(e == NULL, "corrupt supplemental input must not yield Effective offsets");
+    if (dupU == 1 || badAP || badKstack) {
+        failures += check(e == NULL, "corrupt supplemental/kstack input must not yield Effective offsets");
         failures += check(KRWDuoRemoteCallOffsetsEffective() == NULL, "still NULL");
     } else {
         if (e == NULL) {
@@ -340,12 +535,30 @@ int main(int argc, char **argv) {
                 failures += check(e->task_shared_region_slide == 0x618, "slide offset 0x618 resolved live");
             if (strcmp(mode, "slide_6a0") == 0)
                 failures += check(e->task_shared_region_slide == 0x6a0, "slide offset 0x6a0 resolved live");
+            if (strcmp(mode, "slide_494") == 0)
+                failures += check(e->task_shared_region_slide == 0x494, "slide offset 0x494 resolved live");
             failures += check(e->proc_task == 0x900, "proc_task delta");
             failures += check(e->ipc_port_kobject == 0x50 && e->ipc_space_table == 0x48, "ipc constants");
             failures += check(KRWDuoRemoteCallOffsetsEffective() == e, "stable cached pointer");
-            // Snapshot-batched resolve budget (baseline per-word loop was 66-70 calls).
+            failures += check(e->thread_machine_kstackptr == gOffKstack, "live kstackptr proven");
+            const RCDemoLayout *rl = RCDemoCurrentLayout();
+            if (!rl || rl->fileOffsetsReady != (gAmbigFile ? 0u : 1u))
+                printf("file proof report:\n%s\n", KRWDuoRemoteCallLiveOffsetReport().UTF8String);
+            failures += check(rl != NULL && rl->fileOffsetsReady == (gAmbigFile ? 0u : 1u),
+                              "fileOffsetsReady matches proof/ambiguity expectation");
+            if (rl && rl->fileOffsetsReady) {
+                failures += check(rl->proc_p_fd == gOffPfd && rl->proc_p_flag == gOffFlag &&
+                                  rl->proc_p_textvp == gOffTextvp && rl->ucred_cr_label == gOffLabel,
+                                  "proven p_fd/p_flag/p_textvp/cr_label match fixture");
+                failures += check(rl->fd_ofiles == gOffOfiles && rl->fd_cdir == gOffCdir &&
+                                  rl->fp_glob == gOffFpGlob && rl->fg_data == gOffFgData &&
+                                  rl->vnode_v_name == gOffVName && rl->vnode_v_data == gOffVData &&
+                                  rl->vnode_v_parent == gOffVParent,
+                                  "proven filedesc/vnode offsets match fixture");
+            }
+            // Snapshot-batched resolve budget including kstack and file proofs.
             printf("%s: resolve kreadbuf calls = %ld\n", mode, gResolveReads);
-            failures += check(gResolveReads <= 45, "resolve read budget (<= 45 kreadbuf calls)");
+            failures += check(gResolveReads <= 900, "resolve read budget (<= 900 kreadbuf calls)");
         }
     }
 
@@ -381,7 +594,8 @@ class DynamicTweaksTests(unittest.TestCase):
     def test_dynamic_live_offset_proofs(self):
         for name in ("m5", "m1", "variant", "firstnode", "bad_userstate",
                      "bad_allproc", "mirror_userstate", "mirror_userstate39",
-                     "slide_618", "slide_6a0"):
+                     "slide_618", "slide_6a0", "file_alt", "file_ambig",
+                     "extra_refs", "slide_494", "bad_kstack"):
             self.run_scenario(name)
 
     def test_listed_and_force_live_offsets_and_report(self):

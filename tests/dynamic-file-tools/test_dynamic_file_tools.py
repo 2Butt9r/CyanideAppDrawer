@@ -171,6 +171,7 @@ int main(int argc, char **argv) {
                 ("iPad16,1", "24A5390f"), ("iPad8,9", "24A5390f"), ("iPad14,3", "24B156"),
                 ("iPhone11,8", "24A5390f"), ("iPhone12,3", "24B120"), ("", "24A5390f"),
                 ("iPad17,9", "24B5099f"), ("iPad17,9", "24A446"),
+                ("iPhone17,1", "24C9999"),
             ]
             out = subprocess.run([str(exe), *[x for p in pairs for x in p]],
                                  check=True, capture_output=True, text=True).stdout
@@ -189,7 +190,11 @@ int main(int argc, char **argv) {
 
             self.assertEqual(results[("iPad16,1", "24A5390f")], 1)
             self.assertEqual(results[("iPad17,9", "24B5099f")], 1)
-            self.assertEqual(results[("iPad17,9", "24A446")], 0)
+            # Unlisted non-beta builds with no manifest row are now admitted
+            # dynamically: kernelcache identity and target.m ANE plan fail
+            # closed, and tweaks still need the on-device live proof.
+            self.assertEqual(results[("iPad17,9", "24A446")], 1)
+            self.assertEqual(results[("iPhone17,1", "24C9999")], 1)
             self.assertEqual(results[("iPad8,9", "24A5390f")], 0)
             self.assertEqual(results[("iPhone11,8", "24A5390f")], 0)
 
