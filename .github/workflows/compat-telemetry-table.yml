@@ -8,6 +8,8 @@ on:
     paths:
       - ".github/workflows/compat-telemetry-table.yml"
       - "scripts/compat-telemetry/**"
+      - "compat-allowed-pairs.json"
+      - "compat-overrides.json"
 
 permissions:
   contents: write

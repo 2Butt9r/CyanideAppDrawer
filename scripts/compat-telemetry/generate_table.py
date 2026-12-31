@@ -2,15 +2,18 @@
 """Render the public GitHub compatibility table from Worker /summary output.
 
 Stdlib-only and cross-platform: runs on GitHub Actions ubuntu-latest without
-compiling any Apple frameworks. Optionally enriches with profile status from
-tools/terminus/device_profiles/*.json and MACHINE names parsed via AST from
-tools/terminus/gen_support_matrix.py (never executed).
+compiling any Apple frameworks. Enforces compat-allowed-pairs.json (generated on
+macOS by gen_allowed_pairs.py from the exact terminus_backend.m allowlist gates):
+- Run tier is ALWAYS taken from the repo allowlist, never from client input.
+- Pairs outside the allowlist never appear in the verified table and never
+  inflate verified_krw_pairs; they are only counted in a summary number.
+- compat-overrides.json lets the repo owner confirm, hide, or annotate rows via
+  a normal GitHub commit.
 """
 import argparse
 import ast
 import json
 import pathlib
-import re
 import sys
 import urllib.request
 
@@ -53,94 +56,199 @@ def load_profile_runtime_flags(repo_root):
     return out
 
 
+def load_allowed_pairs(repo_root, override_path=''):
+    p = pathlib.Path(override_path) if override_path else pathlib.Path(repo_root) / 'compat-allowed-pairs.json'
+    if not p.is_file():
+        print(f'warning: allowlist file missing: {p}', file=sys.stderr)
+        return {}
+    d = json.loads(p.read_text())
+    pairs = d.get('pairs', {}) if isinstance(d, dict) else {}
+    return pairs if isinstance(pairs, dict) else {}
+
+
+def load_overrides(repo_root, override_path=''):
+    p = pathlib.Path(override_path) if override_path else pathlib.Path(repo_root) / 'compat-overrides.json'
+    if not p.is_file():
+        return {'confirm': set(), 'hide': set()}
+    d = json.loads(p.read_text())
+    return {
+        'confirm': set(x for x in d.get('confirm', []) if isinstance(x, str)),
+        'hide': set(x for x in d.get('hide', []) if isinstance(x, str)),
+    }
+
+
 def natural_machine_key(m):
-    mt = re.match(r'^(iPhone|iPad)(\d+),(\d+)$', m or '')
+    mt = __import__('re').match(r'^(iPhone|iPad)(\d+),(\d+)$', m or '')
     if mt:
         return (0 if mt.group(1) == 'iPhone' else 1, int(mt.group(2)), int(mt.group(3)), m)
     return (2, 0, 0, m or '')
 
 
-def merge_entries(summary_doc):
-    """Merge Worker entries defensively by (machine, build, tier, outcome)."""
+def merge_entries(summary_doc, allow_pairs, overrides):
+    """Merge summary entries by (machine, build), enforcing allowlist & overrides.
+
+    Returns (rows, stats_dict). Client-supplied `tier` is ignored for table rows;
+    tier comes from compat-allowed-pairs.json (or maintainer confirm override).
+    """
     merged = {}
     for e in (summary_doc or {}).get('entries', []):
-        m, b, tier = e.get('machine'), e.get('build'), e.get('tier')
-        outcome = e.get('outcome', 'krw_verified')
-        if not (isinstance(m, str) and isinstance(b, str) and tier in TIER_LABELS):
+        if not isinstance(e, dict):
             continue
-        key = (m, b, tier, outcome)
+        m, b = e.get('machine'), e.get('build')
+        if not (isinstance(m, str) and isinstance(b, str)):
+            continue
+        if not (m.startswith('iPhone') or m.startswith('iPad')) or '|' in m or '|' in b:
+            continue
+        key = (m, b)
         dst = merged.setdefault(key, {
-            'machine': m, 'build': b, 'tier': tier, 'outcome': outcome,
-            'count': 0, 'first_seen': e.get('first_seen') or '', 'last_seen': e.get('last_seen') or '',
-            'apps': {},
+            'machine': m, 'build': b,
+            'count': 0, 'attested_count': 0,
+            'first_seen': '', 'last_seen': '', 'apps': {},
         })
-        dst['count'] += int(e.get('count') or 0)
+        dst['count'] += max(0, int(e.get('count') or 0))
+        dst['attested_count'] += max(0, int(e.get('attested_count') or 0))
         for field, cmp in (('first_seen', min), ('last_seen', max)):
             val = e.get(field) or ''
-            if val:
+            if isinstance(val, str) and len(val) == 10 and val[:4].isdigit():
                 dst[field] = val if not dst[field] else cmp(dst[field], val)
-        for ak, av in (e.get('apps') or {}).items():
-            if isinstance(ak, str) and isinstance(av, (int, float)):
-                dst['apps'][ak] = dst['apps'].get(ak, 0) + int(av)
-    rows = sorted(merged.values(), key=lambda r: (
-        natural_machine_key(r['machine']), r['build'], TIER_ORDER.get(r['tier'], 9)))
-    return rows
+        apps = e.get('apps') or {}
+        if isinstance(apps, dict):
+            for ak, av in apps.items():
+                if isinstance(ak, str) and '|' not in ak and len(ak) <= 40 and isinstance(av, (int, float)):
+                    dst['apps'][ak] = dst['apps'].get(ak, 0) + max(0, int(av))
+
+    confirm = overrides['confirm']
+    hide = overrides['hide']
+    rows = []
+    unmatched_pairs = 0
+    unmatched_reports = 0
+    hidden_pairs = 0
+
+    for m, b in sorted(merged.keys()):
+        pk = f'{m}|{b}'
+        if pk in hide:
+            hidden_pairs += 1
+            continue
+        allow_entry = allow_pairs.get(pk)
+        if not allow_entry and pk not in confirm:
+            unmatched_pairs += 1
+            unmatched_reports += merged[(m, b)]['count']
+            continue
+        r = merged[(m, b)]
+        r['tier'] = (allow_entry or {}).get('tier') if allow_entry else 'supported'
+        if r['tier'] not in TIER_LABELS:
+            r['tier'] = 'supported'
+        r['owner_confirmed'] = pk in confirm
+        r['apps'] = {k: v for k, v in sorted(r['apps'].items())[:12]}
+        rows.append(r)
+
+    # Owner-confirmed pairs that have no telemetry entries yet.
+    seen_keys = {(r['machine'], r['build']) for r in rows}
+    for pk in sorted(confirm - hide):
+        if pk in seen_keys or pk not in allow_pairs:
+            continue
+        m, b = pk.split('|', 1)
+        rows.append({
+            'machine': m, 'build': b,
+            'tier': allow_pairs[pk]['tier'] if allow_pairs[pk]['tier'] in TIER_LABELS else 'supported',
+            'count': 0, 'attested_count': 0, 'first_seen': '', 'last_seen': '',
+            'apps': {}, 'owner_confirmed': True,
+        })
+
+    rows.sort(key=lambda r: (TIER_ORDER.get(r['tier'], 9), natural_machine_key(r['machine']), r['build']))
+    stats = {
+        'unmatched_pairs': unmatched_pairs,
+        'unmatched_reports': unmatched_reports,
+        'hidden_pairs': hidden_pairs,
+    }
+    return rows, stats
 
 
-def render(summary_doc, repo_root, generated_at):
+def render(summary_doc, repo_root, generated_at, allowlist_path='', overrides_path=''):
     machine_names = load_machine_names(repo_root)
     prof_flags = load_profile_runtime_flags(repo_root)
-    rows = merge_entries(summary_doc)
+    allow_pairs = load_allowed_pairs(repo_root, allowlist_path)
+    overrides = load_overrides(repo_root, overrides_path)
+    rows, stats = merge_entries(summary_doc, allow_pairs, overrides)
+
     total_reports = sum(r['count'] for r in rows)
-    krw_pairs = {(r['machine'], r['build']) for r in rows if r['tier'] in ('supported', 'experimental')}
-    krw_models = {r['machine'] for r in rows if r['tier'] in ('supported', 'experimental')}
+    total_attested = sum(r['attested_count'] for r in rows)
+    krw_rows = [r for r in rows if r['tier'] in ('supported', 'experimental')]
+    file_rows = [r for r in rows if r['tier'] == 'beta_files']
+    krw_pairs = {(r['machine'], r['build']) for r in krw_rows}
+    krw_models = {r['machine'] for r in krw_rows}
 
     lines = [
         '# Cyanide Terminus — Verified Compatibility Table',
         '',
         '<!-- Generated automatically by .github/workflows/compat-telemetry-table.yml from opt-in compatibility telemetry. Do not edit by hand. -->',
         '',
-        'Each row below has at least one **opt-in report from a real device that passed the kernel R/W check** (kernel Mach-O header magic read back successfully). Devices report at most once per model and iOS build and then turn reporting off for that build locally. Reports contain no serial number, UDID, device name or IP address.',
+        'Each row comes from **opt-in reports from devices that verified kernel R/W on hardware** (kernel Mach-O header magic read back successfully). Devices sign reports with a non-exportable per-install P-256 key (Secure Enclave) and report at most once per model and iOS build, then turn reporting off for that build locally. Payloads contain only model, board, iOS version/build, kernel hash, run tier and date — never serial number, UDID, device name or logs.',
+        '',
+        '**Abuse controls:** server-side ECDSA verification, 10-minute one-time challenges, rate limits per IPv4 `/32` and IPv6 `/64` (4/hour, 8/day), one vote per signing key per model+build, and mandatory allowlist filtering against `compat-allowed-pairs.json`. Run tier is always read from our repo allowlist, never taken from client input. Pairs not in our allowlist are excluded from rows and counts.',
         '',
         '## Summary',
         '',
-        f'- **Device / build pairs with verified kernel R/W:** {len(krw_pairs)}',
+        f'- **Device / build pairs with verified kernel R/W (supported + experimental):** {len(krw_pairs)}',
         f'- **Distinct device models with verified kernel R/W:** {len(krw_models)}',
-        f'- **Total verified reports received:** {total_reports} (number of reports, not a unique-device counter)',
+        f'- **File-tools-only pairs (Beta tier) with verified kernel R/W:** {len(file_rows)}',
+        f'- **Independent key-signed reports:** {total_reports}',
+        f'- **Reports additionally verified by Apple App Attest:** {total_attested}',
+        f'- **Allowlist-filtered pairs excluded:** {stats["unmatched_pairs"]} (not in our shipped allowlist; not counted above)',
         f'- **Last generated (UTC):** {generated_at}',
         '',
-        '## Verified working on hardware',
+        'Columns: **Independent reports** counts distinct signing keys (roughly distinct installs); **App Attest** counts how many also passed Apple App Attest hardware attestation. `—` there does not mean fake: ad-hoc/sideloaded or re-signed builds may legitimately use baseline signatures only. A `*` in Reports marks a pair pinned by maintainer override in `compat-overrides.json`.',
+        '',
+        '## Reported working on hardware',
         '',
     ]
-    if rows:
-        lines += [
-            '| Model | Identifier | iOS build | Run tier | Reports | First reported | Last reported | App versions | Marked validated in profiles |',
-            '| --- | --- | --- | --- | ---: | --- | --- | --- | --- |',
+
+    def render_table(subset):
+        out = [
+            '| Model | Identifier | iOS build | Run tier | Reports | App Attest | First reported | Last reported | App versions | Marked validated in profiles |',
+            '| --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |',
         ]
-        for r in rows:
+        for r in subset:
             name = machine_names.get(r['machine'], r['machine'])
             apps = ', '.join(sorted(r['apps'].keys())) or '—'
             flags = prof_flags.get((r['machine'], r['build']))
             flag_str = 'yes' if flags else ('no' if flags is not None else 'not in static profiles')
-            lines.append(
-                f"| {name} | `{r['machine']}` | `{r['build']}` | {TIER_LABELS[r['tier']]} | {r['count']} | {r['first_seen'] or '—'} | {r['last_seen'] or '—'} | {apps} | {flag_str} |"
+            rep_str = f"{r['count']}*" if r['owner_confirmed'] and r['count'] == 0 else str(r['count'])
+            att_str = str(r['attested_count']) if r['attested_count'] else '—'
+            out.append(
+                f"| {name} | `{r['machine']}` | `{r['build']}` | {TIER_LABELS[r['tier']]} | {rep_str} | {att_str} | {r['first_seen'] or '—'} | {r['last_seen'] or '—'} | {apps} | {flag_str} |"
             )
+        return out
+
+    if rows:
+        if krw_rows:
+            lines.append('### Kernel R/W verified (supported / experimental tiers)')
+            lines.append('')
+            lines += render_table(krw_rows)
+            lines.append('')
+        if file_rows:
+            lines.append('### Kernel R/W verified — file-tools-only builds (Beta tier)')
+            lines.append('')
+            lines += render_table(file_rows)
+            lines.append('')
     else:
         lines.append('_No verified telemetry reports have been collected yet._')
+        lines.append('')
 
-    body_md = '\n'.join(lines) + '\n'
-    # Compact issue body for an optional pinned GitHub issue.
+    body_md = '\n'.join(lines)
     issue_lines = [l for l in lines if not l.startswith('<!--') and l != '# Cyanide Terminus — Verified Compatibility Table']
-    issue_md = ('## Verified compatibility (from on-device opt-in reports)\n\n' +
-                '\n'.join(issue_lines).replace('## Summary\n\n', '').replace('## Verified working on hardware\n\n', '') +
-                '\n')
+    issue_md = '## Verified compatibility (from on-device opt-in reports)\n\n' + '\n'.join(issue_lines)
     data_doc = {
-        'schema': 1,
+        'schema': 2,
         'generated_at': generated_at,
         'summary': {
             'verified_krw_pairs': len(krw_pairs),
             'verified_krw_models': len(krw_models),
+            'beta_files_pairs': len(file_rows),
             'total_reports': total_reports,
+            'attested_reports': total_attested,
+            'unmatched_pairs_filtered': stats['unmatched_pairs'],
+            'hidden_pairs': stats['hidden_pairs'],
         },
         'rows': rows,
     }
@@ -148,20 +256,22 @@ def render(summary_doc, repo_root, generated_at):
 
 
 def fetch_summary(url, timeout=20):
-    req = urllib.request.Request(url, headers={'User-Agent': 'CyanideCompatTableBot/1.0'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'CyanideCompatTableBot/2.0'})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode('utf-8'))
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--url', default='', help='Worker /summary URL (or COMPAT_SUMMARY_URL env via workflow)')
+    ap.add_argument('--url', default='')
     ap.add_argument('--input', default='', help='Local JSON summary file for offline/test runs')
     ap.add_argument('--repo-root', default='.')
-    ap.add_argument('--out-md', default=None, help='Override COMPATIBILITY.md path')
-    ap.add_argument('--out-json', default=None, help='Override compat-data.json path')
-    ap.add_argument('--issue-body-out', default='', help='Optional file to write GitHub issue body')
-    ap.add_argument('--generated-at', default=None, help='Fixed timestamp for tests')
+    ap.add_argument('--out-md', default=None)
+    ap.add_argument('--out-json', default=None)
+    ap.add_argument('--allowlist', default='', help='Override compat-allowed-pairs.json path')
+    ap.add_argument('--overrides', default='', help='Override compat-overrides.json path')
+    ap.add_argument('--issue-body-out', default='')
+    ap.add_argument('--generated-at', default=None)
     args = ap.parse_args()
 
     repo_root = pathlib.Path(args.repo_root)
@@ -177,17 +287,16 @@ def main():
             summary = fetch_summary(args.url)
         except Exception as e:
             print(f'warning: could not fetch {args.url}: {e}', file=sys.stderr)
-            # Keep existing COMPATIBILITY.md if we cannot fetch; never wipe good data on a transient outage.
             if out_md.exists() and out_json.exists():
                 print('kept existing COMPATIBILITY.md and compat-data.json on fetch failure')
                 return 0
     else:
-        # Endpoint not configured yet: render from empty set only if missing or explicitly offline.
         if out_md.exists() and out_json.exists():
             print('COMPAT_SUMMARY_URL not set; keeping existing files')
             return 0
 
-    md, issue_md, data_doc = render(summary or {'entries': []}, repo_root, generated_at)
+    md, issue_md, data_doc = render(summary or {'entries': []}, repo_root, generated_at,
+                                    args.allowlist, args.overrides)
     out_md.write_text(md)
     out_json.write_text(json.dumps(data_doc, indent=2, sort_keys=True) + '\n')
     if args.issue_body_out:

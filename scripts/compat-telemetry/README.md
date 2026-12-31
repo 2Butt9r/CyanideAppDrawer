@@ -1,40 +1,100 @@
-# Anonymous compatibility telemetry (once per device/build)
+# Cyanide compatibility telemetry
 
-Devices send an opt-in report **only after kernel R/W is verified** (the kernel Mach-O header magic `0x100000cfeedfacf` is read back in `kernel_session.m`). Once a report for that model + build succeeds (HTTP 2xx from the collector, or GitHub issue opened / share completed), the pair is stored in a local reported-set and **telemetry turns itself off for that build on that device** (`CyanideCompatReportedPairs` in `NSUserDefaults`).
+Opt-in, once-per-model+build compatibility reporting that runs **only after kernel R/W
+is verified on device** (kernel Mach-O header magic `0x100000cfeedfacf` read back).
 
-Payload allowlist (11 fields): `v, app, app_build, machine, board, ios, build, kernel_sha256, tier, outcome, ts`. Never serial, UDID, device name, MAC/IP, tweak list or log contents. `ts` is only `YYYY-MM-DD`; the server sets `first_seen`/`last_seen` from its own clock.
+## On-device flow
 
-## How the table on GitHub is produced (no token in the app, no token in the Worker)
+1. `CyanideCompatTelemetryOnKernelRWVerified()` runs from `kernel_session.m` after
+   verified kernel mapping. Skips helper processes, disallowed OS versions, and
+   any model+build already reported or opted out on this device.
+2. Fetches `compat-telemetry.json` from GitHub (`main`, fallback `beta-10-changes`)
+   at most every 12 hours: `{"enabled": bool, "endpoint": "https://<worker-base-url>"}`.
+   - `enabled: false` is a global kill switch for all clients without shipping an IPA.
+   - `endpoint` is the Cloudflare Worker **base URL** (e.g. `https://cyanide-compat-telemetry.<you>.workers.dev`).
+3. After a short delay (~5 s total), shows one localized alert with `Send Once`,
+   `Not now` (max 2 prompts), or `Never on this device` (permanent opt-out for that pair).
+   - If `endpoint` is empty, `Send Once` opens a pre-filled GitHub issue labeled
+     `compat-report` (zero external infrastructure required).
+   - If `endpoint` is set, it sends a cryptographically signed report to the Worker.
+4. Privacy allowlist (11 report fields, validated on device, Worker, and table generator):
+   `v`, `app`, `app_build`, `machine`, `board`, `ios`, `build`, `kernel_sha256`,
+   `tier`, `outcome`, `ts`. Never serial, UDID, device name, IP, tweak list or logs.
+   Transport adds only signing `pubkey` + `sig` + `nonce` (+ optional App Attest `aa`).
 
-1. **Cloudflare Worker + KV** (`worker.js`) validates reports, rate-limits 12 reports/hour per salted IP hash (TTL keys, never exported), and aggregates counts per `(machine, build, tier, outcome)` in KV. `GET /summary` serves only aggregated counters — public read, no secrets.
-2. **GitHub Action** (`.github/workflows/compat-telemetry-table.yml`) runs every 30 min (and on push to these scripts), fetches `COMPAT_SUMMARY_URL`, and commits `COMPATIBILITY.md` + `compat-data.json`. Optionally updates a pinned GitHub issue (`COMPAT_ISSUE_NUMBER`).
+## Signing & anti-forgery (no secrets in IPA)
 
-## Deploy steps (needs a free Cloudflare account + wrangler CLI)
+- **No shared secret is embedded in the IPA.** Each install generates a P-256 key in
+  the **Secure Enclave** (`SecKeyCreateRandomKey` with `kSecAttrTokenIDSecureEnclave`),
+  non-exportable (persisted in Keychain by tag). Private key never enters kernel memory.
+- `POST /challenge` returns `{nonce}` (10-minute expiry). **Uses zero KV writes**, so
+  attackers cannot drain the daily KV write budget via challenge spam.
+- Device signs `canonicalReportString(report) + "\n" + nonce` with ECDSA-SHA256 and
+  sends raw 64-byte `r||s` signature + 65-byte X9.63 public key to `POST /report`.
+- Worker verifies ECDSA **before any KV write**. Unsigned/garbage POSTs cost 0 KV writes.
+- **Replay protection:** one-time nonces (`usednonce:` KV keys, TTL 11 min, written only
+  after signature passes) plus nonce expiry window.
+- **IP rate limits:** 4 reports/hour and 8 reports/day per IPv4 `/32` or **IPv6 `/64`**
+  prefix (prevents IPv6 privacy-address rotation on one subnet). Raw IPs are never
+  stored — only salted SHA-256 prefixes in TTL-expiring keys excluded from `/summary`.
+- **Vote dedupe:** a signing key can vote at most once per `(machine, build)` (`vote:`
+  keys with no expiry). Same key resubmitting gets `200 {ok:true, duplicate:true}`.
+- **Allowlist & SHA:** Worker loads `compat-allowed-pairs.json` (cached 1h) and rejects
+  pairs not in it and mismatched non-empty `kernel_sha256`. Table generator *also*
+  enforces the repo's `compat-allowed-pairs.json` locally on every run and always takes
+  `Run tier` from that file (ignoring client `tier`).
 
-Run these in `scripts/compat-telemetry/`:
+## Optional Apple App Attest (`attested_count`)
 
-```bash
-npx wrangler kv namespace create COMPAT_KV
-cp wrangler.toml.example wrangler.toml
-# Edit wrangler.toml and paste the printed namespace "id" into id = "..."
-npx wrangler deploy
-```
+- Device dynamically loads DeviceCheck (`DCAppAttestService`); no extra link flag or
+  shared secret. During prompt prewarm it requests a fresh `/challenge` nonce, calls
+  `attestKey` with `clientDataHash = SHA256("cyanide-app-attest:" + nonce)`, and enrolls
+  via `POST /attest`. `keyId` is saved in `NSUserDefaults` once verified.
+- Worker verifies against the **pinned Apple App Attestation Root CA**:
+  cert chain (`x5c` leaf ← intermediate ← pinned root, ECDSA P-384/P-256 via WebCrypto),
+  nonce extension `OID 1.2.840.113635.100.8.2` = `SHA256(authData || clientDataHash)`,
+  `SHA256(leafPubKey) == keyId == credentialId`, counter 0, AAGUID (`appattest` production
+  or `appattestdevelop`), and `rpId` against `APP_ATTEST_APP_IDS`.
+- Each report with an enrolled key includes `generateAssertion` over
+  `clientDataHash = SHA256(canonical + "\n" + nonce)`. Worker verifies `authenticatorData`,
+  `rpId` hash, monotonically increasing counter (`counter > stored`), and App Attest's
+  ECDSA over `SHA256(authData || clientDataHash)` (verified with WebCrypto on `nonce`).
+- Valid assertions increment `attested_count` (rendered in the **App Attest** column).
+- **App Attest is optional:** failure, unsupported sideloading, or non-matching Team ID
+  never drops a baseline-valid report — it simply stays in the unattested baseline.
+  Set `CyanideCompatAppAttestDisable = YES` in NSUserDefaults to skip App Attest locally,
+  or `CyanideCompatAutoSend = YES` to opt into silent send-once (default `NO`).
 
-Wrangler prints your Worker URL, e.g. `https://cyanide-compat-telemetry.<you>.workers.dev`.
-Verify: `curl https://<worker-url>/` → `{"ok":true,...}`. Also add `wrangler.toml` (and `.wrangler/`) to local ignore — do not commit account details.
+## Deploy steps (Cloudflare Workers Free plan — $0)
 
-Then wire it into GitHub + the app:
+1. Install/auth Wrangler: `npx wrangler login`.
+2. Create KV namespace:
+   `npx wrangler kv namespace create COMPAT_KV` → copy the printed `id`.
+3. Copy `wrangler.toml.example` → `wrangler.toml` in this folder and paste the KV `id`.
+   Set `APP_ATTEST_APP_IDS` to your `TeamID.BundleID` values (comma-separated).
+   Optional but recommended secret for non-reversible IP rate-limit hashes:
+   `npx wrangler secret put RATE_SALT` (any random 32+ char string).
+4. Deploy from this folder: `npx wrangler deploy`.
+   Note: `worker.js` uses only standard WebCrypto + KV — no `nodejs_compat` needed.
+5. In GitHub repo Settings → Secrets and variables → Actions → **Variables**:
+   - `COMPAT_SUMMARY_URL` = `https://<your-worker>.workers.dev/summary`
+   - Optional `COMPAT_ISSUE_NUMBER` = number of a pinned GitHub issue to keep updated.
+6. Set `"endpoint": "https://<your-worker>.workers.dev"` in root `compat-telemetry.json`
+   and push it to `main` (and ensure workflow + `compat-telemetry.json` are on `main` for
+   the 30-min schedule and remote config fetch to run).
 
-1. **Repo variables (Settings → Secrets and variables → Actions → Variables):**
-   - `COMPAT_SUMMARY_URL` = `https://<worker-url>/summary`
-   - Optional: `COMPAT_ISSUE_NUMBER` = number of a pinned GitHub issue whose body should show the live table.
-2. **Remote config for devices** (`compat-telemetry.json` at repo root):
-   - Set `"endpoint": "https://<worker-url>/report"` and commit it on `main` (devices also check `beta-10-changes`).
-   - Set `"enabled": false` at any time to remotely stop all telemetry prompts and uploads (global kill switch, cached for max 12 hours).
-3. Run the workflow once via **Actions → Compatibility telemetry table → Run workflow** (or push a change under `scripts/compat-telemetry/`).
+The GitHub Action uses only the built-in `GITHUB_TOKEN` to commit `COMPATIBILITY.md`
+and `compat-data.json`, and `gh issue edit` if `COMPAT_ISSUE_NUMBER` is set. If fetching
+`/summary` fails transiently, existing table files are left untouched.
 
-## In-app behavior knobs (`NSUserDefaults`)
+## Maintenance
 
-- `CyanideCompatAutoSend` (bool, default `NO`): if set `YES` (by a user/plist), opted-in devices send silently once without an alert. Default is an explicit **Send Once** alert.
-- `CyanideCompatEndpointOverride` (string URL): local override for testing a collector URL without rebuilding.
-- Pair keys stored: `CyanideCompatReportedPairs` (`"iPhone12,1|24A446": true`), `CyanideCompatOptOutPairs` (`Never on this device`), prompt count capped at 2 (`Not now`).
+- Regenerate allowlist after changing device profiles or `terminus_backend.m` (run on macOS):
+  `python3 scripts/compat-telemetry/gen_allowed_pairs.py` (`--check` verifies sync).
+- Manual owner overrides via `compat-overrides.json` (repo root):
+  - `"hide": ["iPhone12,1|24A446"]` — exclude a pair from the table.
+  - `"confirm": ["iPhone12,1|24A446"]` — pin a pair into the table even with 0 reports
+    (marked with `*` in Reports; pair must exist in `compat-allowed-pairs.json`).
+- Free-tier budget notes: Worker 100k requests/day, KV 100k reads/day, 1,000 writes/day
+  (≈5–7 KV puts per *new accepted vote*, 0 KV writes on `/challenge` and invalid signatures).
+  Exceeding a daily free limit only pauses that operation until 00:00 UTC — it is never billed.

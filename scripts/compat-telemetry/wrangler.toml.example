@@ -1,8 +1,15 @@
-# Copy to wrangler.toml in this folder (do NOT commit your real account ID in wrangler.toml).
+# Copy to wrangler.toml in this folder (do NOT commit your real KV namespace ID or secrets).
 name = "cyanide-compat-telemetry"
 main = "worker.js"
 compatibility_date = "2026-12-31"
+# Pure WebCrypto (ECDSA P-256 & P-384, SHA-256/384) — NO nodejs_compat flag needed.
 
 [[kv_namespaces]]
 binding = "COMPAT_KV"
 id = "PASTE_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+# App Attest App IDs (TeamID.BundleID) accepted for the hardware-attested badge.
+# Re-signed copies under another Team ID can be added comma-separated without code edits.
+APP_ATTEST_APP_IDS = "LPYXN7JAC8.com.zeroxjf.ios-cyanide1"
+# Secret RATE_SALT is better set via: npx wrangler secret put RATE_SALT
