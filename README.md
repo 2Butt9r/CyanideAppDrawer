@@ -123,6 +123,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | **Powercuff** | Underclock the CPU/GPU thermal pressure |
 | **Location Simulator** | CoreLocation static point simulation, plus a Location Services on/off switch |
 | **Supervision** | Mark the device as supervised (organization "Cyanide"), so supervised-only profile restrictions can be installed |
+| **Hotspot TTL / Hop Limit** | Experimental in-memory IPv4 TTL / IPv6 hop-limit controls and diagnostics. The globals are resolved from each exact kernelcache via its sysctl table, so the tool follows kernel changes without a per-build address table |
 
 ### Beta
 

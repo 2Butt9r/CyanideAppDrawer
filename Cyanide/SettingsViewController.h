@@ -163,6 +163,9 @@ extern NSString * const kSettingsCircleIconsRoundness;
 extern NSString * const kSettingsSwitcherAutoCloseBundles;
 // Launch Options: Installer toggles apply at once when kernel access is saved.
 extern NSString * const kSettingsInstallRightAway;
+// Launch Options: after each apply run, set the default IPv4 TTL and IPv6
+// Hop Limit to 63 when the kernelcache identifies both globals. Off by default.
+extern NSString * const kSettingsHotspotTTL63Enabled;
 extern NSString * const kSettingsFastLockXLiteEnabled;
 
 extern NSString * const kSettingsGravityLiteEnabled;

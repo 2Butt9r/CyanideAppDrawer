@@ -7570,6 +7570,50 @@ The effects are from Cylinder by Reed Weichler and Ryan Nair (MIT License), by t
 运行结束前，请保持 Cyanide 打开且屏幕点亮。效果仅在内存中生效，注销后会失效，直到下次运行 Cyanide。
 
 这些效果来自 Reed Weichler 和 Ryan Nair 的 Cylinder（MIT 许可证），各效果的作者见列表。根据滚动位置播放效果是 ossieandco 的创意 (lara-f2)。</string>
+		<key>Cloudflare</key>
+		<string>Cloudflare 节点</string>
+		<key>CacheFly</key>
+		<string>CacheFly 节点</string>
+		<key>OVHcloud</key>
+		<string>OVHcloud 节点</string>
+		<key>Hotspot Diagnostics</key>
+		<string>热点诊断</string>
+		<key>Run iPhone-only tests</key>
+		<string>运行 iPhone 本机测试</string>
+		<key>Ready. Turn Personal Hotspot off for the phone-only baseline.</key>
+		<string>已就绪。请关闭“个人热点”以测试仅手机本机的基线。</string>
+		<key>Stop tests</key>
+		<string>停止测试</string>
+		<key>Testing the iPhone's own connection...</key>
+		<string>正在测试 iPhone 本机连接…</string>
+		<key>Phone-only tests complete.</key>
+		<string>仅手机本机测试完成。</string>
+		<key>Testing %@ over HTTPS...</key>
+		<string>正在通过 HTTPS 测试 %@…</string>
+		<key>Stopped.</key>
+		<string>已停止。</string>
+		<key>Auto-apply Hotspot TTL 63</key>
+		<string>自动应用热点 TTL 63</string>
+		<key>Off by default. When on, every apply run sets the phone's default IPv4 TTL and IPv6 Hop Limit to 63 once kernel access is armed. The two globals are resolved from the exact kernelcache; when either cannot be identified, auto-apply is skipped. This only affects tether detection that relies on an unexpected TTL or hop limit: it does not rewrite forwarded tether packets or in-transit ICMP/error packets, and it does not defeat DPI, QoS, or plan-level prioritization. These are in-memory kernel values, so a reboot or respring restores both to 64. The Hotspot TTL / Hop Limit tool can still set or restore them manually.</key>
+		<string>默认关闭。开启后，每次应用时，在获得内核访问权限后会将该手机默认的 IPv4 TTL 和 IPv6 Hop Limit 设为 63。这两个全局变量会从精确的 kernelcache 中解析；只要有一项无法识别，自动应用就会被跳过。这只会影响依赖异常 TTL 或跳数限制的热点检测：不会改写转发的热点数据包或途中生成的 ICMP/错误数据包，也不会绕过 DPI、QoS 或套餐级优先级。这些是内存中的内核值，重新启动或注销后都会恢复为 64。仍可在“热点 TTL / 跳数限制”工具中手动设置或恢复。</string>
+		<key>Hotspot TTL / Hop Limit</key>
+		<string>热点 TTL / 跳数限制</string>
+		<key>Could not read the default IPv4 TTL or IPv6 Hop Limit. Run the Terminus exploit from Home, then try again.</key>
+		<string>无法读取默认的 IPv4 TTL 或 IPv6 Hop Limit。请先从首页运行 Terminus 漏洞利用，然后重试。</string>
+		<key>Cyanide could not identify both the default IPv4 TTL and IPv6 Hop Limit globals in this kernel image. Nothing was changed.</key>
+		<string>Cyanide 无法在这个内核镜像中识别默认的 IPv4 TTL 和 IPv6 Hop Limit 全局变量。未做任何更改。</string>
+		<key>The phone's default IPv4 TTL is currently %d and its IPv6 Hop Limit is %d.
+
+%@%@</key>
+		<string>此手机默认的 IPv4 TTL 当前为 %d，IPv6 Hop Limit 当前为 %d。
+
+%@%@</string>
+		<key>Set both to 63</key>
+		<string>两者都设为 63</string>
+		<key>Restore both to 64</key>
+		<string>两者都恢复为 64</string>
+		<key>Phone diagnostics</key>
+		<string>手机诊断</string>
 	</dict>
 </dict>
 </plist>
