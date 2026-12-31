@@ -42,6 +42,7 @@ typedef struct {
     double screenWidth;
     double screenHeight;
     double topAreaHeight;
+    double cornerRadius;    // of the display
 } NBLLayout;
 
 typedef struct {
@@ -63,6 +64,10 @@ static const double kNBLTopSideMargin = 29.0;
 static const double kNBLTopY = 0.0;
 static const double kNBLBottomY = 38.0;
 static const double kNBLDynamicIslandExtraY = 4.0;
+// Dynamic Island phones: the clock sits lower, so the top row fits between it
+// and the screen edge instead of touching the edge.
+static const double kNBLDynamicIslandTopArea = 55.0;
+static const double kNBLDynamicIslandTopY = 3.0;
 static const double kNBLTextHPad = 6.0;
 static const double kNBLMinWidth = 34.0;
 static const double kNBLNetworkWidth = 91.0;
@@ -988,9 +993,17 @@ static double nbl_remote_safe_area_top(void)
     return insets.top;
 }
 
+static double nbl_display_corner_radius(void)
+{
+    double r = 0.0;
+    @try { r = [[UIScreen.mainScreen valueForKey:@"_displayCornerRadius"] doubleValue]; }
+    @catch (NSException *e) { r = 0.0; }
+    return (isfinite(r) && r >= 20.0 && r <= 90.0) ? r : 55.0;
+}
+
 static NBLLayout nbl_read_layout(void)
 {
-    NBLLayout m = { kNBLFallbackScreenWidth, 844.0, 47.0 };
+    NBLLayout m = { kNBLFallbackScreenWidth, 844.0, 47.0, nbl_display_corner_radius() };
     CGRect b = UIScreen.mainScreen.bounds;
     if (nbl_valid_screen_length(b.size.width)) m.screenWidth = b.size.width;
     if (nbl_valid_screen_length(b.size.height)) m.screenHeight = b.size.height;
@@ -1003,15 +1016,15 @@ static NBLLayout nbl_read_layout(void)
 
 static double nbl_top_row_y(double topAreaHeight, NiceBarLiteConfig config)
 {
-    (void)topAreaHeight;
-    return kNBLTopY + config.topYOffset;
+    double y = topAreaHeight >= kNBLDynamicIslandTopArea ? kNBLDynamicIslandTopY : kNBLTopY;
+    return y + config.topYOffset;
 }
 
 static double nbl_bottom_row_y(double topAreaHeight, NiceBarLiteConfig config)
 {
     if (!nbl_valid_top_area(topAreaHeight)) return kNBLBottomY + config.bottomYOffset;
     double y = topAreaHeight - (kNBLWinH / 2.0);
-    if (topAreaHeight >= 55.0) y += kNBLDynamicIslandExtraY;
+    if (topAreaHeight >= kNBLDynamicIslandTopArea) y += kNBLDynamicIslandExtraY;
     return fmax(kNBLBottomY, floor(y)) + config.bottomYOffset;
 }
 
@@ -1158,12 +1171,23 @@ static double nbl_font_size_for_slot(NiceBarLiteSlot slot)
         : kNBLFontPt;
 }
 
-static double nbl_side_margin_for_slot(NiceBarLiteSlot slot, NiceBarLiteConfig config)
+// How far in the rounded screen corner reaches at the top row, plus a gap.
+// Closer to the side, the corner cuts the label off.
+static double nbl_corner_side_margin(double radius)
+{
+    double up = radius - kNBLDynamicIslandTopY;
+    return ceil(radius - sqrt(radius * radius - up * up)) + 4.0;
+}
+
+static double nbl_side_margin_for_slot(NiceBarLiteSlot slot, NBLLayout layout, NiceBarLiteConfig config)
 {
     bool topSlot = slot == NiceBarLiteSlotTopLeft || slot == NiceBarLiteSlotTopRight;
     double base = (slot == NiceBarLiteSlotTopLeft || slot == NiceBarLiteSlotTopRight)
         ? kNBLTopSideMargin
         : kNBLSideMargin;
+    // Both rows, so that their labels line up.
+    if (layout.topAreaHeight >= kNBLDynamicIslandTopArea)
+        base = nbl_corner_side_margin(layout.cornerRadius);
     double offset = topSlot ? config.topSideInsetOffset : config.bottomSideInsetOffset;
     return fmax(2.0, base + offset);
 }
@@ -1252,7 +1276,7 @@ static double nbl_width_for_text(NSString *text,
     if (text.length == 0) return 1.0;
     double maxWidth = slot == NiceBarLiteSlotBottomCenter
         ? (layout.screenWidth * 0.34)
-        : (layout.screenWidth * 0.5) - nbl_side_margin_for_slot(slot, fullConfig) - 4.0;
+        : (layout.screenWidth * 0.5) - nbl_side_margin_for_slot(slot, layout, fullConfig) - 4.0;
     if (maxWidth < kNBLMinWidth) maxWidth = kNBLMinWidth;
     double width = nbl_slot_is_network_speed(config)
         ? kNBLNetworkWidth
@@ -1270,7 +1294,7 @@ static NBLRect nbl_rect_for_slot(NiceBarLiteSlot slot,
 {
     double width = nbl_width_for_text(text, slot, config, layout, fullConfig);
     double x = 0.0;
-    double sideMargin = nbl_side_margin_for_slot(slot, fullConfig);
+    double sideMargin = nbl_side_margin_for_slot(slot, layout, fullConfig);
     double y = (slot == NiceBarLiteSlotTopLeft || slot == NiceBarLiteSlotTopRight)
         ? nbl_top_row_y(layout.topAreaHeight, fullConfig)
         : nbl_bottom_row_y(layout.topAreaHeight, fullConfig);

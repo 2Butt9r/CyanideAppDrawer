@@ -343,6 +343,31 @@ uint64_t r_dlsym_call(int timeout, const char *fnName,
     return r_call_stable(timeout, fnName, a0, a1, a2, a3, a4, a5, a6, a7);
 }
 
+uint64_t r_symbol(const char *name, const char *bundleID, bool data)
+{
+    uint64_t string = r_alloc_str(name);
+    if (!string) return 0;
+    // RTLD_DEFAULT is (void *)-2.
+    uint64_t address = r_call_stable(R_TIMEOUT, "dlsym", (uint64_t)-2, string, 0, 0, 0, 0, 0, 0);
+    const bool asked = r_last_call_ok();
+    r_free(string);
+    if (asked || !bundleID) return address;
+
+    // LiveContainer puts its own dlsym in place of the system's, so Cyanide
+    // doesn't know the address to call. CoreFoundation can look it up as well.
+    uint64_t wanted = r_nsstr_retained(name), identifier = r_nsstr_retained(bundleID);
+    if (r_is_objc_ptr(wanted) && r_is_objc_ptr(identifier)) {
+        uint64_t bundle = r_call_stable(R_TIMEOUT, "CFBundleGetBundleWithIdentifier", identifier, 0, 0, 0, 0, 0, 0, 0);
+        address = bundle ? r_call_stable(R_TIMEOUT, data ? "CFBundleGetDataPointerForName" : "CFBundleGetFunctionPointerForName",
+                                         bundle, wanted, 0, 0, 0, 0, 0, 0) : 0;
+        if (!r_last_call_ok()) address = 0;
+        printf("[R_OBJC] %s: dlsym unavailable, %s in %s\n", name, address ? "found" : "not found", bundleID);
+    }
+    if (r_is_objc_ptr(wanted)) r_release(wanted);
+    if (r_is_objc_ptr(identifier)) r_release(identifier);
+    return address;
+}
+
 uint64_t r_alloc_str(const char *s)
 {
     if (!s) return 0;

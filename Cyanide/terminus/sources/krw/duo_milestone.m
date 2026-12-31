@@ -7,6 +7,7 @@
 #import "krw_private.h"
 #import "rc_layout.h"
 #import "../../../kexploit/terminus_backend.h"
+#import "../../../TaskRop/Exception.h"
 
 #import "offsets_24a94425.h"
 
@@ -7413,7 +7414,14 @@ static BOOL RCSetExceptionPortWithTRODance(
             dummyMutex]);
         goto cleanup;
     }
+    // From the owner store to the wake, iOS must not touch the dummy either. It
+    // does when the app changes state (watchdog restart when leaving Cyanide
+    // during a disconnect), so let such a change pass first.
+    unsigned settledMs = excport_wait_app_transition_settled();
     if (!RCDuoHideDummyFromAccounting(dummyThread, logger, error)) goto cleanup;
+    settledMs += excport_wait_app_transition_settled();
+    if (settledMs >= 20)
+        printf("[TERMINUS] waited %u ms for the app switch to settle\n", settledMs);
     RCLog(logger,
         @"RC DUO ARM owner=dedicated-wake-thread thread=0x%016llx ctid=0x%x rpc_thread_separated=1",
         wakeThread, ownerCtid);

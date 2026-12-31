@@ -272,7 +272,8 @@ static RC_SBIconImageInfo rc_scaled_icon_info(uint64_t cfg, double scale, NSStri
     bool haveApplied = rc_info_from_defaults(appliedKey, &applied);
     bool havePrev = rc_info_from_defaults(prevKey, &prev);
     // Circle Icons' corners aren't the native ones; it puts them back afterwards.
-    if (curOK && fabs(cur.cornerRadius - cur.width / 2.0) < 0.05) {
+    // Native ones are at most 0.26 of the width, Circle Icons' at least 0.3.
+    if (curOK && cur.cornerRadius > cur.width * 0.28) {
         if (haveApplied && fabs(applied.width - cur.width) < 0.01) cur.cornerRadius = applied.cornerRadius;
         else if (havePrev && fabs(prev.width - cur.width) < 0.01) cur.cornerRadius = prev.cornerRadius;
         else cur.cornerRadius = cur.width * 0.26;     // iOS 26 and 27

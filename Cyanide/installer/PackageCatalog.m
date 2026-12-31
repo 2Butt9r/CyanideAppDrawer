@@ -135,6 +135,7 @@ static const NSInteger kSecCarPlay          = SectionCarPlay;
 static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 static const NSInteger kSecCylinder         = SectionCylinder;
+static const NSInteger kSecCircleIcons      = SectionCircleIcons;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -304,7 +305,7 @@ static const NSInteger kSecCylinder         = SectionCylinder;
         Package *snowboardLite = [[Package alloc] initWithIdentifier:@"com.darksword.snowboardlite"
                                            name:@"SnowBoard Lite"
                                shortDescription:@"Local SnowBoard-style icon themes"
-                                longDescription:@"Imports SnowBoard/IconBundles themes into a local library and applies the selected theme through Cyanide's icon replacement pipeline. Supports the bundled iOS 6 theme and local folder imports.\n\nSnowBoard Lite is the main icon-theme entry point in Cyanide.\n\nPorted from d1y/cyanide-ios."
+                                longDescription:@"Gives your apps the icons of a SnowBoard/IconBundles theme on all home screen pages, in the Dock, in folders and in the App Library. Comes with an iOS 6 theme and imports your own.\n\nIt is a single change: nothing keeps running afterwards. To theme apps you install later, re-apply your tweaks with the arrow at the top of Packages. Clock's hands don't move while it is themed. Search, Settings and notifications keep the usual icons.\n\nApplied in memory: a respring undoes it until the next Cyanide run.\n\nPorted from d1y/cyanide-ios."
                                         version:version
                                          author:@"d1y"
                                        category:@"Theming"
@@ -429,7 +430,7 @@ static const NSInteger kSecCylinder         = SectionCylinder;
         Package *circleIcons = [[Package alloc] initWithIdentifier:@"com.darksword.circleicons"
                                            name:@"Circle Icons"
                                shortDescription:@"Round icons on the home screen and in the Dock"
-                                longDescription:@"Makes the app and folder icons on your home screen pages and in the Dock round. Works with SnowBoard Lite themes and Cylinder.\n\nIt is a single change: nothing keeps running afterwards. Icons you add or move later keep the usual shape until you run Cyanide again. Widgets, the App Library, search, icons inside open folders and suggested apps in an iPad's Dock don't change.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
+                                longDescription:@"Makes the app and folder icons on your home screen pages and in the Dock round, or just rounder than usual: choose how much in the tweak's settings. Works with SnowBoard Lite themes and Cylinder.\n\nIt is a single change: nothing keeps running afterwards. Icons you add or move later keep the usual shape until you run Cyanide again. Widgets, the App Library, search, icons inside open folders and suggested apps in an iPad's Dock don't change.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
                                         version:@"1.0"
                                          author:@"kolbicz"
                                        category:@"SpringBoard"
@@ -437,6 +438,7 @@ static const NSInteger kSecCylinder         = SectionCylinder;
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsCircleIconsEnabled
                                           isNew:YES];
+        circleIcons.settingsSection = kSecCircleIcons;
 
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.darksword.quickloader"
                                            name:@"QuickLoader"
