@@ -35,15 +35,20 @@ static NSString *TerminusSysctl(NSString *name) {
     return sysctlbyname(name.UTF8String, v, &n, NULL, 0) ? nil : @(v);
 }
 #import "terminus_beta_build.h"
+#import "kernel_manifest.h"
+#import "build_alias.h"
 #import "approval.inc" // cut out of terminus_backend.m by the test script
 bool terminus_backend_target_supported(void) {
     if (!CyanideOSAllowed()) return false;
-    return TerminusCyanideOffsetsSupported(TerminusSysctl(@"hw.machine"), TerminusSysctl(@"kern.osversion")) ||
-           TerminusIsBetaBuild(gMachine, gBuild);
+    NSString *m = TerminusSysctl(@"hw.machine"), *b = TerminusSysctl(@"kern.osversion");
+    if (TerminusCyanideOffsetsSupported(m, b)) return true;
+    return terminus_backend_file_tools_only();
 }
 bool terminus_backend_file_tools_only(void) {
-    return !TerminusCyanideOffsetsSupported(TerminusSysctl(@"hw.machine"), TerminusSysctl(@"kern.osversion")) &&
-           TerminusIsBetaBuild(gMachine, gBuild);
+    if (!CyanideOSAllowed()) return false;
+    NSString *m = TerminusSysctl(@"hw.machine"), *b = TerminusSysctl(@"kern.osversion");
+    return !TerminusCyanideOffsetsSupported(m, b) &&
+           TerminusDynamicFileToolsOnly(m, b);
 }
 
 int main(int argc, char **argv) { @autoreleasepool {

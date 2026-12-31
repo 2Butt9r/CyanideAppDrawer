@@ -663,7 +663,9 @@ static NSString * const kSettingsRunBuildNotReadyMessage =
 static NSString *settings_springboard_unsupported_message(void)
 {
     if (terminus_backend_file_tools_only())
-        return @"Tweaks don't work on iOS betas yet. File Browser, System Cleanup and other tools that change files do. Nothing was changed.";
+        return terminus_backend_is_ios_beta_build() ?
+            @"Tweaks don't work on iOS betas yet. File Browser, System Cleanup and other tools that change files do. Nothing was changed." :
+            @"Tweaks aren't enabled on this unverified device and iOS build yet. File Browser, System Cleanup and other tools that change files do. Nothing was changed.";
     return @"This isn't supported on the iPhone 11 family and iPhone SE (2nd generation) on iOS 27 yet. Nothing was changed.";
 }
 // Duo's general SpringBoard session is not supported on A13. Beta 5 has its own
@@ -3168,9 +3170,15 @@ BOOL settings_device_supported(void)
 NSString *settings_ios_beta_notice(void)
 {
     if (!terminus_backend_file_tools_only()) return nil;
-    return @"This iPhone runs a beta of iOS 27. Cyanide hasn't been tested on it, and a run can restart the phone.\n\n"
+    if (terminus_backend_is_ios_beta_build()) {
+        return @"This device runs a beta of iOS 27. Cyanide hasn't been tested on it, and a run can restart the phone.\n\n"
+                "Kernel access and tools that change files are available, such as File Browser and System Cleanup. "
+                "Tweaks don't work on this build yet.\n\n"
+                "Whether it works or not, please send the log.";
+    }
+    return @"Cyanide hasn't verified this device and iOS build combination yet. A run can restart the phone.\n\n"
             "Kernel access and tools that change files are available, such as File Browser and System Cleanup. "
-            "Tweaks don't work on betas yet.\n\n"
+            "Tweaks aren't enabled on unverified combinations yet.\n\n"
             "Whether it works or not, please send the log.";
 }
 

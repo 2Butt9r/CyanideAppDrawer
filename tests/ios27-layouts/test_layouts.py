@@ -3,6 +3,7 @@
 import pathlib, re, subprocess, sys, tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 KEX = HERE.parent.parent / "Cyanide" / "kexploit"
+KRW = KEX.parent / "terminus" / "sources" / "krw"
 A13 = dict(t_tro=0x408, ctid=0x4d8, ast=0x424, threads=0x3f8, code=0x3b0, guard=0x5ec, cpu=0x1b0, name=0x55c, rop=0x1c8, jop=0x1d0, wide=0)
 A17 = dict(t_tro=0x410, ctid=0x4e8, ast=0x42c, threads=0x400, code=0x3b8, guard=0x614, cpu=0x1b8, name=0x55c, rop=0x1c8, jop=0x1d0, wide=0)
 # PR #70's validated A14/H13 layout (the old rcfinder draft had the A15
@@ -103,12 +104,13 @@ IPADS = [
 bad = 0
 with tempfile.TemporaryDirectory() as tmp:
     src = (KEX / "terminus_backend.m").read_text()
-    helpers = re.search(r"static bool TerminusIsA13Machine\(.*?\n}\n", src, re.S)
-    gate = re.search(r"static bool TerminusCyanideOffsetsSupported\(.*?\n}\n", src, re.S)
-    pathlib.Path(tmp, "approval.inc").write_text(helpers[0] + gate[0])
+    start = src.index("static bool TerminusIsA13Machine(")
+    gate = src.index("static bool TerminusCyanideOffsetsSupported(")
+    end = src.index("\n}\n", gate) + 3
+    pathlib.Path(tmp, "approval.inc").write_text(src[start:end])
     exe = f"{tmp}/layouts"
     subprocess.run(["clang", "-w", "-fobjc-arc", "-framework", "Foundation", "-I", str(HERE / "stub"), "-I", tmp,
-                    "-I", str(KEX), str(HERE / "layouts.m"), "-o", exe], check=True)
+                    "-I", str(KEX), "-I", str(KRW), str(HERE / "layouts.m"), "-o", exe], check=True)
     for machine, build, ios, family, want in CASES:
         out = subprocess.run([exe, machine, build, ios, family], check=True, capture_output=True, text=True).stdout
         if want is None or "blocked" in out:
@@ -145,7 +147,18 @@ with tempfile.TemporaryDirectory() as tmp:
             ok = bool(base_vals) and "blocked" not in out and re.findall(r"^\w+=0x\w+$", out, re.M) == base_vals
             bad += not ok
             print("ok  " if ok else "FAIL", machine, b, "aliases 24A446 offsets")
-    for machine, build, ios in (("iPhone12,3", "24B120", "27.2"), ("iPhone18,3", "24C5037i", "27.3"), ("iPad13,17", "24A5390f", "27.0"),
+    # Dynamic iPad beta file-tools admission (Phase 1): iPads on beta builds get
+    # kernel access and file tools (not tweaks), except A12 iPads and #107 pairs.
+    for machine, build, ios in (("iPad16,1", "24A5390f", "27.0"), ("iPad13,16", "24B5089g", "27.1"),
+                                ("iPad12,1", "24A5380h", "27.0")):
+        out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
+        got = {k: int(v, 16) for k, v in re.findall(r"^(\w+)=(0x\w+)$", out, re.M)}
+        ok = (got.get("files_only") == 1 and
+              (got.get("off_proc_p_pid"), got.get("off_proc_ro_p_ucred")) == (0x60, 0x30))
+        bad += not ok
+        print("ok  " if ok else "FAIL", machine, build, "iPad beta: dynamic files only")
+    for machine, build, ios in (("iPhone12,3", "24B120", "27.2"), ("iPhone18,3", "24C5037i", "27.3"),
+                                ("iPad8,9", "24A5390f", "27.0"), ("iPad14,3", "24B156", "27.2.1"),
                                 ("iPhone19,4", "24A427", "27.0"), ("iPhone19,2", "24A8427", "27.0"),
                                 ("iPhone11,8", "24A5390f", "27.0")):
         out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout

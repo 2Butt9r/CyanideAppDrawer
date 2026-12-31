@@ -317,6 +317,17 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
                 configured.readCarrierKind = KRWReadCarrierNative;
                 configured.cloneArchitecture = "h13";
                 read = &kReadH13;
+            } else {
+                // A14 legacy on 24B119 / 24B156 refuses direct H13 program
+                // loads with ANE code 57 ("operation not permitted", #154,
+                // #303, #374, #316, #91, #219). jinsb runs H13 on both
+                // geometries through the compiler clone for that reason.
+                // Try direct first so working legacy builds are unchanged;
+                // transport.m engages the clone (modern then legacy MPS
+                // dialect) on any loaded=0, handle=0 refusal and retries
+                // the failed model through it.
+                configured.cloneArchitecture = "h13";
+                configured.cloneOnDirectFailure = YES;
             }
             break;
         case 5:

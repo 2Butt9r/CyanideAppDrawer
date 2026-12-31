@@ -518,7 +518,9 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
 {
     if (section == SISectionTerminus) {
         if (terminus_backend_file_tools_only())
-            return CyanideLocalized(@"This iOS beta gives kernel access and tools that change files only. Tweaks don't work there yet.");
+            return terminus_backend_is_ios_beta_build() ?
+                CyanideLocalized(@"This iOS beta gives kernel access and tools that change files only. Tweaks don't work there yet.") :
+                @"File tools only on this unverified device/build: kernel access and tools that change files work, tweaks don't.";
         if (!self.terminusSwitchShown)
             return CyanideLocalized(@"Cyanide runs on exact iOS 27.0 to 27.2.1 device and build pairs with a kernel profile.");
         return CyanideLocalized(terminus_backend_experimental_imported()
