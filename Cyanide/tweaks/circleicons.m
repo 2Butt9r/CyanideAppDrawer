@@ -44,9 +44,11 @@
 
 static double circle_double(uint64_t number)
 {
-    uint64_t utf8 = cyl_send(cyl_send(number, "stringValue", 0, 0), "UTF8String", 0, 0);
-    char text[40] = {0};
-    return utf8 && remote_read(utf8, text, sizeof(text) - 1) ? atof(text) : 0;
+    // Not as text: the string can be gone, or shorter than what is read, by the
+    // time it is. SpringBoard reported that as a bad memory access.
+    double value = 0;
+    return r_msg2_main_struct_ret(number, "doubleValue", &value, sizeof(value),
+                                  NULL, 0, NULL, 0, NULL, 0, NULL, 0) ? value : 0;
 }
 
 typedef struct { double width, height, scale, cornerRadius; } CircleIconInfo;   // SBIconImageInfo

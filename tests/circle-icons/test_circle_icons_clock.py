@@ -2,6 +2,8 @@
 """Circle Icons: Clock image views made after the run are round too, and only
 until Circle Icons is turned off."""
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -39,6 +41,38 @@ class ClockTests(unittest.TestCase):
         # Their layer's cornerRadius is ignored once UIKit's corners were set.
         self.assertIn("circle_clocks(images, fraction)", body("circle_all"))
         self.assertIn("circle_corners(fraction, width)", body("circle_clocks"))
+
+
+class NumberTests(unittest.TestCase):
+    def test_numbers_are_read_without_text(self):
+        self.assertNotIn("UTF8String", SOURCE)
+        code = """
+#import <Foundation/Foundation.h>
+static bool r_msg2_main_struct_ret(uint64_t obj, const char *sel, void *out, size_t size,
+    const void *a, size_t as, const void *b, size_t bs, const void *c, size_t cs, const void *d, size_t ds) {
+    if (obj < 0x100000000ULL) return false;
+    id target = (__bridge id)(void *)obj;
+    SEL s = sel_registerName(sel);
+    NSMethodSignature *sig = [target methodSignatureForSelector:s];
+    if (sig.methodReturnLength < size) return false;
+    NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+    inv.target = target; inv.selector = s; [inv invoke]; [inv getReturnValue:out];
+    return true;
+}
+""" + body("circle_double") + """
+}
+int main(void) { @autoreleasepool {
+    NSArray *numbers = @[@58.666666666666664, @68.0, @60, @(0.26f), [NSDecimalNumber decimalNumberWithString:@"0.26029411764705884"]];
+    for (NSNumber *n in numbers)
+        if (circle_double((uint64_t)(__bridge void *)n) != n.doubleValue) return 1;
+    return circle_double(0) != 0;
+} }
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            source, program = Path(tmp, "t.m"), Path(tmp, "t")
+            source.write_text(code)
+            subprocess.run(["xcrun", "clang", "-fobjc-arc", "-framework", "Foundation", str(source), "-o", str(program)], check=True)
+            self.assertEqual(subprocess.run([str(program)]).returncode, 0)
 
 
 class RoundnessTests(unittest.TestCase):
