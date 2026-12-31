@@ -52,9 +52,10 @@ void log_write(const char *msg) { (void)msg; }
 
 NSArray<NSString *> *cyl_all_effects(void) { return @[@"Cube"]; }
 NSString *cyl_effect_title(NSString *effect) { return effect; }
+static CylRecording *(*gRecord)(NSArray<NSValue *> *icons);   // for grid_test.m
 CylRecording *cyl_record(NSArray<NSString *> *effects, CylGeometry geometry,
                                 NSArray<NSValue *> *icons, BOOL onIcons, NSString **error)
-{ (void)effects; (void)geometry; (void)icons; (void)onIcons; (void)error; return nil; }
+{ (void)effects; (void)geometry; (void)onIcons; (void)error; return gRecord ? gRecord(icons) : nil; }
 
 #pragma mark - SpringBoard and display stand-ins
 

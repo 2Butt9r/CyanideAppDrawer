@@ -68,6 +68,8 @@
 // Pages with animations ready beyond the last one, for pages added later.
 #define CYL_SPARE_PAGES 2
 #define CYL_MAX_ANIMATIONS 2500
+// Grids with more places than this only get the ones that are in use.
+#define CYL_MAX_CELLS 120
 // With more keyframes than this, they are made again less exactly.
 #define CYL_MANY_KEYFRAMES 20000
 // Layers one bind pass can handle; more are done by the next pass.
@@ -351,14 +353,59 @@ static CylRecording *cyl_record_page(NSArray<NSString *> *effects, CylLayout lay
     return cyl_record(effects, layout.geometry, icons, onIcons, problem);
 }
 
+static double cyl_middle(NSArray<NSNumber *> *values)
+{
+    return [values sortedArrayUsingSelector:@selector(compare:)][values.count / 2].doubleValue;
+}
+
+// The places of a grid that no icon is at: `cells` are where SpringBoard says an
+// icon goes. The views aren't exactly there (a scaled icon's is bigger than what it
+// shows), but all are off by the same, so the icons in `taken` tell how much. In the
+// column and row of one of them, the exact place is theirs.
+static NSArray<NSValue *> *cyl_free_places(NSArray<NSValue *> *cells, NSArray<NSValue *> *taken, CGSize size)
+{
+    if (!cells.count || !taken.count) return @[];
+    NSMutableArray<NSNumber *> *right = [NSMutableArray array], *down = [NSMutableArray array];
+    for (NSValue *icon in taken) {
+        const CGPoint o = icon.CGRectValue.origin;
+        CGPoint off = { INFINITY, INFINITY };
+        for (NSValue *cell in cells) {
+            const CGPoint d = { o.x - cell.CGPointValue.x, o.y - cell.CGPointValue.y };
+            if (hypot(d.x, d.y) < hypot(off.x, off.y)) off = d;
+        }
+        [right addObject:@(off.x)];
+        [down addObject:@(off.y)];
+    }
+    const double dx = cyl_middle(right), dy = cyl_middle(down);
+
+    NSMutableArray<NSValue *> *found = [NSMutableArray array];
+    for (NSValue *cell in cells) {
+        const CGPoint place = { cell.CGPointValue.x + dx, cell.CGPointValue.y + dy };
+        CGPoint at = place;
+        bool isFree = true;
+        for (NSValue *icon in taken) {
+            const CGPoint other = icon.CGRectValue.origin;
+            const bool column = fabs(other.x - place.x) < 2, row = fabs(other.y - place.y) < 2;
+            if (column) at.x = other.x;
+            if (row) at.y = other.y;
+            if (column && row) isFree = false;
+        }
+        if (isFree) [found addObject:[NSValue valueWithCGRect:(CGRect){ at, size }]];
+    }
+    printf("[CYLINDER] %lu of %lu places are free on every page; icons are %.2f, %.2f off the grid\n",
+           (unsigned long)found.count, (unsigned long)cells.count, dx, dy);
+    return found;
+}
+
 // {key: animation} for every page and place, or nil and why. `pages` has the
-// icons' frames for each page number. An effect can depend on all the icons of
+// icons' frames for each page number, `cells` the origins of the grid's places,
+// empty if not known. An effect can depend on all the icons of
 // a page, so each page is recorded with its own; equal pages share one. A place
 // that is free now gets what it does on a page with every place taken, for icons
 // that are added later.
 static NSDictionary<NSNumber *, CAAnimation *> *cyl_bake(NSArray<NSString *> *effects, CylLayout layout,
                                                          NSDictionary<NSNumber *, NSArray<NSValue *> *> *pages,
-                                                         bool *perIcon, bool *tilts, NSString **problem)
+                                                         NSArray<NSValue *> *cells, bool *perIcon, bool *tilts, NSString **problem)
 {
     const double w = layout.step;
     const int visible = layout.visible;
@@ -373,6 +420,12 @@ static NSDictionary<NSNumber *, CAAnimation *> *cyl_bake(NSArray<NSString *> *ef
     for (NSArray<NSValue *> *icons in pages.allValues)
         for (NSValue *icon in icons)
             if (CGSizeEqualToSize(icon.CGRectValue.size, usual.CGSizeValue)) places[@(cyl_key_of(icon, 0))] = icon;
+    // Also those that are free on every page, like a row nobody uses yet.
+    NSArray<NSValue *> *unused = usual ? cyl_free_places(cells, places.allValues, usual.CGSizeValue) : @[];
+    const long pageCount = layout.lastPage - layout.firstPage + 1 + CYL_SPARE_PAGES;
+    // Each of these can take up to four keys, see below.
+    if ((long)(places.count + 4 * unused.count) * pageCount > CYL_MAX_ANIMATIONS) unused = @[];
+    for (NSValue *place in unused) places[@(cyl_key_of(place, 0))] = place;
     NSArray<NSValue *> *full = cyl_reading_order(places.allValues);
 
     NSArray<NSArray<NSValue *> *> *layouts = [NSSet setWithArray:pages.allValues].allObjects;
@@ -419,6 +472,15 @@ static NSDictionary<NSNumber *, CAAnimation *> *cyl_bake(NSArray<NSString *> *ef
     for (long page = layout.firstPage; page <= layout.lastPage + CYL_SPARE_PAGES; page++) {
         for (NSUInteger i = 0; i < full.count; i++)
             table[@(cyl_key_of(full[i], page + first))] = cyl_animation(whole.icons[i], page, w, visible);
+        // Where nothing was yet, SpringBoard may round to the next pixel.
+        for (NSValue *place in unused) {
+            CAAnimation *animation = table[@(cyl_key_of(place, page + first))];
+            for (int i = 0; i < 4; i++) {
+                const CGRect moved = CGRectOffset(place.CGRectValue, i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5);
+                NSNumber *key = @(cyl_key_of([NSValue valueWithCGRect:moved], page + first));
+                if (!table[key]) table[key] = animation;
+            }
+        }
         NSArray<NSValue *> *icons = pages[@(page)];
         CylRecording *own = icons ? recordings[icons] : nil;
         for (NSUInteger i = 0; i < own.icons.count; i++)
@@ -610,8 +672,10 @@ static long cyl_grid_value(uint64_t list, const char *sel)
 // Where SpringBoard puts the first cell of a page's grid, and the next ones. The
 // two numbers of a coordinate have changed places between iOS versions, so this
 // looks at which way each one goes. A widget can cover the cells asked for on one
-// page, so others are tried.
-static void cyl_read_grid(uint64_t lists, NSUInteger count, CylGeometry *g, NSArray<NSArray<NSValue *> *> *pages)
+// page, so others are tried. `places` gets the origins of all cells: asked for one by
+// one, since each is rounded to pixels for itself.
+static void cyl_read_grid(uint64_t lists, NSUInteger count, CylGeometry *g, NSArray<NSArray<NSValue *> *> *pages,
+                          NSMutableArray<NSValue *> *places)
 {
     static const uint64_t cells[3][2] = { { 1, 1 }, { 2, 1 }, { 1, 2 } };
     for (NSUInteger p = 0; p < count && p < 4; p++) {
@@ -633,6 +697,18 @@ static void cyl_read_grid(uint64_t lists, NSUInteger count, CylGeometry *g, NSAr
             }
         g->firstCell = at[0];
         g->cellPitch = pitch;
+        if (g->columns * g->rows > CYL_MAX_CELLS) return;
+        for (long i = 0; i < g->columns * g->rows; i++) {
+            const uint64_t c = i % g->columns + 1, r = i / g->columns + 1;
+            const uint64_t cell[2] = { columnFirst ? c : r, columnFirst ? r : c };
+            CGPoint origin = CGPointZero;
+            if (!r_msg2_main_struct_ret(list, "originForIconAtCoordinate:", &origin, sizeof(origin),
+                                        cell, sizeof(cell), NULL, 0, NULL, 0, NULL, 0)) return;
+            // Only what lies on the grid.
+            if (fabs(origin.x - at[0].x - (c - 1.0) * pitch.width) < 0.25 * fabs(pitch.width) &&
+                fabs(origin.y - at[0].y - (r - 1.0) * pitch.height) < 0.25 * pitch.height)
+                [places addObject:[NSValue valueWithCGPoint:origin]];
+        }
         return;
     }
 }
@@ -662,7 +738,8 @@ static double cyl_page_step(uint64_t folderView)
 }
 
 // Where the pages are, and the frames of the icons on each, in reading order.
-static bool cyl_read_layout(const CylHome *home, int slot, CylLayout *layout, NSMutableDictionary<NSNumber *, NSArray<NSValue *> *> *pages)
+static bool cyl_read_layout(const CylHome *home, int slot, CylLayout *layout, NSMutableDictionary<NSNumber *, NSArray<NSValue *> *> *pages,
+                            NSMutableArray<NSValue *> *cells)
 {
     memset(layout, 0, sizeof(*layout));
     layout->slot = slot;
@@ -736,7 +813,7 @@ static bool cyl_read_layout(const CylHome *home, int slot, CylLayout *layout, NS
     g->columns = cyl_grid_value(first, "iconColumnsForCurrentOrientation") ?: MAX(1, (long)columns.count);
     g->rows = cyl_grid_value(first, "iconRowsForCurrentOrientation") ?: MAX(1, (long)rows.count);
     g->maxIcons = cyl_grid_value(first, "maximumIconCount") ?: g->columns * g->rows;
-    cyl_read_grid(lists, read[0].count, g, pages.allValues);
+    cyl_read_grid(lists, read[0].count, g, pages.allValues, cells);
     return layout->lastPage - layout->firstPage < 64;
 }
 
@@ -1293,7 +1370,8 @@ static bool cyl_apply_home(NSArray<NSString *> *effects, const CylHome *home)
 
     CylLayout layout;
     NSMutableDictionary<NSNumber *, NSArray<NSValue *> *> *pages = [NSMutableDictionary dictionary];
-    bool ok = r_last_main_ok() && cyl_read_layout(home, slot, &layout, pages);
+    NSMutableArray<NSValue *> *cells = [NSMutableArray array];
+    bool ok = r_last_main_ok() && cyl_read_layout(home, slot, &layout, pages, cells);
     if (!ok) log_user("[CYLINDER] The home screen's layout could not be read. Nothing changed.\n");
     if (ok) {
         const CylGeometry g = layout.geometry;
@@ -1306,7 +1384,7 @@ static bool cyl_apply_home(NSArray<NSString *> *effects, const CylHome *home)
                    g.cellPitch.width, g.cellPitch.height);
         bool perIcon = false, tilts = false;
         NSString *problem = nil;
-        NSDictionary *table = cyl_bake(effects, layout, pages, &perIcon, &tilts, &problem);
+        NSDictionary *table = cyl_bake(effects, layout, pages, cells, &perIcon, &tilts, &problem);
         if (table.count == 0 || table.count > CYL_MAX_ANIMATIONS) {
             if (problem) printf("[CYLINDER] %s\n", problem.UTF8String);
             log_user("[CYLINDER] %s\n", table.count ? "Too many icons for this effect; pick one that moves whole pages, like Cube."

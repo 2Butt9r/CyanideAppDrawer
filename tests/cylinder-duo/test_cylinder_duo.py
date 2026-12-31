@@ -118,6 +118,12 @@ class CylinderDuoCompiledTests(unittest.TestCase):
         self.assertEqual(out.count("an effect after it"), 2)
         self.assertEqual(out.count("a swipe that began lets go"), 4)
 
+    @unittest.skipUnless(sys.platform == "darwin", "needs Mac Catalyst")
+    def test_a_place_no_icon_was_at_has_an_effect_too(self):
+        out = self.run_source("grid_test.m")
+        self.assertEqual(out.count("an effect for every place of every page"), 4)
+        self.assertEqual(out.count("also with scaled icons"), 4)
+
 
 if __name__ == "__main__":
     unittest.main()
