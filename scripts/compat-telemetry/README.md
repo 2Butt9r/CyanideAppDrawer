@@ -8,14 +8,38 @@ is verified on device** (kernel Mach-O header magic `0x100000cfeedfacf` read bac
 1. `CyanideCompatTelemetryOnKernelRWVerified()` runs from `kernel_session.m` after
    verified kernel mapping. Skips helper processes, disallowed OS versions, and
    any model+build already reported or opted out on this device.
-   - **Already-confirmed check (no dialog):** before any prompt or auto-send it
-     checks the public table (`compat-data.json` from GitHub `main`, fallback
-     `beta-10-changes`) using a 16-hex pair fingerprint `SHA256("cyanide-compat-fp-v1:<machine>|<build>")[:16]`
-     (checking both raw build and canonical `KRWOffsetsBuild` alias). If the pair
-     is already confirmed there, it marks the pair reported locally and exits
-     with **no dialog and no report**. Working pairs from each fetched table are
-     cached in `NSUserDefaults` (`CyanideCompatConfirmedFingerprintsCache`) so
-     offline launches also stay silent for known-confirmed combinations.
+   - **Already-compatible check (no dialog, no telemetry):** before any prompt or
+     auto-send it checks the public table (`compat-data.json` from GitHub `main`,
+     fallback `beta-10-changes`) using a 16-hex pair fingerprint
+     `SHA256("cyanide-compat-fp-v1:<machine>|<build>")[:16]` (checking both raw
+     build and canonical `KRWOffsetsBuild` alias). Only **full-pass rows**
+     (`full_count >= 1`, i.e. SpringBoard + RemoteCall verified, or
+     `owner_confirmed` pins) confirm a combination — kernel-R/W-only rows do not.
+     On a match, the fingerprint is added to the permanent compatible set
+     (`CyanideCompatCompatibleFingerprints`) and telemetry is **permanently off
+     for that fingerprint**: no dialog, no send, and future runs exit before any
+     network call. Full-pass fingerprints from each fetched table are cached in
+     `NSUserDefaults` so offline launches also stay silent.
+
+## Outcome stages (kernel R/W vs SpringBoard + RemoteCall)
+
+- `outcome: "krw_verified"` — reported when kernel R/W was verified but no
+  SpringBoard RemoteCall session had completed by send time.
+- `outcome: "springboard_rc_ok"` — reported when SpringBoard RemoteCall was
+  verified working before the report was sent. `BuildPayload` is evaluated at
+  send/tap time, so a user who taps **Send Once** after RemoteCall succeeded sends
+  the full-pass outcome even if the prompt opened earlier.
+- Success hooks live in clean core code (never edit UI controllers):
+  - `Cyanide/TaskRop/RemoteCall.m` (`RemoteCallSession` init returning non-nil for
+    `SpringBoard`, i.e. `init_remote_call` result 0), and
+  - `Cyanide/terminus/sources/krw/duo_milestone.m` (`krw_duo_general_session_start*`
+    returning `ready` for SpringBoard, plus `krw_duo_remotecall_getpid`,
+    `krw_duo_remote_call`, `krw_duo_five_icon_demo` success).
+- When a report with `outcome == "springboard_rc_ok"` is sent successfully (or
+  opened via fallback), `MarkPairCompatible` locks that fingerprint permanently:
+  stored in `CyanideCompatCompatibleFingerprints` and checked first in
+  `ShouldAct` and `OnKernelRWVerified`. Kernel-R/W-only reports mark only that
+  pair reported (existing reported-once rule).
 2. Fetches `compat-telemetry.json` from GitHub (`main`, fallback `beta-10-changes`)
    at most every 12 hours: `{"enabled": bool, "endpoint": "https://<worker-base-url>"}`.
    - `enabled: false` is a global kill switch for all clients without shipping an IPA.

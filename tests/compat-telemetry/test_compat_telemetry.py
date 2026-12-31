@@ -105,6 +105,7 @@ int main(int argc, char **argv) {
             assert(p.count == 11);
             BOOL keysOk = [[[p.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "] isEqualToString:expectedKeys]; assert(keysOk);
             assert([p[@"tier"] isEqualToString:tiers[i]]);
+            assert([p[@"outcome"] isEqualToString:@"krw_verified"]);
             assert([p[@"machine"] isEqualToString:@"iPad12,1"]);
             assert([p[@"board"] isEqualToString:@"J181AP"]);
             assert([p[@"kernel_sha256"] length] == 64);
@@ -147,13 +148,6 @@ int main(int argc, char **argv) {
         assert(msg.length > 32);
 
         NSString *nonce = @(argv[2]);
-        NSData *signedData = CyanideCompatTelemetryReportMessageData(payload, nonce);
-        NSString *pub1 = nil, *sig1 = nil, *pub2 = nil, *sig2 = nil;
-        assert(CyanideCompatTelemetrySignMessage(signedData, &pub1, &sig1));
-        assert(CyanideCompatTelemetrySignMessage(signedData, &pub2, &sig2));
-        assert([pub1 isEqualToString:pub2]); // persistent per-install key
-        assert([[NSData alloc] initWithBase64EncodedString:pub1 options:0].length == 65);
-        assert([[NSData alloc] initWithBase64EncodedString:sig1 options:0].length == 64);
 
         NSData *ah = CyanideCompatTelemetryAppAttestClientDataHash(nonce);
         assert(ah.length == 32);
@@ -164,30 +158,57 @@ int main(int argc, char **argv) {
         assert([fp isEqualToString:CyanideCompatTelemetryPairFingerprint(@"iPad12,1", @"24A446")]);
         assert(![fp isEqualToString:CyanideCompatTelemetryPairFingerprint(@"iPhone12,1", @"24A446")]);
 
+        NSString *fpOther = CyanideCompatTelemetryPairFingerprint(@"iPhone12,1", @"24B119");
         NSDictionary *table = @{ @"rows": @[
-            @{ @"fingerprint": fp, @"machine": @"iPad12,1", @"build": @"24A446", @"tier": @"supported" },
-            @{ @"fingerprint": CyanideCompatTelemetryPairFingerprint(@"iPhone12,1", @"24B119"), @"machine": @"iPhone12,1", @"build": @"24B119", @"tier": @"beta_files" },
+            @{ @"fingerprint": fp, @"machine": @"iPad12,1", @"build": @"24A446", @"tier": @"supported", @"full_count": @2 },
+            // Kernel-R/W-only row (full_count 0) must NOT suppress prompts.
+            @{ @"fingerprint": fpOther, @"machine": @"iPhone12,1", @"build": @"24B119", @"tier": @"supported", @"full_count": @0 },
+            // Legacy row without fingerprint but with full_count >= 1 still confirms.
+            @{ @"machine": @"iPhone12,3", @"build": @"24A446", @"tier": @"experimental", @"full_count": @1 },
+            // Legacy row without full_count or fingerprint does NOT confirm.
+            @{ @"machine": @"iPhone12,5", @"build": @"24A446", @"tier": @"supported" },
         ] };
         assert(CyanideCompatTelemetryTableConfirmsPair(@"iPad12,1", @"24A446", table));
-        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPhone12,1", @"24B119", table)); // beta_files only
-        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPhone12,1", @"24A446", table)); // different model
-        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPad12,1", @"24B119", table));  // unlisted build
-        // Legacy row without fingerprint field still matches.
-        NSDictionary *legacy = @{ @"rows": @[@{ @"machine": @"iPad12,1", @"build": @"24A446", @"tier": @"experimental" }] };
-        assert(CyanideCompatTelemetryTableConfirmsPair(@"iPad12,1", @"24A446", legacy));
+        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPhone12,1", @"24B119", table)); // krw-only does not confirm
+        assert(CyanideCompatTelemetryTableConfirmsPair(@"iPhone12,3", @"24A446", table)); // legacy full-pass row
+        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPhone12,5", @"24A446", table));
+        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPad12,1", @"24B119", table));
 
-        // Local confirmed cache works offline and suppresses prompts once marked reported.
         assert(!CyanideCompatTelemetryIsLocallyConfirmed(@"iPad12,1", @"24A446", gTestDefaults));
         CyanideCompatTelemetryStoreConfirmedTable(table, gTestDefaults);
         assert(CyanideCompatTelemetryIsLocallyConfirmed(@"iPad12,1", @"24A446", gTestDefaults));
-        assert(CyanideCompatTelemetryShouldAct(gTestDefaults)); // not auto-suppressed until marked handled
+        assert(!CyanideCompatTelemetryIsLocallyConfirmed(@"iPhone12,1", @"24B119", gTestDefaults));
         if (CyanideCompatTelemetryIsLocallyConfirmed(@"iPad12,1", @"24A446", gTestDefaults)) {
-            CyanideCompatTelemetryMarkPairReported(@"iPad12,1", @"24A446", gTestDefaults);
+            CyanideCompatTelemetryMarkPairCompatible(@"iPad12,1", @"24A446", gTestDefaults);
         }
+        assert(CyanideCompatTelemetryIsPairCompatible(@"iPad12,1", @"24A446", gTestDefaults));
         assert(!CyanideCompatTelemetryShouldAct(gTestDefaults));
-        [gTestDefaults removeObjectForKey:@"CyanideCompatReportedPairs"];
-        assert(CyanideCompatTelemetryShouldAct(gTestDefaults)); // other test unaffected
 
+        // Compatible fingerprint lock is permanent per fingerprint even if reported/optout cleared.
+        [gTestDefaults removeObjectForKey:@"CyanideCompatReportedPairs"];
+        [gTestDefaults removeObjectForKey:@"CyanideCompatOptOutPairs"];
+        assert(CyanideCompatTelemetryIsPairCompatible(@"iPad12,1", @"24A446", gTestDefaults));
+        assert(!CyanideCompatTelemetryShouldAct(gTestDefaults));
+
+        // Full-pass session hook upgrades outcome on future BuildPayload calls.
+        // Clear compatible lock on this local pair only so cross test can send to Worker.
+        NSMutableDictionary *compatMap = [[gTestDefaults dictionaryForKey:@"CyanideCompatCompatibleFingerprints"] mutableCopy];
+        [compatMap removeObjectForKey:fp];
+        [gTestDefaults setObject:compatMap forKey:@"CyanideCompatCompatibleFingerprints"];
+        [gTestDefaults removeObjectForKey:@"CyanideCompatReportedPairs"];
+        assert(CyanideCompatTelemetryShouldAct(gTestDefaults));
+
+        CyanideCompatTelemetryOnSpringBoardRemoteCallVerified();
+        NSDictionary *upgraded = CyanideCompatTelemetryBuildPayload(gTestDefaults);
+        assert([upgraded[@"outcome"] isEqualToString:@"springboard_rc_ok"]);
+        payload = upgraded;
+        NSString *pub1 = nil, *sig1 = nil, *pub2 = nil, *sig2 = nil;
+        NSData *signedData = CyanideCompatTelemetryReportMessageData(payload, nonce);
+        assert(CyanideCompatTelemetrySignMessage(signedData, &pub1, &sig1));
+        assert(CyanideCompatTelemetrySignMessage(signedData, &pub2, &sig2));
+        assert([pub1 isEqualToString:pub2]); // persistent per-install key
+        assert([[NSData alloc] initWithBase64EncodedString:pub1 options:0].length == 65);
+        assert([[NSData alloc] initWithBase64EncodedString:sig1 options:0].length == 64);
         NSDictionary *out = @{ @"report": payload, @"nonce": nonce, @"pubkey": pub1, @"sig": sig1, @"fp": fp };
         NSData *json = [NSJSONSerialization dataWithJSONObject:out options:0 error:nil];
         assert([json writeToFile:@(argv[1]) atomically:YES]);
@@ -266,7 +287,7 @@ if (r1.status !== 200 || j1.recorded !== 1) throw new Error('ObjC report rejecte
 const sr = await w.handleFetch(new Request('https://collector.test/summary'), env);
 const sj = await sr.json();
 const row = sj.entries.find(e => e.machine === cross.report.machine && e.build === cross.report.build);
-if (!row || row.count !== 1 || row.attested_count !== 0) throw new Error('summary missing row: ' + JSON.stringify(sj));
+if (!row || row.count !== 1 || row.full_count !== 1 || row.attested_count !== 0) throw new Error('summary missing row: ' + JSON.stringify(sj));
 for (const [k, v] of kv.store) {
   if (v.includes('203.0.113.9') || v.includes(cross.pubkey) || k.includes('203.0.113.9')) {
     throw new Error('privacy leak in KV: ' + k);
@@ -405,6 +426,7 @@ async function makeKey() {
     signRaw: async (msg) => new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, msg)),
   };
 }
+if (w.validateReport({ v:1, app:'2.0.11', app_build:'1', machine:'iPhone12,1', board:'N104AP', ios:'27.0.1', build:'24A446', kernel_sha256:'', tier:'supported', outcome:'bogus', ts:'2026-12-31' }) === null) throw new Error('bogus outcome accepted');
 const baseReport = {
   v: 1, app: '2.0.11', app_build: '2000011', machine: 'iPhone12,1', board: 'N104AP',
   ios: '27.0.1', build: '24A446', kernel_sha256: 'a'.repeat(64), tier: 'beta_files', outcome: 'krw_verified', ts: '2026-12-31',
@@ -475,7 +497,7 @@ function assertionFn(counter) {
 // Note client used clientDataHash = SHA256(M) -> msgBytes IS M, so cdHash above matches.
 const keyB = await makeKey();
 const n1 = await freshNonce();
-const bodyAttested = await makeBody({ ...baseReport }, keyB, n1, assertionFn(1));
+const bodyAttested = await makeBody({ ...baseReport, outcome: 'springboard_rc_ok' }, keyB, n1, assertionFn(1));
 const rAtt = await postReport(bodyAttested, '203.0.113.20');
 const jAtt = await rAtt.json();
 if (rAtt.status !== 200 || jAtt.recorded !== 1 || jAtt.attested !== true) {
@@ -552,7 +574,7 @@ for (const [k, v] of kv.store) {
 const sr = await w.handleFetch(new Request('https://c.test/summary'), env);
 const sj = await sr.json();
 const srow = sj.entries.find(e => e.machine === 'iPhone12,1' && e.build === '24A446');
-if (!srow || srow.count !== 2 || srow.attested_count !== 1) throw new Error('summary counts wrong: ' + JSON.stringify(srow));
+if (!srow || srow.count !== 2 || srow.full_count !== 1 || srow.attested_count !== 1) throw new Error('summary counts wrong: ' + JSON.stringify(srow));
 if (JSON.stringify(sj).includes('aa:') || JSON.stringify(sj).includes('pubkey')) throw new Error('summary leaked internal keys');
 
 // /attest route validation & rate limit: 8 attempts per IP/hour then 429.
@@ -591,20 +613,22 @@ console.log('App Attest real fixtures, assertions, rate limits, dedupe and priva
         summary = {
             'schema': 2,
             'entries': [
-                # Client claims beta_files, but allowlist says supported -> supported wins.
-                {'machine': sm, 'build': sb, 'tier': 'beta_files', 'count': 2, 'attested_count': 1,
+                # Pair A: full-pass reports (full_count 1 + 1 = 2, count 2 + 1 = 3).
+                {'machine': sm, 'build': sb, 'tier': 'beta_files', 'count': 2, 'full_count': 1, 'attested_count': 1,
                  'first_seen': '2026-12-20', 'last_seen': '2026-12-30', 'apps': {'2.0.11 (2000011)': 2}},
-                {'machine': sm, 'build': sb, 'count': 1, 'attested_count': 0,
+                {'machine': sm, 'build': sb, 'count': 1, 'full_count': 1, 'attested_count': 0,
                  'first_seen': '2026-12-25', 'last_seen': '2026-12-28', 'apps': {}},
-                {'machine': em, 'build': eb, 'tier': 'supported', 'count': 3, 'attested_count': 0,
+                # Pair B: kernel-R/W-only (full_count 0) despite client claiming supported tier.
+                {'machine': em, 'build': eb, 'tier': 'supported', 'count': 3, 'full_count': 0, 'attested_count': 0,
                  'first_seen': '2026-12-29', 'last_seen': '2026-12-31', 'apps': {}},
-                {'machine': bm, 'build': bb, 'count': 1, 'attested_count': 0,
+                # Beta tier row.
+                {'machine': bm, 'build': bb, 'count': 1, 'full_count': 1, 'attested_count': 0,
                  'first_seen': '2026-12-30', 'last_seen': '2026-12-30', 'apps': {}},
-                # Pair that will be hidden by overrides.
-                {'machine': hm, 'build': hb, 'count': 5, 'attested_count': 5,
+                # Hidden pair.
+                {'machine': hm, 'build': hb, 'count': 5, 'full_count': 5, 'attested_count': 5,
                  'first_seen': '2026-12-30', 'last_seen': '2026-12-30', 'apps': {}},
-                # Forged pair with fake machine string and inflated count.
-                {'machine': 'iPhone99,9', 'build': '24A99999', 'tier': 'supported', 'count': 500,
+                # Forged pair.
+                {'machine': 'iPhone99,9', 'build': '24A99999', 'tier': 'supported', 'count': 500, 'full_count': 500,
                  'attested_count': 500, 'first_seen': '2026-12-31', 'last_seen': '2026-12-31', 'apps': {}},
             ],
         }
@@ -623,20 +647,28 @@ console.log('App Attest real fixtures, assertions, rate limits, dedupe and priva
             d = json.loads(raw1)
             s = d['summary']
 
-            self.assertEqual(s['verified_krw_pairs'], 3)  # sup + exp + owner-confirmed
+            self.assertEqual(s['full_pass_pairs'], 2)   # Pair A (full_count 2) + owner-confirmed
+            self.assertEqual(s['krw_only_pairs'], 1)    # Pair B (full_count 0)
+            self.assertEqual(s['verified_krw_pairs'], 3)
             self.assertEqual(s['beta_files_pairs'], 1)
-            self.assertEqual(s['attested_reports'], 1)  # hidden pair's 5 attested reports excluded
+            self.assertEqual(s['attested_reports'], 1)
             self.assertEqual(s['hidden_pairs'], 1)
             self.assertEqual(s['unmatched_pairs_filtered'], 1)
-            self.assertEqual(s['total_reports'], 2 + 1 + 3 + 1 + 0)  # 7, fake 500 and hidden 5 excluded
+            self.assertEqual(s['total_reports'], 3 + 3 + 1 + 0)
 
-            self.assertNotIn('iPhone99,9', text1)  # fake model string never rendered
-            self.assertIn('| Supported (allowlist) | 3 | 1 |', text1)  # merged count 3, allowlist tier despite client lie
-            self.assertIn('| Experimental (opt-in) | 3 | — |', text1)  # exp tier from allowlist, not client 'supported'
+            self.assertNotIn('iPhone99,9', text1)
+            self.assertIn('### Fully compatible — SpringBoard + RemoteCall verified', text1)
+            self.assertIn('### Kernel R/W verified only — SpringBoard + RemoteCall not yet reported', text1)
+            self.assertIn('| Supported (allowlist) | 2 | 3 | 1 |', text1)
+            self.assertIn('| Experimental (opt-in) | 0 | 3 | — |', text1)
             rows_keys = {(r['machine'], r['build']) for r in d['rows']}
-            self.assertNotIn((hm, hb), rows_keys)  # hidden
-            self.assertIn(tuple(confirm_pair.split('|')), rows_keys)  # owner-confirmed added with 0 count
+            self.assertNotIn((hm, hb), rows_keys)
+            self.assertIn(tuple(confirm_pair.split('|')), rows_keys)
             self.assertIn('0*', text1)
+            for r in d['rows']:
+                self.assertIn('fingerprint', r)
+                self.assertIn('full_count', r)
+                self.assertIn('krw_only_count', r)
 
             # Determinism with fixed timestamp.
             subprocess.run(cmd, check=True, capture_output=True, text=True)

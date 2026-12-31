@@ -27,7 +27,7 @@ const ALLOWED_KEYS = [
 ].sort();
 const ALLOWED_KEY_SET = new Set(ALLOWED_KEYS);
 const TIERS = new Set(['supported', 'experimental', 'beta_files']);
-const OUTCOMES = new Set(['krw_verified']);
+const OUTCOMES = new Set(['krw_verified', 'springboard_rc_ok']);
 
 const MAX_BODY = 24576;
 const MAX_ATTEST_BODY = 32768;
@@ -642,6 +642,8 @@ async function handleReport(request, env, kv) {
     machine: report.machine,
     build: report.build,
     count: (existing && Number.isInteger(existing.count) ? existing.count : 0) + 1,
+    full_count: (existing && Number.isInteger(existing.full_count) ? existing.full_count : 0)
+      + (report.outcome === 'springboard_rc_ok' ? 1 : 0),
     attested_count: (existing && Number.isInteger(existing.attested_count) ? existing.attested_count : 0) + (attested ? 1 : 0),
     first_seen: existing && existing.first_seen ? (existing.first_seen < today ? existing.first_seen : today) : today,
     last_seen: today,
@@ -694,6 +696,7 @@ export async function handleFetch(request, env) {
         if (!k.name.startsWith(AGG_PREFIX)) continue;
         const val = await kv.get(k.name, { type: 'json' });
         if (val && val.machine && val.build) {
+          val.full_count = Number.isInteger(val.full_count) ? val.full_count : 0;
           val.fingerprint = await pairFingerprint(val.machine, val.build);
           entries.push(val);
         }

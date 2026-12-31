@@ -7,6 +7,7 @@
 #import "krw_private.h"
 #import "rc_layout.h"
 #import "../../../kexploit/terminus_backend.h"
+#import "../../../kexploit/compat_telemetry.h"
 
 #import "offsets_24a94425.h"
 
@@ -12959,6 +12960,9 @@ BOOL krw_duo_general_session_start_for_process(const char *processName,
     if (success) {
         pthread_mutex_unlock(&gRCDuoGeneral.mutex);
         pthread_mutex_unlock(&gRCDuoGeneral.apiMutex);
+        if (!processName || !strcmp(processName, "SpringBoard")) {
+            CyanideCompatTelemetryOnSpringBoardRemoteCallVerified();
+        }
         return YES;
     }
     int failureCode = gRCDuoGeneral.errorCode ?: 193;
@@ -13207,19 +13211,25 @@ BOOL krw_duo_general_write(uint64_t address, const void *buffer, size_t size,
 
 BOOL krw_duo_remotecall_getpid(pid_t *remotePID, krw_log_block_t logger,
                                NSError **error) {
-    return RCRunDuoRemoteCall(NO, NO, NO, NO, NO, "SpringBoard", nil, remotePID,
-                              logger, error);
+    BOOL ok = RCRunDuoRemoteCall(NO, NO, NO, NO, NO, "SpringBoard", nil, remotePID,
+                                 logger, error);
+    if (ok) CyanideCompatTelemetryOnSpringBoardRemoteCallVerified();
+    return ok;
 }
 
 BOOL krw_duo_remote_call(void (^progress)(NSInteger),
                          krw_log_block_t logger, NSError **error) {
-    return RCRunDuoRemoteCall(YES, NO, NO, NO, NO, "SpringBoard", progress, NULL,
-                              logger, error);
+    BOOL ok = RCRunDuoRemoteCall(YES, NO, NO, NO, NO, "SpringBoard", progress, NULL,
+                                 logger, error);
+    if (ok) CyanideCompatTelemetryOnSpringBoardRemoteCallVerified();
+    return ok;
 }
 
 BOOL krw_duo_five_icon_demo(krw_log_block_t logger, NSError **error) {
-    return RCRunDuoRemoteCall(NO, YES, NO, NO, NO, "SpringBoard", nil, NULL,
-                              logger, error);
+    BOOL ok = RCRunDuoRemoteCall(NO, YES, NO, NO, NO, "SpringBoard", nil, NULL,
+                                 logger, error);
+    if (ok) CyanideCompatTelemetryOnSpringBoardRemoteCallVerified();
+    return ok;
 }
 
 BOOL krw_duo_memory_probe(krw_log_block_t logger, NSError **error) {

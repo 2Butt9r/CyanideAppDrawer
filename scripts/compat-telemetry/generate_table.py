@@ -109,10 +109,11 @@ def merge_entries(summary_doc, allow_pairs, overrides):
         key = (m, b)
         dst = merged.setdefault(key, {
             'machine': m, 'build': b,
-            'count': 0, 'attested_count': 0,
+            'count': 0, 'full_count': 0, 'attested_count': 0,
             'first_seen': '', 'last_seen': '', 'apps': {},
         })
         dst['count'] += max(0, int(e.get('count') or 0))
+        dst['full_count'] += max(0, int(e.get('full_count') or 0))
         dst['attested_count'] += max(0, int(e.get('attested_count') or 0))
         for field, cmp in (('first_seen', min), ('last_seen', max)):
             val = e.get(field) or ''
@@ -146,6 +147,8 @@ def merge_entries(summary_doc, allow_pairs, overrides):
         if r['tier'] not in TIER_LABELS:
             r['tier'] = 'supported'
         r['owner_confirmed'] = pk in confirm
+        r['full_count'] = min(r['full_count'], r['count'])
+        r['krw_only_count'] = max(0, r['count'] - r['full_count'])
         r['apps'] = {k: v for k, v in sorted(r['apps'].items())[:12]}
         rows.append(r)
 
@@ -158,8 +161,8 @@ def merge_entries(summary_doc, allow_pairs, overrides):
         rows.append({
             'machine': m, 'build': b,
             'tier': allow_pairs[pk]['tier'] if allow_pairs[pk]['tier'] in TIER_LABELS else 'supported',
-            'count': 0, 'attested_count': 0, 'first_seen': '', 'last_seen': '',
-            'apps': {}, 'owner_confirmed': True,
+            'count': 0, 'full_count': 0, 'krw_only_count': 0, 'attested_count': 0,
+            'first_seen': '', 'last_seen': '', 'apps': {}, 'owner_confirmed': True,
         })
 
     rows.sort(key=lambda r: (TIER_ORDER.get(r['tier'], 9), natural_machine_key(r['machine']), r['build']))
@@ -181,60 +184,71 @@ def render(summary_doc, repo_root, generated_at, allowlist_path='', overrides_pa
     total_reports = sum(r['count'] for r in rows)
     total_attested = sum(r['attested_count'] for r in rows)
     krw_rows = [r for r in rows if r['tier'] in ('supported', 'experimental')]
+    full_rows = [r for r in krw_rows if r['full_count'] > 0 or r['owner_confirmed']]
+    krw_only_rows = [r for r in krw_rows if r not in full_rows]
     file_rows = [r for r in rows if r['tier'] == 'beta_files']
-    krw_pairs = {(r['machine'], r['build']) for r in krw_rows}
-    krw_models = {r['machine'] for r in krw_rows}
+    full_models = {r['machine'] for r in full_rows}
+    all_krw_pairs = {(r['machine'], r['build']) for r in krw_rows}
+    all_krw_models = {r['machine'] for r in krw_rows}
 
     lines = [
         '# Cyanide Terminus — Verified Compatibility Table',
         '',
         '<!-- Generated automatically by .github/workflows/compat-telemetry-table.yml from opt-in compatibility telemetry. Do not edit by hand. -->',
         '',
-        'Each row comes from **opt-in reports from devices that verified kernel R/W on hardware** (kernel Mach-O header magic read back successfully). Devices sign reports with a non-exportable per-install P-256 key (Secure Enclave) and report at most once per model and iOS build, then turn reporting off for that build locally. Payloads contain only model, board, iOS version/build, kernel hash, run tier and date — never serial number, UDID, device name or logs.',
+        'Each row comes from **opt-in reports from devices that verified kernel R/W on hardware** (kernel Mach-O header magic read back successfully). Reports distinguish **kernel R/W only** from **SpringBoard + RemoteCall verified** (`outcome`: `krw_verified` vs `springboard_rc_ok`). Once a combination is confirmed for SpringBoard + RemoteCall (or marked compatible locally), devices with that combination stop collecting telemetry and show no dialog for that fingerprint.',
         '',
-        '**Abuse controls:** server-side ECDSA verification, 10-minute one-time challenges, rate limits per IPv4 `/32` and IPv6 `/64` (4/hour, 8/day), one vote per signing key per model+build, and mandatory allowlist filtering against `compat-allowed-pairs.json`. Run tier is always read from our repo allowlist, never taken from client input. Pairs not in our allowlist are excluded from rows and counts.',
+        '**Privacy & signing:** non-exportable per-install P-256 key (Secure Enclave) signs each report. Payloads contain only model, board, iOS version/build, kernel hash, run tier, outcome stage and date — never serial number, UDID, device name or logs. Once reported, a device reports at most once for that model and iOS build.',
+        '',
+        '**Abuse controls:** server-side ECDSA verification before any storage write, 10-minute one-time challenges, rate limits per IPv4 `/32` and IPv6 `/64` (4/hour, 8/day), one vote per signing key per model+build, and mandatory allowlist filtering against `compat-allowed-pairs.json`. Run tier is always read from our repo allowlist, never taken from client input.',
         '',
         '## Summary',
         '',
-        f'- **Device / build pairs with verified kernel R/W (supported + experimental):** {len(krw_pairs)}',
-        f'- **Distinct device models with verified kernel R/W:** {len(krw_models)}',
+        f'- **Fully compatible pairs (kernel R/W + SpringBoard + RemoteCall verified):** {len(full_rows)} across {len(full_models)} device models',
+        f'- **Kernel R/W-only pairs (SpringBoard + RemoteCall not yet proven on hardware):** {len(krw_only_rows)}',
+        f'- **All supported/experimental pairs with verified kernel R/W:** {len(all_krw_pairs)} across {len(all_krw_models)} device models',
         f'- **File-tools-only pairs (Beta tier) with verified kernel R/W:** {len(file_rows)}',
-        f'- **Independent key-signed reports:** {total_reports}',
+        f'- **Total independent key-signed reports:** {total_reports} (full-pass reports: {sum(r["full_count"] for r in rows)})',
         f'- **Reports additionally verified by Apple App Attest:** {total_attested}',
         f'- **Allowlist-filtered pairs excluded:** {stats["unmatched_pairs"]} (not in our shipped allowlist; not counted above)',
         f'- **Last generated (UTC):** {generated_at}',
         '',
-        'Columns: **Independent reports** counts distinct signing keys (roughly distinct installs); **App Attest** counts how many also passed Apple App Attest hardware attestation. `—` there does not mean fake: ad-hoc/sideloaded or re-signed builds may legitimately use baseline signatures only. A `*` in Reports marks a pair pinned by maintainer override in `compat-overrides.json`.',
+        'Columns: **Full-pass reports** counts reports that verified SpringBoard + RemoteCall; **Reports** counts total reports for that pair; **App Attest** counts how many also passed Apple App Attest hardware attestation (`—` does not mean fake, as ad-hoc/sideloaded builds may use baseline signatures only). A `*` marks a pair pinned via maintainer override in `compat-overrides.json`.',
         '',
-        '## Reported working on hardware',
+        '## Compatibility by verification stage',
         '',
     ]
 
     def render_table(subset):
         out = [
-            '| Model | Identifier | iOS build | Run tier | Reports | App Attest | First reported | Last reported | App versions | Marked validated in profiles |',
-            '| --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |',
+            '| Model | Identifier | iOS build | Run tier | Full-pass reports | Reports | App Attest | First reported | Last reported | App versions | Marked validated in profiles |',
+            '| --- | --- | --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |',
         ]
         for r in subset:
             name = machine_names.get(r['machine'], r['machine'])
             apps = ', '.join(sorted(r['apps'].keys())) or '—'
             flags = prof_flags.get((r['machine'], r['build']))
             flag_str = 'yes' if flags else ('no' if flags is not None else 'not in static profiles')
-            rep_str = f"{r['count']}*" if r['owner_confirmed'] and r['count'] == 0 else str(r['count'])
+            full_str = f"{r['full_count']}*" if r['owner_confirmed'] and r['full_count'] == 0 else str(r['full_count'])
             att_str = str(r['attested_count']) if r['attested_count'] else '—'
             out.append(
-                f"| {name} | `{r['machine']}` | `{r['build']}` | {TIER_LABELS[r['tier']]} | {rep_str} | {att_str} | {r['first_seen'] or '—'} | {r['last_seen'] or '—'} | {apps} | {flag_str} |"
+                f"| {name} | `{r['machine']}` | `{r['build']}` | {TIER_LABELS[r['tier']]} | {full_str} | {r['count']} | {att_str} | {r['first_seen'] or '—'} | {r['last_seen'] or '—'} | {apps} | {flag_str} |"
             )
         return out
 
     if rows:
-        if krw_rows:
-            lines.append('### Kernel R/W verified (supported / experimental tiers)')
+        if full_rows:
+            lines.append('### Fully compatible — SpringBoard + RemoteCall verified')
             lines.append('')
-            lines += render_table(krw_rows)
+            lines += render_table(full_rows)
+            lines.append('')
+        if krw_only_rows:
+            lines.append('### Kernel R/W verified only — SpringBoard + RemoteCall not yet reported')
+            lines.append('')
+            lines += render_table(krw_only_rows)
             lines.append('')
         if file_rows:
-            lines.append('### Kernel R/W verified — file-tools-only builds (Beta tier)')
+            lines.append('### File-tools-only builds (Beta tier) — kernel R/W verified')
             lines.append('')
             lines += render_table(file_rows)
             lines.append('')
@@ -254,8 +268,11 @@ def render(summary_doc, repo_root, generated_at, allowlist_path='', overrides_pa
         'schema': 2,
         'generated_at': generated_at,
         'summary': {
-            'verified_krw_pairs': len(krw_pairs),
-            'verified_krw_models': len(krw_models),
+            'full_pass_pairs': len(full_rows),
+            'full_pass_models': len(full_models),
+            'krw_only_pairs': len(krw_only_rows),
+            'verified_krw_pairs': len(all_krw_pairs),
+            'verified_krw_models': len(all_krw_models),
             'beta_files_pairs': len(file_rows),
             'total_reports': total_reports,
             'attested_reports': total_attested,
