@@ -1,0 +1,1831 @@
+//
+//  appdrawer.m
+//  Cyanide
+//
+//  App Drawer: Android-style app drawer replacing pull-down Spotlight.
+//
+//  Spec (Butter, 2026-12-31): 5 columns matching the home screen,
+//  default sort by last-used time (most recent first), pinned apps
+//  fixed at the front regardless of sort, long-press to pin/unpin.
+//  Search (stage 5) and drag-reorder (stage 6) have JS interfaces
+//  (adSetSearchQuery / adMovePinned) but no UI yet.
+//
+//  Architecture (FastLockX Lite pattern, experimental/fastlockx_lite.m):
+//  Cyanide does not inject code into SpringBoard, so at Run time this
+//  file, via RemoteCall:
+//    1. enumerates installed apps (LSApplicationWorkspace, filtered the
+//       stagestrip way) and the switcher recency order
+//       (SBMainSwitcherControllerCoordinator.recentAppLayouts),
+//    2. builds the drawer UI natively in SpringBoard (scroll view +
+//       5-column tile grid; tap = invocation actions that record the
+//       launch and openApplicationWithBundleID:, long-press = pin
+//       command),
+//    3. dlopens JavaScriptCore in SpringBoard, creates a JSContext,
+//       exports the drawer objects via JSExport, evaluates
+//       appdrawer.js (embedded below), and ticks it with an NSTimer
+//       invocation. The context, timer and drawer view are kept alive
+//       with associated objects on SBHomeScreenViewController, so
+//       Cyanide may close afterwards; respring restores stock.
+//
+//  The resident script owns ordering/pin/last-used state. There is no
+//  SBApplication lastLaunchDate-style API in upstream or the public
+//  SpringBoard headers, so last-used = switcher-recency seed plus our
+//  own foreground/launch record, persisted as JSON in SpringBoard's
+//  NSUserDefaults (cyanideAppDrawerStateV1). See appdrawer.js.
+//
+//  NOT YET DEVICE-VERIFIED (stage 2-4 on-device checks still pending):
+//  spotlight presented-state signal, JSExport CGRect/CGSize conversion
+//  in this runtime-built protocol, drawer surviving Spotlight's own
+//  layout, openApplicationWithBundleID: from an invocation action.
+//
+
+#import "appdrawer.h"
+#import "remote_objc.h"
+#import "../TaskRop/RemoteCall.h"
+#import "../LogTextView.h"
+#import <dlfcn.h>
+#import <math.h>
+#import <stdio.h>
+#import <stdlib.h>
+#import <string.h>
+
+#define AD_MAX_APPS 320
+#define AD_MAX_RECENTS 64
+#define AD_COLS 5
+#define AD_ICON_SIDE 48.0   // home-screen icon ~60pt at Butter's 80% scale
+#define AD_TILE_H 88.0
+#define AD_HEADER_H 56.0
+#define AD_CMD_LAUNCH 1
+#define AD_CMD_PIN 2
+#define AD_CMD_CLOSE 3
+#define AD_STATE_KEY "cyanideAppDrawerStateV1"
+#define AD_DEBUG_KEY "cyanideAppDrawerDebugV1"
+
+static const char *kADJSContextKey = "cyanideAppDrawerJSContext";
+static const char *kADTickInvKey = "cyanideAppDrawerTickInv";
+static const char *kADTimerKey = "cyanideAppDrawerTimer";
+static const char *kADDrawerKey = "cyanideAppDrawerView";
+static const char *kADTilesKey = "cyanideAppDrawerTiles";
+static const char *kADMarkersKey = "cyanideAppDrawerMarkers";
+static const char *kADActionTargetsKey = "cyanideAppDrawerActionTargets";
+
+static bool gADApplied = false;
+static uint64_t gADHostObject = 0;
+
+typedef struct {
+    double x, y, width, height;
+} ADRect;
+
+typedef struct {
+    char bid[160];
+    char name[128];
+    int recentRank;   // -1 = not in switcher recents
+} ADApp;
+
+// ---------------------------------------------------------------------------
+// Small RemoteCall helpers (mirroring fastlockx_lite / stagestrip)
+// ---------------------------------------------------------------------------
+
+static uint64_t ad_assoc_object(uint64_t owner, const char *keyName)
+{
+    if (!r_is_objc_ptr(owner) || !keyName) return 0;
+    uint64_t key = r_sel(keyName);
+    if (!key) return 0;
+    return r_dlsym_call(R_TIMEOUT, "objc_getAssociatedObject",
+                        owner, key, 0, 0, 0, 0, 0, 0);
+}
+
+static bool ad_set_assoc_object(uint64_t owner, const char *keyName,
+                                uint64_t object)
+{
+    if (!r_is_objc_ptr(owner) || !keyName) return false;
+    uint64_t key = r_sel(keyName);
+    if (!key) return false;
+    r_dlsym_call(R_TIMEOUT, "objc_setAssociatedObject",
+                 owner, key, object, 1 /* RETAIN_NONATOMIC */,
+                 0, 0, 0, 0);
+    return true;
+}
+
+static void ad_release(uint64_t object)
+{
+    if (r_is_objc_ptr(object) && r_responds(object, "release")) {
+        r_msg2_main(object, "release", 0, 0, 0, 0);
+    }
+}
+
+static bool ad_read_cstr(uint64_t addr, char *buf, size_t maxLen)
+{
+    if (!addr || !buf || maxLen == 0) return false;
+    size_t i = 0;
+    while (i + 8 <= maxLen) {
+        uint64_t word = remote_read64(addr + i);
+        memcpy(buf + i, &word, 8);
+        for (size_t k = 0; k < 8; k++) {
+            if (buf[i + k] == '\0') return true;
+        }
+        i += 8;
+    }
+    buf[maxLen - 1] = '\0';
+    return true;
+}
+
+static bool ad_read_nsstring(uint64_t str, char *buf, size_t maxLen)
+{
+    if (!r_is_objc_ptr(str) || !buf || maxLen == 0) return false;
+    buf[0] = '\0';
+    uint64_t cstr = r_msg2_main(str, "UTF8String", 0, 0, 0, 0);
+    if (!cstr) return false;
+    return ad_read_cstr(cstr, buf, maxLen);
+}
+
+static void ad_set_frame(uint64_t obj, ADRect rect)
+{
+    if (!r_is_objc_ptr(obj)) return;
+    r_msg2_main_raw(obj, "setFrame:", &rect, sizeof(rect),
+                    NULL, 0, NULL, 0, NULL, 0);
+}
+
+static void ad_send_double(uint64_t obj, const char *sel, double v)
+{
+    if (!r_is_objc_ptr(obj)) return;
+    r_msg2_main_raw(obj, sel, &v, sizeof(v), NULL, 0, NULL, 0, NULL, 0);
+}
+
+typedef struct {
+    const void *data;
+    size_t size;
+} ADInvocationArg;
+
+static uint64_t ad_invocation(uint64_t target, const char *selName,
+                              const ADInvocationArg *args, size_t argCount)
+{
+    if (!r_is_objc_ptr(target) || !selName) return 0;
+    uint64_t sel = r_sel(selName);
+    if (!sel || !r_responds(target, selName)) return 0;
+    uint64_t sig = r_msg2_main(target, "methodSignatureForSelector:",
+                               sel, 0, 0, 0);
+    if (!r_is_objc_ptr(sig)) return 0;
+    uint64_t reported = r_msg2_main(sig, "numberOfArguments", 0, 0, 0, 0);
+    if (reported < argCount + 2) return 0;
+    uint64_t NSInvocation = r_class("NSInvocation");
+    uint64_t inv = r_is_objc_ptr(NSInvocation)
+        ? r_msg2_main(NSInvocation, "invocationWithMethodSignature:",
+                      sig, 0, 0, 0)
+        : 0;
+    if (!r_is_objc_ptr(inv)) return 0;
+    uint64_t retained = r_msg2_main(inv, "retain", 0, 0, 0, 0);
+    if (r_is_objc_ptr(retained)) inv = retained;
+    r_msg2_main(inv, "setTarget:", target, 0, 0, 0);
+    r_msg2_main(inv, "setSelector:", sel, 0, 0, 0);
+    for (size_t i = 0; i < argCount; i++) {
+        size_t bufLen = args[i].size > 8 ? args[i].size : 8;
+        uint64_t buf = r_dlsym_call(R_TIMEOUT, "malloc", bufLen,
+                                    0, 0, 0, 0, 0, 0, 0);
+        if (!buf) { ad_release(inv); return 0; }
+        bool ok;
+        if (args[i].size <= 8) {
+            uint64_t value = 0;
+            if (args[i].data && args[i].size) {
+                memcpy(&value, args[i].data, args[i].size);
+            }
+            ok = remote_write64(buf, value);
+        } else {
+            ok = args[i].data && remote_write(buf, args[i].data, args[i].size);
+        }
+        if (ok) {
+            r_msg2_main(inv, "setArgument:atIndex:", buf, i + 2, 0, 0);
+        }
+        r_free(buf);
+        if (!ok) { ad_release(inv); return 0; }
+    }
+    r_msg2_main(inv, "retainArguments", 0, 0, 0, 0);
+    return inv;
+}
+
+static uint64_t ad_object_invocation(uint64_t target, const char *sel,
+                                     uint64_t object)
+{
+    ADInvocationArg arg = { &object, sizeof(object) };
+    return ad_invocation(target, sel, &arg, 1);
+}
+
+static uint64_t ad_int_invocation(uint64_t target, const char *sel,
+                                  int64_t value)
+{
+    ADInvocationArg arg = { &value, sizeof(value) };
+    return ad_invocation(target, sel, &arg, 1);
+}
+
+// Control/gesture targets are weak; keep invocations alive on the tile.
+static void ad_retain_action_target(uint64_t owner, uint64_t target)
+{
+    if (!r_is_objc_ptr(owner) || !r_is_objc_ptr(target)) return;
+    uint64_t arr = ad_assoc_object(owner, kADActionTargetsKey);
+    if (!r_is_objc_ptr(arr)) {
+        uint64_t NSMutableArray = r_class("NSMutableArray");
+        arr = r_is_objc_ptr(NSMutableArray)
+            ? r_msg2_main(NSMutableArray, "array", 0, 0, 0, 0)
+            : 0;
+        if (!r_is_objc_ptr(arr)) return;
+        ad_set_assoc_object(owner, kADActionTargetsKey, arr);
+    }
+    r_msg2_main(arr, "addObject:", target, 0, 0, 0);
+}
+
+static void ad_add_invocation_action(uint64_t control, uint64_t inv)
+{
+    if (!r_is_objc_ptr(control) || !r_is_objc_ptr(inv)) return;
+    uint64_t invokeSel = r_sel("invoke");
+    r_msg2_main(control, "addTarget:action:forControlEvents:",
+                inv, invokeSel, 64 /* UIControlEventTouchUpInside */, 0);
+    ad_retain_action_target(control, inv);
+    ad_release(inv);
+}
+
+static void ad_add_long_press_invocation(uint64_t view, uint64_t inv)
+{
+    if (!r_is_objc_ptr(view) || !r_is_objc_ptr(inv)) return;
+    uint64_t cls = r_class("UILongPressGestureRecognizer");
+    uint64_t alloc = r_is_objc_ptr(cls)
+        ? r_msg2_main(cls, "alloc", 0, 0, 0, 0) : 0;
+    uint64_t invokeSel = r_sel("invoke");
+    uint64_t gr = r_is_objc_ptr(alloc)
+        ? r_msg2_main(alloc, "initWithTarget:action:", inv, invokeSel, 0, 0)
+        : 0;
+    if (!r_is_objc_ptr(gr)) { ad_release(inv); return; }
+    ad_send_double(gr, "setMinimumPressDuration:", 0.45);
+    if (r_responds(gr, "setCancelsTouchesInView:")) {
+        r_msg2_main(gr, "setCancelsTouchesInView:", 0, 0, 0, 0);
+    }
+    r_msg2_main(view, "addGestureRecognizer:", gr, 0, 0, 0);
+    ad_retain_action_target(view, inv);
+    ad_release(inv);
+    ad_release(gr);
+}
+
+// ---------------------------------------------------------------------------
+// JSExport protocol construction (extended from fastlockx_lite: read/write
+// properties and methods with arguments). JSExport converts BOOL, numbers,
+// id, and the C structs CGPoint/CGSize/CGRect/NSRange.
+// ---------------------------------------------------------------------------
+
+typedef struct {
+    const char *name;
+    const char *typeEnc;
+    const char *getterName;   // NULL = name
+    const char *setterName;   // NULL = readonly
+} ADJSPropSpec;
+
+typedef struct {
+    const char *selName;
+    const char *typeEnc;      // full method type encoding
+} ADJSMethodSpec;
+
+static void ad_js_getter_sig(const char *typeEnc, char *buf, size_t len)
+{
+    snprintf(buf, len, "%s16@0:8", typeEnc);
+}
+
+static void ad_js_setter_sig(const char *typeEnc, char *buf, size_t len)
+{
+    // Argument offset 16; total size depends on the argument type.
+    int total = 24;
+    if (strstr(typeEnc, "CGRect")) total = 48;
+    else if (strstr(typeEnc, "CGSize") || strstr(typeEnc, "CGPoint")) total = 40;
+    snprintf(buf, len, "v%d@0:8%s16", total, typeEnc);
+}
+
+static bool ad_export_js_protocol(uint64_t jsExportProto,
+                                  const char *protoName,
+                                  uint64_t targetCls,
+                                  const ADJSPropSpec *props, size_t propCount,
+                                  const ADJSMethodSpec *methods,
+                                  size_t methodCount)
+{
+    if (!jsExportProto || !protoName || !r_is_objc_ptr(targetCls)) return false;
+
+    uint64_t namePtr = r_alloc_str(protoName);
+    if (!namePtr) return false;
+    uint64_t proto = r_dlsym_call(R_TIMEOUT, "objc_getProtocol",
+                                  namePtr, 0, 0, 0, 0, 0, 0, 0);
+    r_free(namePtr);
+    if (proto) {
+        r_dlsym_call(R_TIMEOUT, "class_addProtocol",
+                     targetCls, proto, 0, 0, 0, 0, 0, 0);
+        return true;
+    }
+
+    uint64_t nameAlloc = r_alloc_str(protoName);
+    if (!nameAlloc) return false;
+    proto = r_dlsym_call(R_TIMEOUT, "objc_allocateProtocol",
+                         nameAlloc, 0, 0, 0, 0, 0, 0, 0);
+    r_free(nameAlloc);
+    if (!proto) return false;
+
+    r_dlsym_call(R_TIMEOUT, "protocol_addProtocol",
+                 proto, jsExportProto, 0, 0, 0, 0, 0, 0);
+    uint64_t kT = r_alloc_str("T");
+    uint64_t kN = r_alloc_str("N");
+    uint64_t kR = r_alloc_str("R");
+    uint64_t kG = r_alloc_str("G");
+    uint64_t kS = r_alloc_str("S");
+    uint64_t kEmpty = r_alloc_str("");
+    uint64_t attrBuf = r_dlsym_call(R_TIMEOUT, "malloc", 5 * 16,
+                                    0, 0, 0, 0, 0, 0, 0);
+
+    // Type-encoding strings must outlive the protocol; leak them in
+    // SpringBoard deliberately (fastlockx_lite does the same).
+    uint64_t extPtrs[64];
+    size_t extCount = 0;
+    uint64_t firstSel = 0;
+
+    if (kT && kN && kR && kG && kS && kEmpty && attrBuf && props) {
+        for (size_t i = 0; i < propCount && extCount < 60; i++) {
+            const char *gName = props[i].getterName ? props[i].getterName
+                                                    : props[i].name;
+            uint64_t gSel = r_sel(gName);
+            if (!gSel) continue;
+            uint64_t gMethod = r_dlsym_call(R_TIMEOUT, "class_getInstanceMethod",
+                                            targetCls, gSel, 0, 0, 0, 0, 0, 0);
+            if (!gMethod) continue;
+
+            uint64_t pName = r_alloc_str(props[i].name);
+            uint64_t tVal = r_alloc_str(props[i].typeEnc);
+            uint64_t gVal = props[i].getterName
+                ? r_alloc_str(props[i].getterName) : 0;
+            uint64_t sVal = props[i].setterName
+                ? r_alloc_str(props[i].setterName) : 0;
+            if (pName && tVal) {
+                uint64_t pairs[10];
+                unsigned int ac = 0;
+                pairs[ac * 2 + 0] = kT; pairs[ac * 2 + 1] = tVal; ac++;
+                pairs[ac * 2 + 0] = kN; pairs[ac * 2 + 1] = kEmpty; ac++;
+                if (!props[i].setterName) {
+                    pairs[ac * 2 + 0] = kR; pairs[ac * 2 + 1] = kEmpty; ac++;
+                }
+                if (gVal) {
+                    pairs[ac * 2 + 0] = kG; pairs[ac * 2 + 1] = gVal; ac++;
+                }
+                if (sVal) {
+                    pairs[ac * 2 + 0] = kS; pairs[ac * 2 + 1] = sVal; ac++;
+                }
+                if (remote_write(attrBuf, pairs, (size_t)ac * 16)) {
+                    r_dlsym_call(R_TIMEOUT, "protocol_addProperty",
+                                 proto, pName, attrBuf, (uint64_t)ac, 1, 1,
+                                 0, 0);
+                }
+            }
+            if (sVal) r_free(sVal);
+            if (gVal) r_free(gVal);
+            if (tVal) r_free(tVal);
+            if (pName) r_free(pName);
+
+            char sigBuf[128];
+            ad_js_getter_sig(props[i].typeEnc, sigBuf, sizeof(sigBuf));
+            uint64_t gSig = r_alloc_str(sigBuf);
+            if (gSig) {
+                r_dlsym_call(R_TIMEOUT, "protocol_addMethodDescription",
+                             proto, gSel, gSig, 1, 1, 0, 0, 0);
+                extPtrs[extCount++] = gSig;
+                if (!firstSel) firstSel = gSel;
+            }
+            if (props[i].setterName && extCount < 64) {
+                uint64_t sSel = r_sel(props[i].setterName);
+                ad_js_setter_sig(props[i].typeEnc, sigBuf, sizeof(sigBuf));
+                uint64_t sSig = sSel ? r_alloc_str(sigBuf) : 0;
+                if (sSel && sSig) {
+                    r_dlsym_call(R_TIMEOUT, "protocol_addMethodDescription",
+                                 proto, sSel, sSig, 1, 1, 0, 0, 0);
+                    extPtrs[extCount++] = sSig;
+                }
+            }
+        }
+    }
+    if (methods) {
+        for (size_t i = 0; i < methodCount && extCount < 64; i++) {
+            uint64_t mSel = r_sel(methods[i].selName);
+            if (!mSel) continue;
+            uint64_t mSig = r_alloc_str(methods[i].typeEnc);
+            if (mSig) {
+                r_dlsym_call(R_TIMEOUT, "protocol_addMethodDescription",
+                             proto, mSel, mSig, 1, 1, 0, 0, 0);
+                extPtrs[extCount++] = mSig;
+                if (!firstSel) firstSel = mSel;
+            }
+        }
+    }
+    if (attrBuf) r_free(attrBuf);
+    if (kEmpty) r_free(kEmpty);
+    if (kS) r_free(kS);
+    if (kG) r_free(kG);
+    if (kR) r_free(kR);
+    if (kN) r_free(kN);
+    if (kT) r_free(kT);
+
+    uint32_t protoSize = 0;
+    if (extCount > 0 &&
+        remote_read(proto + 0x40, &protoSize, sizeof(protoSize)) &&
+        protoSize >= 0x50) {
+        uint64_t extArr = r_dlsym_call(R_TIMEOUT, "calloc", extCount,
+                                       sizeof(uint64_t), 0, 0, 0, 0, 0, 0);
+        if (extArr && remote_write(extArr, extPtrs,
+                                   extCount * sizeof(uint64_t))) {
+            (void)remote_write(proto + 0x48, &extArr, sizeof(extArr));
+        }
+    }
+    r_dlsym_call(R_TIMEOUT, "objc_registerProtocol",
+                 proto, 0, 0, 0, 0, 0, 0, 0);
+    if (firstSel) {
+        uint64_t enc = r_dlsym_call(R_TIMEOUT,
+                                    "_protocol_getMethodTypeEncoding",
+                                    proto, firstSel, 1, 1, 0, 0, 0, 0);
+        if (!enc) {
+            printf("[AD] _protocol_getMethodTypeEncoding failed for %s\n",
+                   protoName);
+            return false;
+        }
+    }
+    r_dlsym_call(R_TIMEOUT, "class_addProtocol",
+                 targetCls, proto, 0, 0, 0, 0, 0, 0);
+    return extCount > 0;
+}
+
+static void ad_js_set_global(uint64_t ctx, const char *key, uint64_t obj)
+{
+    if (!r_is_objc_ptr(ctx) || !key) return;
+    uint64_t kStr = r_nsstr_retained(key);
+    if (!r_is_objc_ptr(kStr)) return;
+    r_msg2_main(ctx, "setObject:forKeyedSubscript:", obj, kStr, 0, 0);
+    ad_release(kStr);
+}
+
+// ---------------------------------------------------------------------------
+// App enumeration and recency (stagestrip recipes)
+// ---------------------------------------------------------------------------
+
+static bool ad_bid_is_user_app(const char *bid)
+{
+    if (!bid || !*bid) return false;
+    // Cyanide itself stays in the drawer (unlike stagestrip, which must
+    // not host its own scene).
+    static const char *deny_exact[] = {
+        "com.apple.springboard",
+        "com.apple.PineBoard",
+        "com.apple.InCallService",
+        "com.apple.AccessibilityUIServer",
+        "com.apple.CarPlayTemplateUIHost",
+        "com.apple.CarPlayTemplateUIHost.legacy",
+        "com.apple.siri.IntelligentLight",
+        "com.apple.mobilesms.compose",
+        "com.apple.Passcode",
+        "com.apple.PineBoard.tvOSPushScreen",
+        NULL,
+    };
+    for (int i = 0; deny_exact[i]; i++) {
+        if (strcmp(bid, deny_exact[i]) == 0) return false;
+    }
+    static const char *deny_sub[] = {
+        "WidgetRenderer", "PickerService", "ExtensionService",
+        "ViewService", "UIService", "UIHost",
+        ".XPCService", ".extension", ".Extension",
+        NULL,
+    };
+    for (int i = 0; deny_sub[i]; i++) {
+        if (strstr(bid, deny_sub[i])) return false;
+    }
+    return true;
+}
+
+static int ad_collect_recents(char out[][160], int maxOut)
+{
+    for (int i = 0; i < maxOut; i++) out[i][0] = '\0';
+    uint64_t cls = r_class("SBMainSwitcherControllerCoordinator");
+    uint64_t coord = r_is_objc_ptr(cls)
+        ? r_msg2_main(cls, "sharedInstance", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(coord) || !r_responds(coord, "recentAppLayouts")) {
+        return 0;
+    }
+    uint64_t layouts = r_msg2_main(coord, "recentAppLayouts", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(layouts)) return 0;
+    uint64_t layoutCount = r_msg2_main(layouts, "count", 0, 0, 0, 0);
+    if (layoutCount == 0 || layoutCount > 128) return 0;
+
+    int written = 0;
+    for (uint64_t i = 0; i < layoutCount && written < maxOut; i++) {
+        uint64_t layout = r_msg2_main(layouts, "objectAtIndex:", i, 0, 0, 0);
+        if (!r_is_objc_ptr(layout) || !r_responds(layout, "allItems")) {
+            continue;
+        }
+        uint64_t items = r_msg2_main(layout, "allItems", 0, 0, 0, 0);
+        if (!r_is_objc_ptr(items)) continue;
+        uint64_t itemCount = r_msg2_main(items, "count", 0, 0, 0, 0);
+        if (itemCount == 0 || itemCount > 32) continue;
+        for (uint64_t j = 0; j < itemCount && written < maxOut; j++) {
+            uint64_t item = r_msg2_main(items, "objectAtIndex:", j, 0, 0, 0);
+            uint64_t bidObj = r_is_objc_ptr(item) &&
+                r_responds(item, "bundleIdentifier")
+                ? r_msg2_main(item, "bundleIdentifier", 0, 0, 0, 0) : 0;
+            char bid[160] = {0};
+            if (!ad_read_nsstring(bidObj, bid, sizeof(bid))) continue;
+            if (!ad_bid_is_user_app(bid)) continue;
+            bool dup = false;
+            for (int k = 0; k < written; k++) {
+                if (strcmp(out[k], bid) == 0) { dup = true; break; }
+            }
+            if (dup) continue;
+            strncpy(out[written], bid, sizeof(out[written]) - 1);
+            written++;
+        }
+    }
+    return written;
+}
+
+static uint64_t ad_build_deny_app_tags(void)
+{
+    static const char *deny[] = {
+        "hidden",
+        "SBInternalAppTag",
+        "system-app-with-no-launch-effect",
+        "default-system-app-with-no-launch-effect",
+        "no-home-screen",
+        "no-home-screen-no-recents",
+        NULL,
+    };
+    uint64_t NSMutableArray = r_class("NSMutableArray");
+    if (!r_is_objc_ptr(NSMutableArray)) return 0;
+    uint64_t arr = r_msg2_main(NSMutableArray, "array", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(arr)) return 0;
+    r_msg2_main(arr, "retain", 0, 0, 0, 0);
+    for (int i = 0; deny[i]; i++) {
+        uint64_t s = r_nsstr_retained(deny[i]);
+        if (!r_is_objc_ptr(s)) continue;
+        r_msg2_main(arr, "addObject:", s, 0, 0, 0);
+        ad_release(s);
+    }
+    return arr;
+}
+
+// Every home-screen-visible installed app via LSApplicationWorkspace.
+// Deny appTags / launchProhibited / non-User-System types are dropped,
+// which removes the system service angels from the 365-app raw list.
+static int ad_collect_apps(ADApp *out, int maxOut)
+{
+    uint64_t LSCls = r_class("LSApplicationWorkspace");
+    if (!r_is_objc_ptr(LSCls) || !r_responds(LSCls, "defaultWorkspace")) {
+        printf("[AD] LSApplicationWorkspace unavailable\n");
+        return 0;
+    }
+    uint64_t ws = r_msg2_main(LSCls, "defaultWorkspace", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(ws) || !r_responds(ws, "allApplications")) return 0;
+    uint64_t apps = r_msg2_main(ws, "allApplications", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(apps)) return 0;
+    uint64_t count = r_msg2_main(apps, "count", 0, 0, 0, 0);
+    if (count == 0 || count > 2048) {
+        printf("[AD] implausible installed-apps count=%llu\n", count);
+        return 0;
+    }
+
+    uint64_t denyTags = ad_build_deny_app_tags();
+    bool respType = false, respProhibited = false, respTags = false;
+    bool respBid = false, respName = false, respShortName = false;
+    uint64_t first = r_msg2_main(apps, "objectAtIndex:", 0, 0, 0, 0);
+    if (r_is_objc_ptr(first)) {
+        respType = r_responds(first, "applicationType");
+        respProhibited = r_responds(first, "launchProhibited");
+        respTags = r_responds(first, "appTags");
+        respBid = r_responds(first, "bundleIdentifier");
+        respName = r_responds(first, "localizedName");
+        respShortName = r_responds(first, "localizedShortName");
+    }
+
+    int written = 0;
+    for (uint64_t i = 0; i < count && written < maxOut; i++) {
+        uint64_t proxy = r_msg2_main(apps, "objectAtIndex:", i, 0, 0, 0);
+        if (!r_is_objc_ptr(proxy)) continue;
+        if (respType) {
+            char typeBuf[32] = {0};
+            uint64_t typeObj = r_msg2_main(proxy, "applicationType",
+                                           0, 0, 0, 0);
+            ad_read_nsstring(typeObj, typeBuf, sizeof(typeBuf));
+            if (typeBuf[0] && strcmp(typeBuf, "User") != 0 &&
+                strcmp(typeBuf, "System") != 0) {
+                continue;
+            }
+        }
+        if (respProhibited &&
+            r_msg2_main(proxy, "launchProhibited", 0, 0, 0, 0)) {
+            continue;
+        }
+        if (r_is_objc_ptr(denyTags) && respTags) {
+            uint64_t tags = r_msg2_main(proxy, "appTags", 0, 0, 0, 0);
+            if (r_is_objc_ptr(tags)) {
+                uint64_t hit = r_msg2_main(tags, "firstObjectCommonWithArray:",
+                                           denyTags, 0, 0, 0);
+                if (r_is_objc_ptr(hit)) continue;
+            }
+        }
+        char bid[160] = {0};
+        uint64_t bidObj = respBid
+            ? r_msg2_main(proxy, "bundleIdentifier", 0, 0, 0, 0) : 0;
+        if (!ad_read_nsstring(bidObj, bid, sizeof(bid))) continue;
+        if (!ad_bid_is_user_app(bid)) continue;
+        bool dup = false;
+        for (int k = 0; k < written; k++) {
+            if (strcmp(out[k].bid, bid) == 0) { dup = true; break; }
+        }
+        if (dup) continue;
+
+        char name[128] = {0};
+        uint64_t nameObj = respName
+            ? r_msg2_main(proxy, "localizedName", 0, 0, 0, 0) : 0;
+        if (!r_is_objc_ptr(nameObj) && respShortName) {
+            nameObj = r_msg2_main(proxy, "localizedShortName", 0, 0, 0, 0);
+        }
+        ad_read_nsstring(nameObj, name, sizeof(name));
+        if (!name[0]) {
+            const char *dot = strrchr(bid, '.');
+            strncpy(name, dot ? dot + 1 : bid, sizeof(name) - 1);
+        }
+        memset(&out[written], 0, sizeof(out[written]));
+        strncpy(out[written].bid, bid, sizeof(out[written].bid) - 1);
+        strncpy(out[written].name, name, sizeof(out[written].name) - 1);
+        out[written].recentRank = -1;
+        written++;
+    }
+    if (r_is_objc_ptr(denyTags)) ad_release(denyTags);
+    printf("[AD] collected %d apps of %llu proxies\n", written, count);
+    return written;
+}
+
+static uint64_t ad_fetch_icon_image(const char *bid, uint64_t uiImageCls,
+                                    int *respPriv)
+{
+    if (!bid || !*bid || !r_is_objc_ptr(uiImageCls)) return 0;
+    if (*respPriv < 0) {
+        *respPriv = r_responds(
+            uiImageCls,
+            "_applicationIconImageForBundleIdentifier:format:scale:")
+            ? 1 : 0;
+    }
+    if (*respPriv != 1) return 0;
+    uint64_t bidStr = r_cfstr(bid);
+    if (!bidStr) return 0;
+    int64_t format = 2;   // SBIconImageFormatHomeScreen / 60pt
+    double scale = 3.0;
+    return r_msg2_main_raw(uiImageCls,
+        "_applicationIconImageForBundleIdentifier:format:scale:",
+        &bidStr, sizeof(bidStr),
+        &format, sizeof(format),
+        &scale, sizeof(scale),
+        NULL, 0);
+}
+
+// ---------------------------------------------------------------------------
+// View-controller discovery
+// Probe results (2026-12-31, iPhone18,3 / iOS 27.0.1):
+//   SBHomeScreenViewController > SBRootFolderController
+//     > SBSpotlightPresentableViewController
+//       > SBHomeScreenSpotlightViewController   (pull-down search)
+//     > SBLibraryViewController                 (App Library)
+// ---------------------------------------------------------------------------
+
+static bool ad_class_name_is(uint64_t obj, const char *name)
+{
+    if (!r_is_objc_ptr(obj) || !name) return false;
+    uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                obj, 0, 0, 0, 0, 0, 0, 0);
+    if (!cls) return false;
+    uint64_t namePtr = r_dlsym_call(R_TIMEOUT, "class_getName",
+                                    cls, 0, 0, 0, 0, 0, 0, 0);
+    if (!namePtr) return false;
+    char buf[128] = {0};
+    return ad_read_cstr(namePtr, buf, sizeof(buf)) &&
+           strcmp(buf, name) == 0;
+}
+
+static uint64_t ad_home_screen_view_controller(void)
+{
+    uint64_t uiApp = r_msg2_main(r_class("UIApplication"),
+                                 "sharedApplication", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(uiApp)) return 0;
+    uint64_t windows = r_msg2_main(uiApp, "windows", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(windows)) return 0;
+    uint64_t count = r_msg2_main(windows, "count", 0, 0, 0, 0);
+    for (uint64_t i = 0; i < count && i < 32; i++) {
+        uint64_t win = r_msg2_main(windows, "objectAtIndex:", i, 0, 0, 0);
+        if (!r_is_objc_ptr(win)) continue;
+        if (ad_class_name_is(win, "SBHomeScreenWindow")) {
+            return r_msg2_main(win, "rootViewController", 0, 0, 0, 0);
+        }
+    }
+    return 0;
+}
+
+static uint64_t ad_find_child_vc(uint64_t vc, const char *className, int depth)
+{
+    if (!r_is_objc_ptr(vc) || depth < 0) return 0;
+    if (ad_class_name_is(vc, className)) return vc;
+    if (!r_responds(vc, "childViewControllers")) return 0;
+    uint64_t children = r_msg2_main(vc, "childViewControllers", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(children)) return 0;
+    uint64_t count = r_msg2_main(children, "count", 0, 0, 0, 0);
+    for (uint64_t i = 0; i < count && i < 32; i++) {
+        uint64_t child = r_msg2_main(children, "objectAtIndex:", i, 0, 0, 0);
+        uint64_t found = ad_find_child_vc(child, className, depth - 1);
+        if (r_is_objc_ptr(found)) return found;
+    }
+    return 0;
+}
+
+static bool ad_screen_size(double *outW, double *outH)
+{
+    *outW = 393.0;
+    *outH = 852.0;
+    uint64_t cls = r_class("UIScreen");
+    uint64_t screen = r_is_objc_ptr(cls)
+        ? r_msg2_main(cls, "mainScreen", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(screen)) return false;
+    ADRect bounds = {0, 0, 0, 0};
+    if (!r_msg2_main_struct_ret(screen, "bounds", &bounds, sizeof(bounds),
+                                NULL, 0, NULL, 0, NULL, 0, NULL, 0)) {
+        return false;
+    }
+    if (bounds.width < 200.0 || bounds.height < 400.0) return false;
+    *outW = bounds.width;
+    *outH = bounds.height;
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// UI construction
+// ---------------------------------------------------------------------------
+
+static uint64_t ad_make_view(const char *className, ADRect frame)
+{
+    uint64_t cls = r_class(className);
+    uint64_t alloc = r_is_objc_ptr(cls)
+        ? r_msg2_main(cls, "alloc", 0, 0, 0, 0) : 0;
+    uint64_t view = r_is_objc_ptr(alloc)
+        ? r_msg2_main(alloc, "init", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(view)) ad_set_frame(view, frame);
+    return view;
+}
+
+static void ad_set_background_white_alpha(uint64_t view, double white,
+                                          double alpha)
+{
+    uint64_t UIColor = r_class("UIColor");
+    if (!r_is_objc_ptr(UIColor) ||
+        !r_responds(UIColor, "colorWithWhite:alpha:")) {
+        return;
+    }
+    uint64_t color = r_msg2_main_raw(UIColor, "colorWithWhite:alpha:",
+                                     &white, sizeof(white),
+                                     &alpha, sizeof(alpha),
+                                     NULL, 0, NULL, 0);
+    if (r_is_objc_ptr(color)) {
+        r_msg2_main(view, "setBackgroundColor:", color, 0, 0, 0);
+    }
+}
+
+static uint64_t ad_white_color(void)
+{
+    uint64_t UIColor = r_class("UIColor");
+    return r_is_objc_ptr(UIColor) && r_responds(UIColor, "whiteColor")
+        ? r_msg2_main(UIColor, "whiteColor", 0, 0, 0, 0) : 0;
+}
+
+static void ad_configure_label(uint64_t label, const char *text,
+                               double fontSize, bool centered)
+{
+    uint64_t str = r_nsstr_retained(text ? text : "");
+    if (r_is_objc_ptr(str)) {
+        r_msg2_main(label, "setText:", str, 0, 0, 0);
+        ad_release(str);
+    }
+    uint64_t white = ad_white_color();
+    if (r_is_objc_ptr(white)) {
+        r_msg2_main(label, "setTextColor:", white, 0, 0, 0);
+    }
+    uint64_t UIFont = r_class("UIFont");
+    if (r_is_objc_ptr(UIFont) && r_responds(UIFont, "systemFontOfSize:")) {
+        uint64_t font = r_msg2_main_raw(UIFont, "systemFontOfSize:",
+                                        &fontSize, sizeof(fontSize),
+                                        NULL, 0, NULL, 0, NULL, 0);
+        if (r_is_objc_ptr(font)) {
+            r_msg2_main(label, "setFont:", font, 0, 0, 0);
+        }
+    }
+    r_msg2_main(label, "setTextAlignment:", centered ? 1 : 0, 0, 0, 0);
+    r_msg2_main(label, "setUserInteractionEnabled:", 0, 0, 0, 0);
+    if (r_responds(label, "setAdjustsFontSizeToFitWidth:")) {
+        r_msg2_main(label, "setAdjustsFontSizeToFitWidth:", 1, 0, 0, 0);
+    }
+    if (r_responds(label, "setMinimumScaleFactor:")) {
+        ad_send_double(label, "setMinimumScaleFactor:", 0.6);
+    }
+    if (r_responds(label, "setNumberOfLines:")) {
+        r_msg2_main(label, "setNumberOfLines:", 1, 0, 0, 0);
+    }
+}
+
+typedef struct {
+    uint64_t drawer;
+    uint64_t scroll;
+    uint64_t tiles;     // NSMutableArray, index-aligned with apps
+    uint64_t markers;   // NSMutableArray, index-aligned
+    uint64_t cmdPanel;
+    uint64_t pendingLabel;
+} ADUI;
+
+static bool ad_build_ui(const ADApp *apps, int appCount,
+                        double screenW, double screenH,
+                        uint64_t workspace, ADUI *out)
+{
+    memset(out, 0, sizeof(*out));
+    double tileW = screenW / AD_COLS;
+
+    uint64_t drawer = ad_make_view("UIView",
+                                   (ADRect){0, 0, screenW, screenH});
+    if (!r_is_objc_ptr(drawer)) return false;
+    ad_set_background_white_alpha(drawer, 0.08, 0.94);
+    r_msg2_main(drawer, "setClipsToBounds:", 1, 0, 0, 0);
+    r_msg2_main(drawer, "setAutoresizingMask:",
+                2 | 16 /* flexible width/height */, 0, 0, 0);
+    r_msg2_main(drawer, "setHidden:", 1, 0, 0, 0);
+    out->drawer = drawer;
+
+    // Command channel for the resident script: pending bundle id in a
+    // label's text, command code in a view's tag (stagestrip pattern).
+    out->cmdPanel = ad_make_view("UIView", (ADRect){0, 0, 1, 1});
+    out->pendingLabel = ad_make_view("UILabel", (ADRect){0, 0, 1, 1});
+    if (r_is_objc_ptr(out->cmdPanel)) {
+        r_msg2_main(out->cmdPanel, "setHidden:", 1, 0, 0, 0);
+        r_msg2_main(drawer, "addSubview:", out->cmdPanel, 0, 0, 0);
+    }
+    if (r_is_objc_ptr(out->pendingLabel)) {
+        r_msg2_main(out->pendingLabel, "setHidden:", 1, 0, 0, 0);
+        r_msg2_main(drawer, "addSubview:", out->pendingLabel, 0, 0, 0);
+    }
+
+    // Header. Stage 5 replaces the hint with a search field.
+    uint64_t title = ad_make_view("UILabel",
+                                  (ADRect){16, 54, screenW - 96, 28});
+    if (r_is_objc_ptr(title)) {
+        ad_configure_label(title, "App \xE6\x8A\xBD\xE5\xB1\x9C", 20, false);
+        r_msg2_main(drawer, "addSubview:", title, 0, 0, 0);
+        ad_release(title);
+    }
+    uint64_t hint = ad_make_view("UILabel",
+                                 (ADRect){16, 54 + 26, screenW - 96, 18});
+    if (r_is_objc_ptr(hint)) {
+        ad_configure_label(hint,
+            "\xE9\x95\xB7\xE6\x8C\x89\xE9\x87\x98\xE9\x81\xB8 / "
+            "\xE5\x8F\x96\xE6\xB6\x88\xE9\x87\x98\xE9\x81\xB8",
+            12, false);
+        r_msg2_main(drawer, "addSubview:", hint, 0, 0, 0);
+        ad_release(hint);
+    }
+    uint64_t UIButton = r_class("UIButton");
+    uint64_t closeBtn = r_is_objc_ptr(UIButton)
+        ? r_msg2_main(UIButton, "buttonWithType:", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(closeBtn)) {
+        ad_set_frame(closeBtn, (ADRect){screenW - 56, 54, 44, 44});
+        uint64_t xStr = r_nsstr_retained("\xE2\x9C\x95");
+        if (r_is_objc_ptr(xStr)) {
+            r_msg2_main(closeBtn, "setTitle:forState:", xStr, 0, 0, 0);
+            ad_release(xStr);
+        }
+        uint64_t white = ad_white_color();
+        if (r_is_objc_ptr(white)) {
+            r_msg2_main(closeBtn, "setTitleColor:forState:", white, 0, 0, 0);
+        }
+        ad_add_invocation_action(closeBtn,
+            ad_int_invocation(out->cmdPanel, "setTag:", AD_CMD_CLOSE));
+        r_msg2_main(drawer, "addSubview:", closeBtn, 0, 0, 0);
+    }
+
+    uint64_t scroll = ad_make_view("UIScrollView",
+        (ADRect){0, 54 + AD_HEADER_H, screenW, screenH - 54 - AD_HEADER_H});
+    if (!r_is_objc_ptr(scroll)) return false;
+    r_msg2_main(scroll, "setShowsVerticalScrollIndicator:", 0, 0, 0, 0);
+    r_msg2_main(scroll, "setAlwaysBounceVertical:", 1, 0, 0, 0);
+    r_msg2_main(scroll, "setAutoresizingMask:", 2 | 16, 0, 0, 0);
+    r_msg2_main(drawer, "addSubview:", scroll, 0, 0, 0);
+    out->scroll = scroll;
+
+    uint64_t NSMutableArray = r_class("NSMutableArray");
+    out->tiles = r_is_objc_ptr(NSMutableArray)
+        ? r_msg2_main(NSMutableArray, "array", 0, 0, 0, 0) : 0;
+    out->markers = r_is_objc_ptr(NSMutableArray)
+        ? r_msg2_main(NSMutableArray, "array", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(out->tiles)) {
+        r_msg2_main(out->tiles, "retain", 0, 0, 0, 0);
+    }
+    if (r_is_objc_ptr(out->markers)) {
+        r_msg2_main(out->markers, "retain", 0, 0, 0, 0);
+    }
+
+    uint64_t uiImageCls = r_class("UIImage");
+    int respPriv = -1;
+    for (int i = 0; i < appCount; i++) {
+        // Initial frames are enumeration order; the resident script
+        // re-layouts into pinned/last-used order at init and on show.
+        double tx = (i % AD_COLS) * tileW;
+        double ty = (i / AD_COLS) * AD_TILE_H;
+        uint64_t tile = r_is_objc_ptr(UIButton)
+            ? r_msg2_main(UIButton, "buttonWithType:", 0, 0, 0, 0) : 0;
+        if (!r_is_objc_ptr(tile)) continue;
+        ad_set_frame(tile, (ADRect){tx, ty, tileW, AD_TILE_H});
+
+        uint64_t iconView = ad_make_view("UIImageView",
+            (ADRect){(tileW - AD_ICON_SIDE) / 2.0, 8,
+                     AD_ICON_SIDE, AD_ICON_SIDE});
+        if (r_is_objc_ptr(iconView)) {
+            r_msg2_main(iconView, "setUserInteractionEnabled:", 0, 0, 0, 0);
+            uint64_t img = ad_fetch_icon_image(apps[i].bid, uiImageCls,
+                                               &respPriv);
+            if (r_is_objc_ptr(img)) {
+                r_msg2_main(iconView, "setImage:", img, 0, 0, 0);
+            } else {
+                ad_set_background_white_alpha(iconView, 0.35, 1.0);
+            }
+            uint64_t layer = r_msg2_main(iconView, "layer", 0, 0, 0, 0);
+            if (r_is_objc_ptr(layer)) {
+                ad_send_double(layer, "setCornerRadius:",
+                               AD_ICON_SIDE * 0.22);
+                r_msg2_main(layer, "setMasksToBounds:", 1, 0, 0, 0);
+            }
+            r_msg2_main(tile, "addSubview:", iconView, 0, 0, 0);
+            ad_release(iconView);
+        }
+
+        uint64_t label = ad_make_view("UILabel",
+            (ADRect){2, 8 + AD_ICON_SIDE + 2, tileW - 4, 16});
+        if (r_is_objc_ptr(label)) {
+            ad_configure_label(label, apps[i].name, 11, true);
+            r_msg2_main(tile, "addSubview:", label, 0, 0, 0);
+            ad_release(label);
+        }
+
+        uint64_t marker = ad_make_view("UILabel",
+            (ADRect){tileW - 22, 2, 20, 16});
+        if (r_is_objc_ptr(marker)) {
+            ad_configure_label(marker, "\xF0\x9F\x93\x8C", 11, true);
+            r_msg2_main(marker, "setHidden:", 1, 0, 0, 0);
+            r_msg2_main(tile, "addSubview:", marker, 0, 0, 0);
+        }
+
+        uint64_t bidStr = r_nsstr_retained(apps[i].bid);
+        if (r_is_objc_ptr(bidStr)) {
+            // Tap: record pending bid, post launch command, open app.
+            ad_add_invocation_action(tile,
+                ad_object_invocation(out->pendingLabel, "setText:", bidStr));
+            ad_add_invocation_action(tile,
+                ad_int_invocation(out->cmdPanel, "setTag:", AD_CMD_LAUNCH));
+            if (r_is_objc_ptr(workspace)) {
+                ad_add_invocation_action(tile,
+                    ad_object_invocation(workspace,
+                                         "openApplicationWithBundleID:",
+                                         bidStr));
+            }
+            // Long-press: pin/unpin command (two recognizers, one per
+            // invocation; the script debounces repeat firings).
+            ad_add_long_press_invocation(tile,
+                ad_object_invocation(out->pendingLabel, "setText:", bidStr));
+            ad_add_long_press_invocation(tile,
+                ad_int_invocation(out->cmdPanel, "setTag:", AD_CMD_PIN));
+            ad_release(bidStr);
+        }
+
+        r_msg2_main(scroll, "addSubview:", tile, 0, 0, 0);
+        if (r_is_objc_ptr(out->tiles)) {
+            r_msg2_main(out->tiles, "addObject:", tile, 0, 0, 0);
+        }
+        if (r_is_objc_ptr(out->markers) && r_is_objc_ptr(marker)) {
+            r_msg2_main(out->markers, "addObject:", marker, 0, 0, 0);
+        }
+        if (r_is_objc_ptr(marker)) ad_release(marker);
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// JSON payloads for the resident script
+// ---------------------------------------------------------------------------
+
+static size_t ad_json_escape(const char *in, char *out, size_t outLen)
+{
+    size_t o = 0;
+    for (size_t i = 0; in[i] && o + 7 < outLen; i++) {
+        unsigned char c = (unsigned char)in[i];
+        if (c == '"' || c == '\\') {
+            out[o++] = '\\';
+            out[o++] = (char)c;
+        } else if (c < 0x20) {
+            o += (size_t)snprintf(out + o, outLen - o, "\\u%04x", c);
+        } else {
+            out[o++] = (char)c;
+        }
+    }
+    out[o] = '\0';
+    return o;
+}
+
+static char *ad_build_data_json(const ADApp *apps, int appCount)
+{
+    size_t cap = (size_t)appCount * 512 + 64;
+    char *buf = (char *)malloc(cap);
+    if (!buf) return NULL;
+    size_t o = 0;
+    o += (size_t)snprintf(buf + o, cap - o, "{\"apps\":[");
+    for (int i = 0; i < appCount; i++) {
+        char bidEsc[512], nameEsc[512];
+        ad_json_escape(apps[i].bid, bidEsc, sizeof(bidEsc));
+        ad_json_escape(apps[i].name, nameEsc, sizeof(nameEsc));
+        o += (size_t)snprintf(buf + o, cap - o,
+            "%s{\"bid\":\"%s\",\"name\":\"%s\",\"recentRank\":%d}",
+            i ? "," : "", bidEsc, nameEsc, apps[i].recentRank);
+    }
+    o += (size_t)snprintf(buf + o, cap - o, "]}");
+    return buf;
+}
+
+// ---------------------------------------------------------------------------
+// Resident script (embedded from appdrawer.js; regenerate with
+// skeleton/embed_appdrawer_js.py — do not edit between the markers)
+// ---------------------------------------------------------------------------
+
+/*AD_JS_BEGIN*/
+static const char *kAppDrawerJS =
+    "// appdrawer.js — Cyanide App Drawer resident script.\n"
+    "//\n"
+    "// Runs inside SpringBoard in a JSContext installed by appdrawer.m at Run\n"
+    "// time (FastLockX Lite pattern). Cyanide may close afterwards; this script\n"
+    "// is ticked by an NSTimer invocation kept alive with associated objects\n"
+    "// until respring. It is NOT a QuickLoader script: there is no r_class /\n"
+    "// r_msg bridge here, only the objects appdrawer.m exports via JSExport:\n"
+    "//\n"
+    "//   adDrawer        UIView   drawer container (hidden toggled here)\n"
+    "//   adScroll        UIScrollView\n"
+    "//   adTiles         NSArray of tile UIControls, index-aligned with adData\n"
+    "//   adMarkers       NSArray of pin-marker UIViews, index-aligned\n"
+    "//   adSpotlightView UIView   SBHomeScreenSpotlightViewController's view\n"
+    "//   adSpotlightVC   SBSpotlightPresentableViewController (candidate\n"
+    "//                   presented-state properties, only existing ones exported)\n"
+    "//   adHomeVC        SBHomeScreenViewController (presentedViewController)\n"
+    "//   adDefaults      NSUserDefaults (SpringBoard's own domain)\n"
+    "//   adApp           UIApplication (frontMostApp -> SBApplication)\n"
+    "//   adCmd           UIView   command panel; .tag carries the command code\n"
+    "//   adPending       UILabel  .text carries the pending bundle id\n"
+    "//   adData          NSString JSON {apps:[{bid,name,recentRank}]}\n"
+    "//   adLayout        NSString JSON {cols,tileW,tileH,headerH,width}\n"
+    "//\n"
+    "// Spec (Butter, 2026-12-31): 5 columns matching the home screen, default\n"
+    "// sort by last-used time (most recent first), pinned apps fixed at the\n"
+    "// front regardless of sort. Long-press a tile to pin/unpin.\n"
+    "//\n"
+    "// Last-used source: there is no SBApplication lastLaunchDate-style API in\n"
+    "// the upstream code or public SpringBoard headers, so this combines\n"
+    "//   1. a seed from SBMainSwitcherControllerCoordinator.recentAppLayouts\n"
+    "//      (the app-switcher recency order, read natively at apply time and\n"
+    "//      passed in as recentRank), and\n"
+    "//   2. our own record: every foreground-app change observed by the tick\n"
+    "//      (UIApplication._accessibilityFrontMostApplication) and every\n"
+    "//      launch from the drawer stamps Date.now() for that bundle id.\n"
+    "// State {pinned:[bid...], lastUsed:{bid:ms}} persists as a JSON string in\n"
+    "// SpringBoard's NSUserDefaults under cyanideAppDrawerStateV1, so pins and\n"
+    "// last-used times survive respring/reboot. Native apply reads the same\n"
+    "// key to build the initial layout in the right order.\n"
+    "//\n"
+    "// Search (stage 5) and drag-reorder (stage 6) are not wired to UI yet;\n"
+    "// adSetSearchQuery / adMovePinned below are the interfaces they will use.\n"
+    "\n"
+    "var AD_STATE_KEY = 'cyanideAppDrawerStateV1';\n"
+    "var AD_DEBUG_KEY = 'cyanideAppDrawerDebugV1';\n"
+    "var AD_CMD_NONE = 0;\n"
+    "var AD_CMD_LAUNCH = 1;\n"
+    "var AD_CMD_PIN = 2;\n"
+    "var AD_CMD_CLOSE = 3;\n"
+    "// Seed scores sit below any real timestamp so a recorded use always\n"
+    "// outranks the switcher-recency seed.\n"
+    "var AD_SEED_BASE = 1000000000000;\n"
+    "\n"
+    "var adApps = [];\n"
+    "var adLayoutCfg = { cols: 5, tileW: 72, tileH: 88, headerH: 56, width: 360 };\n"
+    "var adState = { pinned: [], lastUsed: {} };\n"
+    "var adQuery = '';\n"
+    "var adWasPresented = false;\n"
+    "var adSuppressed = false;\n"
+    "var adLastFrontBid = '';\n"
+    "var adLastPinBid = '';\n"
+    "var adLastPinMs = 0;\n"
+    "var adDebugWritten = '';\n"
+    "\n"
+    "function adParseJSON(text, fallback) {\n"
+    "  try {\n"
+    "    if (text === null || text === undefined) return fallback;\n"
+    "    var s = String(text);\n"
+    "    if (!s) return fallback;\n"
+    "    return JSON.parse(s);\n"
+    "  } catch (e) {\n"
+    "    return fallback;\n"
+    "  }\n"
+    "}\n"
+    "\n"
+    "function adLoadState() {\n"
+    "  var raw = null;\n"
+    "  try { raw = adDefaults.objectForKey(AD_STATE_KEY); } catch (e) {}\n"
+    "  var parsed = adParseJSON(raw, null);\n"
+    "  if (parsed && typeof parsed === 'object') {\n"
+    "    if (Array.isArray(parsed.pinned)) adState.pinned = parsed.pinned;\n"
+    "    if (parsed.lastUsed && typeof parsed.lastUsed === 'object') {\n"
+    "      adState.lastUsed = parsed.lastUsed;\n"
+    "    }\n"
+    "  }\n"
+    "  // Drop pins for apps that no longer exist.\n"
+    "  var known = {};\n"
+    "  for (var i = 0; i < adApps.length; i++) known[adApps[i].bid] = true;\n"
+    "  adState.pinned = adState.pinned.filter(function (bid) { return !!known[bid]; });\n"
+    "}\n"
+    "\n"
+    "function adSaveState() {\n"
+    "  try {\n"
+    "    adDefaults.setObjectForKey(JSON.stringify(adState), AD_STATE_KEY);\n"
+    "    adDefaults.synchronize();\n"
+    "  } catch (e) {}\n"
+    "}\n"
+    "\n"
+    "function adEffectiveLastUsed(app) {\n"
+    "  var recorded = adState.lastUsed[app.bid];\n"
+    "  if (typeof recorded === 'number' && recorded > 0) return recorded;\n"
+    "  if (typeof app.recentRank === 'number' && app.recentRank >= 0) {\n"
+    "    return AD_SEED_BASE - app.recentRank * 1000;\n"
+    "  }\n"
+    "  return 0;\n"
+    "}\n"
+    "\n"
+    "// Indices into adApps in display order: pinned first (in pin order),\n"
+    "// then the rest by last-used descending, name as tie-break. A non-empty\n"
+    "// search query filters by name/bundle id substring (stage 5 interface).\n"
+    "function adDisplayOrder() {\n"
+    "  var pinRank = {};\n"
+    "  for (var p = 0; p < adState.pinned.length; p++) pinRank[adState.pinned[p]] = p;\n"
+    "  var q = adQuery.toLowerCase();\n"
+    "  var indices = [];\n"
+    "  for (var i = 0; i < adApps.length; i++) {\n"
+    "    if (q) {\n"
+    "      var app = adApps[i];\n"
+    "      if (app.name.toLowerCase().indexOf(q) < 0 &&\n"
+    "          app.bid.toLowerCase().indexOf(q) < 0) continue;\n"
+    "    }\n"
+    "    indices.push(i);\n"
+    "  }\n"
+    "  indices.sort(function (a, b) {\n"
+    "    var appA = adApps[a], appB = adApps[b];\n"
+    "    var pinA = (appA.bid in pinRank) ? pinRank[appA.bid] : -1;\n"
+    "    var pinB = (appB.bid in pinRank) ? pinRank[appB.bid] : -1;\n"
+    "    if (pinA >= 0 || pinB >= 0) {\n"
+    "      if (pinA < 0) return 1;\n"
+    "      if (pinB < 0) return -1;\n"
+    "      return pinA - pinB;\n"
+    "    }\n"
+    "    var usedA = adEffectiveLastUsed(appA);\n"
+    "    var usedB = adEffectiveLastUsed(appB);\n"
+    "    if (usedA !== usedB) return usedB - usedA;\n"
+    "    return appA.name.localeCompare(appB.name);\n"
+    "  });\n"
+    "  return indices;\n"
+    "}\n"
+    "\n"
+    "function adLayoutTiles() {\n"
+    "  var order = adDisplayOrder();\n"
+    "  var visible = {};\n"
+    "  var cols = adLayoutCfg.cols;\n"
+    "  for (var pos = 0; pos < order.length; pos++) {\n"
+    "    var idx = order[pos];\n"
+    "    visible[idx] = true;\n"
+    "    var col = pos % cols;\n"
+    "    var row = Math.floor(pos / cols);\n"
+    "    try {\n"
+    "      adTiles[idx].frame = {\n"
+    "        x: col * adLayoutCfg.tileW,\n"
+    "        y: row * adLayoutCfg.tileH,\n"
+    "        width: adLayoutCfg.tileW,\n"
+    "        height: adLayoutCfg.tileH\n"
+    "      };\n"
+    "      adTiles[idx].hidden = false;\n"
+    "      adMarkers[idx].hidden = adState.pinned.indexOf(adApps[idx].bid) < 0;\n"
+    "    } catch (e) {}\n"
+    "  }\n"
+    "  for (var i = 0; i < adApps.length; i++) {\n"
+    "    if (!visible[i]) {\n"
+    "      try { adTiles[i].hidden = true; } catch (e) {}\n"
+    "    }\n"
+    "  }\n"
+    "  var rows = Math.ceil(order.length / cols);\n"
+    "  try {\n"
+    "    adScroll.contentSize = {\n"
+    "      width: adLayoutCfg.width,\n"
+    "      height: rows * adLayoutCfg.tileH + 24\n"
+    "    };\n"
+    "  } catch (e) {}\n"
+    "}\n"
+    "\n"
+    "// Spotlight-presented detection. The exact presented-state property on\n"
+    "// SBSpotlightPresentableViewController is not yet confirmed on device, so\n"
+    "// appdrawer.m exports every candidate that exists and we accept any of\n"
+    "// them, falling back to the spotlight view being in a window, unhidden\n"
+    "// and opaque. Transitions are logged to defaults (AD_DEBUG_KEY) so the\n"
+    "// next Cyanide Run can report which signal actually fired.\n"
+    "function adSpotlightPresented() {\n"
+    "  var signals = {};\n"
+    "  var presented = false;\n"
+    "  var candidates = ['isPresented', 'isSpotlightPresented',\n"
+    "                    'spotlightPresented', 'isVisible'];\n"
+    "  if (typeof adSpotlightVC !== 'undefined' && adSpotlightVC) {\n"
+    "    for (var i = 0; i < candidates.length; i++) {\n"
+    "      try {\n"
+    "        var v = adSpotlightVC[candidates[i]];\n"
+    "        if (typeof v !== 'undefined') {\n"
+    "          signals[candidates[i]] = !!v;\n"
+    "          if (v) presented = true;\n"
+    "        }\n"
+    "      } catch (e) {}\n"
+    "    }\n"
+    "  }\n"
+    "  if (!presented && typeof adHomeVC !== 'undefined' && adHomeVC) {\n"
+    "    try {\n"
+    "      var pvc = adHomeVC.presentedViewController;\n"
+    "      signals.presentedViewController = !!pvc;\n"
+    "      if (pvc) presented = true;\n"
+    "    } catch (e) {}\n"
+    "  }\n"
+    "  if (!presented && typeof adSpotlightView !== 'undefined' && adSpotlightView) {\n"
+    "    try {\n"
+    "      var inWindow = !!adSpotlightView.window;\n"
+    "      var hidden = !!adSpotlightView.hidden;\n"
+    "      var alpha = adSpotlightView.alpha;\n"
+    "      signals.viewInWindow = inWindow;\n"
+    "      signals.viewHidden = hidden;\n"
+    "      signals.viewAlpha = alpha;\n"
+    "      if (inWindow && !hidden && alpha > 0.05) presented = true;\n"
+    "    } catch (e) {}\n"
+    "  }\n"
+    "  signals.presented = presented;\n"
+    "  var debug = JSON.stringify(signals);\n"
+    "  if (debug !== adDebugWritten) {\n"
+    "    adDebugWritten = debug;\n"
+    "    try {\n"
+    "      adDefaults.setObjectForKey(debug, AD_DEBUG_KEY);\n"
+    "      adDefaults.synchronize();\n"
+    "    } catch (e) {}\n"
+    "  }\n"
+    "  return presented;\n"
+    "}\n"
+    "\n"
+    "function adRecordUse(bid) {\n"
+    "  if (!bid) return;\n"
+    "  adState.lastUsed[bid] = Date.now();\n"
+    "  adSaveState();\n"
+    "}\n"
+    "\n"
+    "function adTogglePin(bid) {\n"
+    "  var at = adState.pinned.indexOf(bid);\n"
+    "  if (at >= 0) adState.pinned.splice(at, 1);\n"
+    "  else adState.pinned.push(bid);\n"
+    "  adSaveState();\n"
+    "  adLayoutTiles();\n"
+    "}\n"
+    "\n"
+    "// Stage 5 interface: search field will call this on every keystroke.\n"
+    "function adSetSearchQuery(query) {\n"
+    "  adQuery = query ? String(query) : '';\n"
+    "  adLayoutTiles();\n"
+    "}\n"
+    "\n"
+    "// Stage 6 interface: drag-reorder applies to the pinned section (the\n"
+    "// unpinned section is always last-used order by spec).\n"
+    "function adMovePinned(bid, toIndex) {\n"
+    "  var from = adState.pinned.indexOf(bid);\n"
+    "  if (from < 0) return;\n"
+    "  adState.pinned.splice(from, 1);\n"
+    "  if (toIndex < 0) toIndex = 0;\n"
+    "  if (toIndex > adState.pinned.length) toIndex = adState.pinned.length;\n"
+    "  adState.pinned.splice(toIndex, 0, bid);\n"
+    "  adSaveState();\n"
+    "  adLayoutTiles();\n"
+    "}\n"
+    "\n"
+    "function adHandleCommand() {\n"
+    "  var cmd = AD_CMD_NONE;\n"
+    "  try { cmd = adCmd.tag; } catch (e) {}\n"
+    "  if (!cmd) return;\n"
+    "  try { adCmd.tag = AD_CMD_NONE; } catch (e) {}\n"
+    "  var bid = '';\n"
+    "  try { bid = String(adPending.text || ''); } catch (e) {}\n"
+    "  if (cmd === AD_CMD_LAUNCH) {\n"
+    "    adRecordUse(bid);\n"
+    "    // Stay hidden until Spotlight is dismissed and pulled down again;\n"
+    "    // the app is coming to the foreground over us.\n"
+    "    adSuppressed = true;\n"
+    "    try { adDrawer.hidden = true; } catch (e) {}\n"
+    "  } else if (cmd === AD_CMD_PIN) {\n"
+    "    // Long-press recognizers fire repeatedly (began/changed/ended);\n"
+    "    // debounce so one press toggles once.\n"
+    "    var now = Date.now();\n"
+    "    if (bid === adLastPinBid && now - adLastPinMs < 900) return;\n"
+    "    adLastPinBid = bid;\n"
+    "    adLastPinMs = now;\n"
+    "    if (bid) adTogglePin(bid);\n"
+    "  } else if (cmd === AD_CMD_CLOSE) {\n"
+    "    adSuppressed = true;\n"
+    "    try { adDrawer.hidden = true; } catch (e) {}\n"
+    "  }\n"
+    "}\n"
+    "\n"
+    "function adObserveFrontmost() {\n"
+    "  var bid = '';\n"
+    "  try {\n"
+    "    var front = adApp.frontMostApp;\n"
+    "    if (front) bid = String(front.bundleIdentifier || '');\n"
+    "  } catch (e) {}\n"
+    "  if (!bid || bid === adLastFrontBid) return;\n"
+    "  adLastFrontBid = bid;\n"
+    "  if (bid === 'com.apple.springboard') return;\n"
+    "  for (var i = 0; i < adApps.length; i++) {\n"
+    "    if (adApps[i].bid === bid) {\n"
+    "      adRecordUse(bid);\n"
+    "      return;\n"
+    "    }\n"
+    "  }\n"
+    "}\n"
+    "\n"
+    "function adTick() {\n"
+    "  adHandleCommand();\n"
+    "  adObserveFrontmost();\n"
+    "  var presented = adSpotlightPresented();\n"
+    "  if (!presented) {\n"
+    "    adSuppressed = false;\n"
+    "    if (adWasPresented) {\n"
+    "      adWasPresented = false;\n"
+    "      try { adDrawer.hidden = true; } catch (e) {}\n"
+    "    }\n"
+    "    return 'hidden';\n"
+    "  }\n"
+    "  if (adSuppressed) return 'suppressed';\n"
+    "  if (!adWasPresented) {\n"
+    "    adWasPresented = true;\n"
+    "    adLayoutTiles();\n"
+    "    try { adScroll.contentOffset = { x: 0, y: 0 }; } catch (e) {}\n"
+    "    try { adDrawer.hidden = false; } catch (e) {}\n"
+    "    return 'shown';\n"
+    "  }\n"
+    "  return 'visible';\n"
+    "}\n"
+    "\n"
+    "(function adInit() {\n"
+    "  var data = adParseJSON(typeof adData !== 'undefined' ? adData : null,\n"
+    "                         { apps: [] });\n"
+    "  adApps = Array.isArray(data.apps) ? data.apps : [];\n"
+    "  var cfg = adParseJSON(typeof adLayout !== 'undefined' ? adLayout : null,\n"
+    "                        null);\n"
+    "  if (cfg && typeof cfg === 'object') {\n"
+    "    for (var k in cfg) adLayoutCfg[k] = cfg[k];\n"
+    "  }\n"
+    "  adLoadState();\n"
+    "  adLayoutTiles();\n"
+    "  try { adDrawer.hidden = true; } catch (e) {}\n"
+    "})();\n";
+/*AD_JS_END*/
+
+// ---------------------------------------------------------------------------
+// Engine install
+// ---------------------------------------------------------------------------
+
+static const ADJSPropSpec kADViewProps[] = {
+    { "hidden", "B", "isHidden", "setHidden:" },
+    { "alpha", "d", NULL, "setAlpha:" },
+    { "frame", "{CGRect={CGPoint=dd}{CGSize=dd}}", NULL, "setFrame:" },
+    { "window", "@", NULL, NULL },
+    { "tag", "q", NULL, "setTag:" },
+    { "userInteractionEnabled", "B", "isUserInteractionEnabled",
+      "setUserInteractionEnabled:" },
+};
+#define AD_VIEW_PROP_COUNT (sizeof(kADViewProps) / sizeof(kADViewProps[0]))
+
+static bool ad_install_exports(uint64_t jsExportProto,
+                               uint64_t spotlightVC, uint64_t homeVC,
+                               uint64_t uiApp)
+{
+    bool ok = true;
+    // Export view properties on each concrete class the script touches;
+    // JSExport inheritance through the superclass chain is not assumed.
+    struct { const char *cls; const char *proto; } viewClasses[] = {
+        { "UIView", "CyanideADJSView" },
+        { "UIButton", "CyanideADJSButton" },
+        { "UIScrollView", "CyanideADJSScroll" },
+        { "UILabel", "CyanideADJSLabel" },
+    };
+    for (size_t i = 0; i < sizeof(viewClasses) / sizeof(viewClasses[0]); i++) {
+        uint64_t cls = r_class(viewClasses[i].cls);
+        if (!r_is_objc_ptr(cls)) { ok = false; continue; }
+        ADJSPropSpec props[AD_VIEW_PROP_COUNT + 3];
+        size_t n = 0;
+        for (size_t j = 0; j < AD_VIEW_PROP_COUNT; j++) props[n++] = kADViewProps[j];
+        if (strcmp(viewClasses[i].cls, "UIScrollView") == 0) {
+            props[n++] = (ADJSPropSpec){ "contentSize",
+                "{CGSize=dd}", NULL, "setContentSize:" };
+            props[n++] = (ADJSPropSpec){ "contentOffset",
+                "{CGPoint=dd}", NULL, "setContentOffset:" };
+        }
+        if (strcmp(viewClasses[i].cls, "UILabel") == 0) {
+            props[n++] = (ADJSPropSpec){ "text", "@", NULL, "setText:" };
+        }
+        ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
+                                    cls, props, n, NULL, 0);
+    }
+
+    uint64_t defaultsCls = r_class("NSUserDefaults");
+    if (r_is_objc_ptr(defaultsCls)) {
+        static const ADJSMethodSpec kDefaultsMethods[] = {
+            { "objectForKey:", "@24@0:8@16" },
+            { "setObject:forKey:", "v32@0:8@16@24" },
+            { "removeObjectForKey:", "v24@0:8@16" },
+            { "synchronize", "B16@0:8" },
+        };
+        ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSDefaults",
+                                    defaultsCls, NULL, 0,
+                                    kDefaultsMethods, 4);
+    } else {
+        ok = false;
+    }
+
+    // Frontmost-app observation for last-used recording. Optional: if
+    // the selector is gone, drawer launches still record use.
+    if (r_is_objc_ptr(uiApp) &&
+        r_responds(uiApp, "_accessibilityFrontMostApplication")) {
+        uint64_t appCls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                       uiApp, 0, 0, 0, 0, 0, 0, 0);
+        static const ADJSPropSpec kAppProps[] = {
+            { "frontMostApp", "@", "_accessibilityFrontMostApplication",
+              NULL },
+        };
+        if (r_is_objc_ptr(appCls)) {
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp",
+                                        appCls, kAppProps, 1, NULL, 0);
+        }
+        uint64_t sbAppCls = r_class("SBApplication");
+        if (r_is_objc_ptr(sbAppCls)) {
+            static const ADJSPropSpec kSBAppProps[] = {
+                { "bundleIdentifier", "@", NULL, NULL },
+            };
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSSBApp",
+                                        sbAppCls, kSBAppProps, 1, NULL, 0);
+        }
+    }
+
+    // Spotlight presented-state candidates: export only ones that exist
+    // on this build; the script accepts any and logs which fired.
+    if (r_is_objc_ptr(spotlightVC)) {
+        static const char *candidates[] = {
+            "isPresented", "isSpotlightPresented",
+            "spotlightPresented", "isVisible",
+        };
+        ADJSPropSpec props[4];
+        size_t n = 0;
+        for (size_t i = 0; i < 4; i++) {
+            if (r_responds(spotlightVC, candidates[i])) {
+                props[n++] = (ADJSPropSpec){ candidates[i], "B",
+                                             candidates[i], NULL };
+            }
+        }
+        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                    spotlightVC, 0, 0, 0, 0, 0, 0, 0);
+        if (n > 0 && r_is_objc_ptr(cls)) {
+            (void)ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSSpotlight",
+                                        cls, props, n, NULL, 0);
+        } else {
+            printf("[AD] no spotlight presented-state candidate found; "
+                   "falling back to view signals\n");
+        }
+    }
+    if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
+        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                    homeVC, 0, 0, 0, 0, 0, 0, 0);
+        static const ADJSPropSpec kHomeProps[] = {
+            { "presentedViewController", "@", NULL, NULL },
+        };
+        if (r_is_objc_ptr(cls)) {
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSHome",
+                                        cls, kHomeProps, 1, NULL, 0);
+        }
+    }
+    return ok;
+}
+
+static bool ad_schedule_tick_timer(uint64_t owner, uint64_t tickInv)
+{
+    uint64_t NSTimer = r_class("NSTimer");
+    if (!r_is_objc_ptr(NSTimer) ||
+        !r_responds(NSTimer, "scheduledTimerWithTimeInterval:invocation:repeats:")) {
+        return false;
+    }
+    double interval = 0.25;
+    uint8_t repeats = 1;
+    uint64_t timer = r_msg2_main_raw(NSTimer,
+        "scheduledTimerWithTimeInterval:invocation:repeats:",
+        &interval, sizeof(interval),
+        &tickInv, sizeof(tickInv),
+        &repeats, sizeof(repeats),
+        NULL, 0);
+    if (!r_is_objc_ptr(timer)) return false;
+    if (r_responds(timer, "setTolerance:")) {
+        ad_send_double(timer, "setTolerance:", 0.1);
+    }
+    uint64_t NSRunLoop = r_class("NSRunLoop");
+    uint64_t loop = r_is_objc_ptr(NSRunLoop) &&
+        r_responds(NSRunLoop, "mainRunLoop")
+        ? r_msg2_main(NSRunLoop, "mainRunLoop", 0, 0, 0, 0) : 0;
+    uint64_t commonMode = r_nsstr_retained("kCFRunLoopCommonModes");
+    if (r_is_objc_ptr(loop) && r_is_objc_ptr(commonMode) &&
+        r_responds(loop, "addTimer:forMode:")) {
+        r_msg2_main(loop, "addTimer:forMode:", timer, commonMode, 0, 0);
+    }
+    ad_release(commonMode);
+    return ad_set_assoc_object(owner, kADTimerKey, timer);
+}
+
+bool appdrawer_apply_in_session(void)
+{
+    uint64_t homeVC = ad_home_screen_view_controller();
+    if (!r_is_objc_ptr(homeVC)) {
+        printf("[AD] SBHomeScreenViewController not found\n");
+        log_user("[AD] App Drawer is not available on this SpringBoard build.\n");
+        return false;
+    }
+    if (gADApplied || r_is_objc_ptr(ad_assoc_object(homeVC, kADJSContextKey))) {
+        gADApplied = true;
+        gADHostObject = homeVC;
+        log_user("[AD] App Drawer already installed. Respring restores stock.\n");
+        return true;
+    }
+
+    uint64_t spotlightVC = ad_find_child_vc(
+        homeVC, "SBSpotlightPresentableViewController", 4);
+    uint64_t spotlightContentVC = ad_find_child_vc(
+        homeVC, "SBHomeScreenSpotlightViewController", 4);
+    uint64_t hostView = 0;
+    if (r_is_objc_ptr(spotlightContentVC) &&
+        r_responds(spotlightContentVC, "view")) {
+        hostView = r_msg2_main(spotlightContentVC, "view", 0, 0, 0, 0);
+    }
+    if (!r_is_objc_ptr(hostView) && r_responds(homeVC, "view")) {
+        hostView = r_msg2_main(homeVC, "view", 0, 0, 0, 0);
+        printf("[AD] spotlight view not found; hosting drawer on home view\n");
+    }
+    if (!r_is_objc_ptr(hostView)) {
+        log_user("[AD] App Drawer could not find the Spotlight view.\n");
+        return false;
+    }
+
+    // Apps + recency seed.
+    ADApp *apps = (ADApp *)calloc(AD_MAX_APPS, sizeof(ADApp));
+    if (!apps) return false;
+    int appCount = ad_collect_apps(apps, AD_MAX_APPS);
+    if (appCount <= 0) {
+        free(apps);
+        log_user("[AD] App Drawer found no apps to show.\n");
+        return false;
+    }
+    static char recents[AD_MAX_RECENTS][160];
+    int recentCount = ad_collect_recents(recents, AD_MAX_RECENTS);
+    for (int i = 0; i < appCount; i++) {
+        for (int r = 0; r < recentCount; r++) {
+            if (strcmp(apps[i].bid, recents[r]) == 0) {
+                apps[i].recentRank = r;
+                break;
+            }
+        }
+    }
+    printf("[AD] %d apps, %d recents\n", appCount, recentCount);
+
+    double screenW, screenH;
+    ad_screen_size(&screenW, &screenH);
+
+    uint64_t LSCls = r_class("LSApplicationWorkspace");
+    uint64_t workspace = r_is_objc_ptr(LSCls)
+        ? r_msg2_main(LSCls, "defaultWorkspace", 0, 0, 0, 0) : 0;
+
+    ADUI ui;
+    if (!ad_build_ui(apps, appCount, screenW, screenH, workspace, &ui)) {
+        free(apps);
+        log_user("[AD] App Drawer could not build its interface.\n");
+        return false;
+    }
+    r_msg2_main(hostView, "addSubview:", ui.drawer, 0, 0, 0);
+    if (r_responds(hostView, "bringSubviewToFront:")) {
+        r_msg2_main(hostView, "bringSubviewToFront:", ui.drawer, 0, 0, 0);
+    }
+
+    // JavaScriptCore may not be loaded into SpringBoard yet.
+    uint64_t jscPath = r_alloc_str(
+        "/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore");
+    if (jscPath) {
+        (void)r_dlsym_call(R_TIMEOUT, "dlopen", jscPath, RTLD_NOW,
+                           0, 0, 0, 0, 0, 0);
+        r_free(jscPath);
+    }
+    uint64_t jsContextCls = r_class("JSContext");
+    uint64_t jsExportName = r_alloc_str("JSExport");
+    uint64_t jsExportProto = jsExportName
+        ? r_dlsym_call(R_TIMEOUT, "objc_getProtocol",
+                       jsExportName, 0, 0, 0, 0, 0, 0, 0) : 0;
+    if (jsExportName) r_free(jsExportName);
+    if (!r_is_objc_ptr(jsContextCls) || !jsExportProto) {
+        printf("[AD] JSContext/JSExport unavailable\n");
+        r_msg2_main(ui.drawer, "removeFromSuperview", 0, 0, 0, 0);
+        free(apps);
+        log_user("[AD] Could not load JavaScriptCore in SpringBoard.\n");
+        return false;
+    }
+
+    uint64_t uiApp = r_msg2_main(r_class("UIApplication"),
+                                 "sharedApplication", 0, 0, 0, 0);
+    if (!ad_install_exports(jsExportProto, spotlightVC, homeVC, uiApp)) {
+        printf("[AD] JSExport installation incomplete\n");
+    }
+
+    uint64_t ctxAlloc = r_msg2_main(jsContextCls, "alloc", 0, 0, 0, 0);
+    uint64_t ctx = r_is_objc_ptr(ctxAlloc)
+        ? r_msg2_main(ctxAlloc, "init", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(ctx)) {
+        r_msg2_main(ui.drawer, "removeFromSuperview", 0, 0, 0, 0);
+        free(apps);
+        log_user("[AD] Could not create the App Drawer engine.\n");
+        return false;
+    }
+
+    uint64_t defaultsCls = r_class("NSUserDefaults");
+    uint64_t defaults = r_is_objc_ptr(defaultsCls)
+        ? r_msg2_main(defaultsCls, "standardUserDefaults", 0, 0, 0, 0) : 0;
+
+    // Report the previous session's spotlight-detection signals.
+    if (r_is_objc_ptr(defaults)) {
+        uint64_t debugKey = r_nsstr_retained(AD_DEBUG_KEY);
+        uint64_t debugVal = r_is_objc_ptr(debugKey)
+            ? r_msg2_main(defaults, "objectForKey:", debugKey, 0, 0, 0) : 0;
+        char debugBuf[512] = {0};
+        if (ad_read_nsstring(debugVal, debugBuf, sizeof(debugBuf)) &&
+            debugBuf[0]) {
+            printf("[AD] previous spotlight signals: %s\n", debugBuf);
+            log_user("[AD] Previous spotlight signals: %s\n", debugBuf);
+        }
+        ad_release(debugKey);
+    }
+
+    char *dataJSON = ad_build_data_json(apps, appCount);
+    char layoutJSON[256];
+    snprintf(layoutJSON, sizeof(layoutJSON),
+             "{\"cols\":%d,\"tileW\":%.2f,\"tileH\":%.2f,"
+             "\"headerH\":%.2f,\"width\":%.2f}",
+             AD_COLS, screenW / AD_COLS, AD_TILE_H, AD_HEADER_H, screenW);
+    uint64_t dataStr = dataJSON ? r_nsstr_retained(dataJSON) : 0;
+    uint64_t layoutStr = r_nsstr_retained(layoutJSON);
+    free(dataJSON);
+    free(apps);
+
+    uint64_t spotlightView = hostView;
+    ad_js_set_global(ctx, "adDrawer", ui.drawer);
+    ad_js_set_global(ctx, "adScroll", ui.scroll);
+    ad_js_set_global(ctx, "adTiles", ui.tiles);
+    ad_js_set_global(ctx, "adMarkers", ui.markers);
+    ad_js_set_global(ctx, "adSpotlightView", spotlightView);
+    ad_js_set_global(ctx, "adSpotlightVC", spotlightVC);
+    ad_js_set_global(ctx, "adHomeVC", homeVC);
+    ad_js_set_global(ctx, "adDefaults", defaults);
+    ad_js_set_global(ctx, "adApp", uiApp);
+    ad_js_set_global(ctx, "adCmd", ui.cmdPanel);
+    ad_js_set_global(ctx, "adPending", ui.pendingLabel);
+    ad_js_set_global(ctx, "adData", dataStr);
+    ad_js_set_global(ctx, "adLayout", layoutStr);
+    ad_release(dataStr);
+    ad_release(layoutStr);
+
+    uint64_t script = r_nsstr_retained(kAppDrawerJS);
+    if (r_is_objc_ptr(script)) {
+        (void)r_msg2_main(ctx, "evaluateScript:", script, 0, 0, 0);
+        ad_release(script);
+    }
+
+    uint64_t fnKey = r_nsstr_retained("adTick");
+    uint64_t jsFn = r_is_objc_ptr(fnKey)
+        ? r_msg2_main(ctx, "objectForKeyedSubscript:", fnKey, 0, 0, 0) : 0;
+    ad_release(fnKey);
+    uint64_t NSArrayCls = r_class("NSArray");
+    uint64_t emptyArr = r_is_objc_ptr(NSArrayCls)
+        ? r_msg2_main(NSArrayCls, "array", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(jsFn) || !r_is_objc_ptr(emptyArr)) {
+        printf("[AD] adTick not found after evaluateScript\n");
+        r_msg2_main(ui.drawer, "removeFromSuperview", 0, 0, 0, 0);
+        ad_release(ctx);
+        log_user("[AD] App Drawer script failed to start.\n");
+        return false;
+    }
+    uint64_t initRes = r_msg2_main(jsFn, "callWithArguments:",
+                                   emptyArr, 0, 0, 0);
+    uint64_t jsExc = r_msg2_main(ctx, "exception", 0, 0, 0, 0);
+    if (r_is_objc_ptr(jsExc)) {
+        uint64_t excStr = r_msg2_main(jsExc, "toString", 0, 0, 0, 0);
+        char excBuf[256] = {0};
+        ad_read_nsstring(excStr, excBuf, sizeof(excBuf));
+        printf("[AD] JS exception: %s\n", excBuf[0] ? excBuf : "unknown");
+        log_user("[AD] App Drawer script error: %s\n",
+                 excBuf[0] ? excBuf : "unknown");
+        r_msg2_main(ui.drawer, "removeFromSuperview", 0, 0, 0, 0);
+        ad_release(ctx);
+        return false;
+    }
+    char stateBuf[64] = {0};
+    if (r_is_objc_ptr(initRes)) {
+        uint64_t rs = r_msg2_main(initRes, "toString", 0, 0, 0, 0);
+        ad_read_nsstring(rs, stateBuf, sizeof(stateBuf));
+    }
+
+    ADInvocationArg tickArg = { &emptyArr, sizeof(emptyArr) };
+    uint64_t tickInv = ad_invocation(jsFn, "callWithArguments:",
+                                     &tickArg, 1);
+    if (!r_is_objc_ptr(tickInv) ||
+        !ad_schedule_tick_timer(homeVC, tickInv)) {
+        printf("[AD] tick timer installation failed\n");
+        ad_release(tickInv);
+        r_msg2_main(ui.drawer, "removeFromSuperview", 0, 0, 0, 0);
+        ad_release(ctx);
+        log_user("[AD] App Drawer engine could not stay resident.\n");
+        return false;
+    }
+
+    // Keep everything alive past Cyanide closing: associated objects on
+    // the home screen view controller (RETAIN_NONATOMIC), mirroring
+    // fastlockx_lite. Our alloc/init references are released after.
+    ad_set_assoc_object(homeVC, kADJSContextKey, ctx);
+    ad_set_assoc_object(homeVC, kADTickInvKey, tickInv);
+    ad_set_assoc_object(homeVC, kADDrawerKey, ui.drawer);
+    ad_set_assoc_object(homeVC, kADTilesKey, ui.tiles);
+    ad_set_assoc_object(homeVC, kADMarkersKey, ui.markers);
+    ad_release(tickInv);
+    ad_release(ctx);
+    ad_release(ui.drawer);
+    ad_release(ui.scroll);
+    ad_release(ui.tiles);
+    ad_release(ui.markers);
+    ad_release(ui.cmdPanel);
+    ad_release(ui.pendingLabel);
+
+    gADHostObject = homeVC;
+    gADApplied = true;
+    printf("[AD] engine installed state=%s apps=%d\n",
+           stateBuf[0] ? stateBuf : "?", appCount);
+    log_user("[AD] App Drawer installed (%d apps, 5 columns, "
+             "last-used order, long-press to pin). "
+             "Pull down on the home screen. Respring restores stock.\n",
+             appCount);
+    return true;
+}
+
+bool appdrawer_stop_in_session(void)
+{
+    uint64_t homeVC = r_is_objc_ptr(gADHostObject)
+        ? gADHostObject : ad_home_screen_view_controller();
+    if (!r_is_objc_ptr(homeVC)) {
+        gADApplied = false;
+        return false;
+    }
+    uint64_t timer = ad_assoc_object(homeVC, kADTimerKey);
+    if (r_is_objc_ptr(timer) && r_responds(timer, "invalidate")) {
+        r_msg2_main(timer, "invalidate", 0, 0, 0, 0);
+    }
+    uint64_t drawer = ad_assoc_object(homeVC, kADDrawerKey);
+    if (r_is_objc_ptr(drawer)) {
+        r_msg2_main(drawer, "setHidden:", 1, 0, 0, 0);
+        r_msg2_main(drawer, "removeFromSuperview", 0, 0, 0, 0);
+    }
+    ad_set_assoc_object(homeVC, kADTimerKey, 0);
+    ad_set_assoc_object(homeVC, kADTickInvKey, 0);
+    ad_set_assoc_object(homeVC, kADDrawerKey, 0);
+    ad_set_assoc_object(homeVC, kADTilesKey, 0);
+    ad_set_assoc_object(homeVC, kADMarkersKey, 0);
+    ad_set_assoc_object(homeVC, kADJSContextKey, 0);
+    gADHostObject = 0;
+    gADApplied = false;
+    log_user("[AD] App Drawer removed for this SpringBoard session.\n");
+    return true;
+}
+
+void appdrawer_forget_remote_state(void)
+{
+    gADHostObject = 0;
+    gADApplied = false;
+}

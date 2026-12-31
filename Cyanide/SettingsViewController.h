@@ -49,6 +49,7 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionLiquidGlass,
     SectionCarrierAlias,
     SectionCylinder,
+    SectionAppDrawer,
     SectionCount,
 };
 
@@ -147,6 +148,7 @@ extern NSString * const kSettingsNiceBarLiteEnabled;
 extern NSString * const kSettingsAxonLiteEnabled;
 
 extern NSString * const kSettingsAppSwitcherGridEnabled;
+extern NSString * const kSettingsAppDrawerEnabled;
 extern NSString * const kSettingsFloatingDockEnabled;
 extern NSString * const kSettingsLockedPreviewsEnabled;
 extern NSString * const kSettingsSwitcherAutoCloseEnabled;

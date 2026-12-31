@@ -66,6 +66,7 @@
 #import "tweaks/switcher_autoclose.h"
 #import "tweaks/carrier_alias.h"
 #import "tweaks/cylinder.h"
+#import "tweaks/appdrawer.h"
 #import "CarrierAliasViewController.h"
 #import "CylinderEffectsViewController.h"
 #import "AppPickerViewController.h"
@@ -637,6 +638,7 @@ NSString * const kSettingsCarrierAliasEnabled = @"CarrierAliasEnabled";
 NSString * const kSettingsCarrierAliasRules = @"CarrierAliasRules";
 NSString * const kSettingsCylinderEnabled = @"CylinderEnabled";
 NSString * const kSettingsCylinderEffect = @"CylinderEffect";
+NSString * const kSettingsAppDrawerEnabled = @"AppDrawerEnabled";
 NSString * const kSettingsSwitcherAutoCloseBundles = @"SwitcherAutoCloseBundles";
 NSString * const kSettingsInstallRightAway = @"InstallRightAway";
 NSString * const kSettingsFastLockXLiteEnabled = @"FastLockXLiteEnabled";
@@ -1176,6 +1178,15 @@ static bool settings_stop_cylinder_registered(BOOL springboardWillDie)
     return cylinder_stop_in_session();
 }
 
+static bool settings_stop_appdrawer_registered(BOOL springboardWillDie)
+{
+    if (springboardWillDie) {
+        appdrawer_forget_remote_state();
+        return false;
+    }
+    return appdrawer_stop_in_session();
+}
+
 // Bundle IDs from the setting: separated by commas, spaces or new lines.
 static NSArray<NSString *> *settings_autoclose_bundles(NSUserDefaults *d)
 {
@@ -1318,6 +1329,9 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsCarrierAliasEnabled, "Carrier Alias", NULL, settings_stop_carrieralias_registered, carrieralias_forget_remote_state, NULL, NO, NO },
         // BOTH NO: it runs in SpringBoard on its own.
         { kSettingsCylinderEnabled, "Cylinder", NULL, settings_stop_cylinder_registered, cylinder_forget_remote_state, NULL, NO, NO },
+        // BOTH NO: the drawer engine (JSContext + timer + view) lives in
+        // SpringBoard on its own; Cyanide may close after Run.
+        { kSettingsAppDrawerEnabled, "App Drawer", NULL, settings_stop_appdrawer_registered, appdrawer_forget_remote_state, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
         { kSettingsThemerEnabled, "Themer", settings_request_themer_stop, settings_stop_themer_registered, themer_forget_remote_state, settings_themer_running, YES, YES },
         { kSettingsSnowBoardLiteEnabled, "SnowBoard Lite", NULL, settings_stop_themer_registered, themer_forget_remote_state, NULL, YES, YES },
@@ -9415,6 +9429,11 @@ static BOOL settings_key_is_cylinder(NSString *key)
     return [key isEqualToString:kSettingsCylinderEnabled] || [key isEqualToString:kSettingsCylinderEffect];
 }
 
+static BOOL settings_key_is_appdrawer(NSString *key)
+{
+    return [key isEqualToString:kSettingsAppDrawerEnabled];
+}
+
 // It runs in SpringBoard on its own, so one apply is all there is to it.
 static bool settings_apply_cylinder(NSUserDefaults *d)
 {
@@ -10069,6 +10088,36 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
+    if (settings_key_is_appdrawer(key)) {
+        if ([d boolForKey:kSettingsAppDrawerEnabled] && g_springboard_rc_ready) {
+            dispatch_async(dispatch_get_global_queue(0, 0), ^{
+                @synchronized (settings_rc_lock()) {
+                    if (settings_cleanup_in_progress() ||
+                        ![d boolForKey:kSettingsAppDrawerEnabled] ||
+                        !g_springboard_rc_ready) return;
+                    bool ok = appdrawer_apply_in_session();
+                    settings_mark_tweak_applied(kSettingsAppDrawerEnabled,
+                                                ok && [d boolForKey:kSettingsAppDrawerEnabled]);
+                    printf("[SETTINGS] live App Drawer apply result=%d\n", ok);
+                }
+                settings_notify_package_queue_changed_async();
+            });
+        } else if (![d boolForKey:kSettingsAppDrawerEnabled]) {
+            settings_mark_tweak_applied(kSettingsAppDrawerEnabled, NO);
+            settings_notify_package_queue_changed_async();
+            if (g_springboard_rc_ready) {
+                dispatch_async(dispatch_get_global_queue(0, 0), ^{
+                    @synchronized (settings_rc_lock()) {
+                        if (g_springboard_rc_ready) appdrawer_stop_in_session();
+                    }
+                });
+            } else {
+                appdrawer_forget_remote_state();
+            }
+        }
+        return;
+    }
+
     if (settings_key_is_carrieralias(key)) {
         if ([d boolForKey:kSettingsCarrierAliasEnabled] && g_springboard_rc_ready) {
             dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10666,6 +10715,7 @@ void settings_register_defaults(void)
         kSettingsCarrierAliasRules: @[],
         kSettingsCylinderEnabled: @NO,
         kSettingsCylinderEffect: @"Cube",
+        kSettingsAppDrawerEnabled: @NO,
         kSettingsSwitcherAutoCloseBundles: @"",
         kSettingsInstallRightAway: @YES,
 
@@ -10903,6 +10953,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runAutoClose = settings_enabled_tweak_should_run(d, kSettingsSwitcherAutoCloseEnabled, springBoardPendingOnly);
             BOOL runCarrierAlias = settings_enabled_tweak_should_run(d, kSettingsCarrierAliasEnabled, springBoardPendingOnly);
             BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
+            BOOL appDrawerEnabled = [d boolForKey:kSettingsAppDrawerEnabled];
+            BOOL runAppDrawer = settings_enabled_tweak_should_run(d, kSettingsAppDrawerEnabled, springBoardPendingOnly);
             BOOL runThemer = settings_enabled_tweak_should_run(d, kSettingsThemerEnabled, springBoardPendingOnly);
             BOOL runSnowBoardLite = settings_enabled_tweak_should_run(d, kSettingsSnowBoardLiteEnabled, springBoardPendingOnly);
             BOOL runLiveWP = settings_enabled_tweak_should_run(d, kSettingsLiveWPEnabled, springBoardPendingOnly);
@@ -10946,7 +10998,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runAppDrawer || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
             if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
                 runPowercuff = NO;   // a full run; it's still in effect
@@ -10991,6 +11043,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runAutoClose) total++;
             if (runCarrierAlias) total++;
             if (runCylinder) total++;
+            if (runAppDrawer) total++;
             if (runStageStrip) total++;
             if (runFastLockXLite) total++;
             if (runQuickLoader) total++;
@@ -11015,6 +11068,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runAutoClose) [enabledTweaks addObject:@"switcher-autoclose"];
             if (runCarrierAlias) [enabledTweaks addObject:@"carrier-alias"];
             if (runCylinder) [enabledTweaks addObject:@"cylinder"];
+            if (runAppDrawer) [enabledTweaks addObject:@"app-drawer"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
             if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
@@ -12144,6 +12198,24 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     } else if ((runSBC || runLayoutExtras || restoreLayoutExtras) &&
                                !settings_refit_cylinder(d)) {
                         [runWarnings addObject:@"Cylinder"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runAppDrawer) {
+                        settings_progress(&step, total, "Installing App Drawer");
+                        bool ok = appdrawer_apply_in_session();
+                        settings_mark_tweak_applied(kSettingsAppDrawerEnabled,
+                                                    ok && [d boolForKey:kSettingsAppDrawerEnabled]);
+                        printf("[SETTINGS] App Drawer result=%d\n", ok);
+                        log_user("%s App Drawer %s.\n",
+                                 ok ? "[OK]" : "[WARN]",
+                                 ok ? "installed — pull down on the Home Screen" : "did not apply cleanly");
+                        if (!ok) [runWarnings addObject:@"App Drawer"];
+                    } else if (!appDrawerEnabled) {
+                        appdrawer_stop_in_session();
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -17983,6 +18055,21 @@ static const NSInteger kPasscodePreviewRow = 1;
     ];
 }
 
+- (NSArray<NSDictionary *> *)appDrawerRows
+{
+    BOOL applied = settings_tweak_is_applied(kSettingsAppDrawerEnabled);
+    return @[
+        @{ @"kind": @"info",
+           @"title": applied ? @"Drawer: Installed" : @"Drawer: Stock Spotlight",
+           @"subtitle": @"Pull down on the Home Screen to open the drawer: 5 columns, most recently used first, long-press an app to pin it to the front. The engine lives in SpringBoard, so Cyanide can close after Run; a respring restores stock Spotlight." },
+        @{ @"kind": @"button",
+           @"title": @"Remove Drawer",
+           @"subtitle": @"Removes the drawer from the active SpringBoard session when available and restores pull-down Spotlight.",
+           @"action": @"appdrawer-restore",
+           @"destructive": @YES },
+    ];
+}
+
 - (void)presentCylinderPicker
 {
     __weak typeof(self) weakSelf = self;
@@ -18125,6 +18212,9 @@ static const NSInteger kPasscodePreviewRow = 1;
     } else if (section == SectionAppSwitcherGrid) {
         [out addObject:@{@"title": @"Switcher style",
                          @"value": settings_tweak_is_applied(kSettingsAppSwitcherGridEnabled) ? @"Grid" : @"Stock"}];
+    } else if (section == SectionAppDrawer) {
+        [out addObject:@{@"title": @"Pull-down",
+                         @"value": settings_tweak_is_applied(kSettingsAppDrawerEnabled) ? @"App Drawer" : @"Spotlight"}];
     } else if (section == SectionFloatingDock) {
         [out addObject:@{@"title": @"Dock",
                          @"value": settings_tweak_is_applied(kSettingsFloatingDockEnabled) ? @"iPad" : @"Stock"}];
@@ -18216,6 +18306,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionSwitcherAutoClose: return self.switcherAutoCloseRows;
         case SectionCarrierAlias: return self.carrierAliasRows;
         case SectionCylinder: return self.cylinderRows;
+        case SectionAppDrawer: return self.appDrawerRows;
         case SectionLiveWP: return self.liveWPRows;
         case SectionQuickLoader: return self.quickLoaderRows;
         case SectionRepoTweaks: return self.repoTweaksRows;
@@ -18247,6 +18338,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"Auto-Close Switcher Cards", @"icon": @"rectangle.stack.badge.minus",  @"color": [UIColor systemRedColor],    @"section": @(SectionSwitcherAutoClose) },
         @{ @"title": @"Carrier Alias",      @"icon": @"simcard.2",                           @"color": [UIColor systemGreenColor],  @"section": @(SectionCarrierAlias) },
         @{ @"title": @"Cylinder",           @"icon": @"cube.transparent",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionCylinder) },
+        @{ @"title": @"App Drawer",         @"icon": @"square.grid.3x3.fill",                @"color": [UIColor systemTealColor],   @"section": @(SectionAppDrawer) },
         @{ @"title": @"Location Simulator", @"icon": @"location.fill",                       @"color": [UIColor systemGreenColor],  @"section": @(SectionLocationSim) },
         @{ @"title": @"SnowBoard Lite",     @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowBoardLite) },
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
@@ -18692,6 +18784,9 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     if (s == SectionAxonLite) {
         return CyanideLocalized(@"RemoteCall-only Axon port. It uses a live app-side loop rather than substrate hooks, so it lasts for the active Cyanide SpringBoard session.");
+    }
+    if (s == SectionAppDrawer) {
+        return CyanideLocalized(@"Android-style app drawer on pull-down, replacing Spotlight: 5 columns matching the home screen, sorted by last used, long-press to pin apps to the front. Installed into SpringBoard's memory by a run; Cyanide may close afterwards, and a respring restores stock Spotlight until the next run. Beta: custom logic runs in SpringBoard and may crash it on unsupported builds.");
     }
     if (s == SectionAppSwitcherGrid) {
         return CyanideLocalized(@"Runtime patch. It changes SpringBoard's app switcher style in memory, writes no system files, and a respring restores stock. Unsupported builds may glitch the app switcher or crash SpringBoard.");
@@ -23480,6 +23575,38 @@ void cyanide_present_contact(UIViewController *host)
                 }
                 dispatch_async(dispatch_get_main_queue(), ^{
                     [self reloadSectionOrAll:SectionAppSwitcherGrid];
+                });
+            });
+        }
+        return;
+    }
+
+    if (indexPath.section == SectionAppDrawer) {
+        NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
+        if (![row[@"kind"] isEqualToString:@"button"]) return;
+        NSString *action = row[@"action"];
+        if ([action isEqualToString:@"appdrawer-restore"]) {
+            NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+            [d setBool:NO forKey:kSettingsAppDrawerEnabled];
+            [d synchronize];
+            settings_mark_tweak_applied(kSettingsAppDrawerEnabled, NO);
+            settings_notify_package_queue_changed_async();
+            if (!g_springboard_rc_ready) {
+                appdrawer_forget_remote_state();
+                log_user("[AD] App Drawer disabled. No active SpringBoard session was available; respring restores stock if needed.\n");
+                [self reloadSectionOrAll:SectionAppDrawer];
+                return;
+            }
+            dispatch_async(dispatch_get_global_queue(0, 0), ^{
+                @synchronized (settings_rc_lock()) {
+                    if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                    bool ok = appdrawer_stop_in_session();
+                    log_user("%s App Drawer removal %s.\n",
+                             ok ? "[OK]" : "[WARN]",
+                             ok ? "completed" : "did not find an active drawer; respring restores stock");
+                }
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self reloadSectionOrAll:SectionAppDrawer];
                 });
             });
         }

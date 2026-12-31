@@ -136,6 +136,7 @@ static const NSInteger kSecCarPlay          = SectionCarPlay;
 static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 static const NSInteger kSecCylinder         = SectionCylinder;
+static const NSInteger kSecAppDrawer        = SectionAppDrawer;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -428,6 +429,20 @@ static const NSInteger kSecCylinder         = SectionCylinder;
                                           isNew:YES];
         cylinder.settingsSection = kSecCylinder;
 
+        Package *appDrawer = [[Package alloc] initWithIdentifier:@"com.butter.app-drawer"
+                                           name:@"App Drawer"
+                               shortDescription:@"Android-style app drawer on pull-down"
+                                longDescription:@"Pull down on the Home Screen and get an Android-style app drawer instead of Spotlight: every app in 5 columns matching your home screen, sorted by last used, with long-press to pin favorites to the front.\n\nThe drawer engine lives in SpringBoard's memory, so Cyanide can close after Run. Nothing is written to system files; a respring restores stock Spotlight until the next run. Pinned apps and last-used order are remembered across resprings."
+                                        version:@"1.0"
+                                         author:@"Butter"
+                                       category:@"SpringBoard"
+                                     symbolName:@"square.grid.3x3.fill"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsAppDrawerEnabled
+                                          isNew:YES];
+        appDrawer.settingsSection = kSecAppDrawer;
+        appDrawer.unstableWarning = @"Beta: custom drawer logic runs inside SpringBoard and may crash it or glitch pull-down search on unsupported builds. Respring restores stock; re-run after any respring.";
+
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.darksword.quickloader"
                                            name:@"QuickLoader"
                                shortDescription:@"Executes custom .js code"
@@ -613,6 +628,7 @@ static const NSInteger kSecCylinder         = SectionCylinder;
             lockedPreviews,
             carrierAlias,
             cylinder,
+            appDrawer,
             autoClose,
             carPlayWithoutSiri,
             quickLoader,
