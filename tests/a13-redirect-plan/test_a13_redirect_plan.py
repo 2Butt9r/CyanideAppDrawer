@@ -3,11 +3,12 @@
 
 Legacy planes (235/236, write 91/92, link 0) keep the proven native H12 one-map
 carrier with socket carrier enabled. Redirect planes (237/238, write 93/94,
-link != 0) use the same native H12 one-map plan (lara-f2 terminus_target.m case 3:
-read_h12_template + zero_h12_template, zeroMapCount=1, cloneArchitecture="h12")
-but disable the socket carrier so Cyanide uses ANE-direct primitives. Upstream
-PR #64's two-map zero_h18 attempt failed the socket setup ack-cache write on
-iPhone12,3 / 24A446. Hybrid geometry on subtype 3 and subtype 1 stay unsupported.
+link != 0) use the H12 one-map plan with the H13 read graph (planes 237/238),
+which the template loader retargets to the live H12 subtype, so the native read
+layout can resolve; the socket carrier is disabled so Cyanide uses ANE-direct
+primitives. Upstream PR #64's
+two-map zero_h18 attempt failed the socket setup ack-cache write on iPhone12,3 /
+24A446. Hybrid geometry on subtype 3 and subtype 1 stay unsupported.
 """
 import pathlib
 import re
@@ -86,10 +87,12 @@ static int check_plan(int kind, uint32_t sub, BOOL want_ok, BOOL want_sock, int 
     int bad = 0;
     if (ok != want_ok) { printf("FAIL line %d: ok=%d want=%d err=%s\n", line, ok, want_ok, err.UTF8String); return 1; }
     if (!ok) return 0;
+    const char *wantRead = kind == 0 ? "read_h12_template" :
+                           "read_h13_template";
     if (t.zeroMapCount != 1 || !t.transientZeroWrite || !t.cloneArchitecture ||
         strcmp(t.cloneArchitecture, "h12") != 0 ||
         t.readCarrierKind != KRWReadCarrierNative ||
-        strcmp(t.readTemplate, "read_h12_template") != 0 ||
+        strcmp(t.readTemplate, wantRead) != 0 ||
         strcmp(t.zeroTemplate, "zero_h12_template") != 0) {
         printf("FAIL line %d: H12 one-map fields wrong (zeroMaps=%u arch=%s read=%s zero=%s)\n",
                line, t.zeroMapCount, t.cloneArchitecture ?: "nil", t.readTemplate, t.zeroTemplate);

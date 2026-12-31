@@ -259,18 +259,22 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
             if (!legacyGeometry && !redirectGeometry) break;
             // H12 native one-map plan on both legacy (235/236, write 91/92,
             // link 0) and redirect (237/238, write 93/94, link != 0) planes.
-            // lara-f2's terminus_target.m case 3 applies read_h12_template and
-            // zero_h12_template with zeroMapCount=1 and cloneArchitecture="h12"
+            // lara-f2's terminus_target.m case 3 applies the H12 one-map plan
             // to both geometries (zero_h12_template uses its own sink planes
-            // 105/106). With zeroMapCount=1 subtype 3 writes use the H12
-            // composed/clean-zero paths. Candidate on redirect: unverified on
-            // hardware, admitted via Experimental (and existing A13 rows).
+            // 105/106). On redirect the kernel's read handler reports planes
+            // 237/238, but read_h12_template only carries the legacy 235/236
+            // maps. The H13 read graph supplies 237/238 and differs from H12
+            // only in those plane fields and the header ANE subtype, which
+            // templateNamed retargets to the live subtype. With zeroMapCount=1
+            // subtype 3 writes use the H12 composed/clean-zero paths. Candidate
+            // on redirect (#53): unverified on hardware, admitted via
+            // Experimental (and existing A13 rows).
             // Hybrid subtype 3 remains rejected.
             configured.readCarrierKind = KRWReadCarrierNative;
             configured.transientZeroWrite = YES;
             configured.zeroMapCount = 1;
             configured.cloneArchitecture = "h12";
-            read = &kReadH12;
+            read = redirectGeometry ? &kReadH13 : &kReadH12;
             zero = &kZeroH12;
             break;
         case 4:
