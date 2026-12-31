@@ -118,7 +118,7 @@ class IOS27CarPlaySiriTests(unittest.TestCase):
 
         run_fn = body(self.settings,
                       "static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *requestedKeys, BOOL freshRequest)\n{")
-        self.assertIn("if ((runCarPlaySiri || runPowercuff || resetPowercuff) && settings_springboard_session_blocked())", run_fn)
+        self.assertIn("if ((runCarPlaySiri || runPowercuff || resetPowercuff) &&\n                settings_springboard_session_blocked() && !betaLiveProofPending)", run_fn)
         self.assertIn("if ((runCarPlaySiri || runPowercuff || resetPowercuff) &&\n                (terminus_backend_needs_reopen()", run_fn)
 
         self.assertIn("timeout: 120", self.intent)

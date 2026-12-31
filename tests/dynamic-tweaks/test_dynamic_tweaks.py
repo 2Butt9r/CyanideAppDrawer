@@ -86,7 +86,9 @@ static uint8_t *simPtr(uint64_t addr) {
     return NULL;
 }
 
+static long gResolveReads = 0;
 int krw_kreadbuf(uint64_t kaddr, void *output, size_t size) {
+    ++gResolveReads;
     if (size == 0) return KRWStatusOK;
     uint8_t *p0 = simPtr(kaddr), *plast = simPtr(kaddr + size - 1);
     if (!p0 || !plast || plast < p0) return 1;
@@ -302,6 +304,7 @@ int main(int argc, char **argv) {
     failures += check(KRWDuoRemoteCallOffsetsEffective() == NULL, "Effective before resolve must be NULL");
 
     NSString *err = nil;
+    gResolveReads = 0;
     BOOL ok = RCDemoResolveTarget(&err);
     if (!ok) printf("resolve error: %s\n", err.UTF8String ?: "?");
     failures += check(ok, "RCDemoResolveTarget base layout should succeed");
@@ -329,6 +332,9 @@ int main(int argc, char **argv) {
             failures += check(e->proc_task == 0x900, "proc_task delta");
             failures += check(e->ipc_port_kobject == 0x50 && e->ipc_space_table == 0x48, "ipc constants");
             failures += check(KRWDuoRemoteCallOffsetsEffective() == e, "stable cached pointer");
+            // Snapshot-batched resolve budget (baseline per-word loop was 66-70 calls).
+            printf("%s: resolve kreadbuf calls = %ld\n", mode, gResolveReads);
+            failures += check(gResolveReads <= 45, "resolve read budget (<= 45 kreadbuf calls)");
         }
     }
 
