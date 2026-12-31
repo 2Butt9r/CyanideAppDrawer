@@ -1,0 +1,20 @@
+# 草稿：fork 後放到 repo 的 .github/workflows/build.yml
+# 手動觸發，配合 GitHub 1 小時紀律（commit/push/Actions 間隔至少 1 小時）。
+name: Build Cyanide IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned IPA
+        run: ./build.sh
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cyanide-ipa
+          path: build/Cyanide-*.ipa
+          if-no-files-found: error
