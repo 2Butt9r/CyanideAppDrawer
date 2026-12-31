@@ -198,10 +198,16 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
     w64(u1 + 0x100, 0x16f123450ULL);
     if (dupUserState) {
         uint32_t otherOff = userStateOff == 0x110 ? 0x108 : 0x110;
-        uint64_t u2 = selfProc + 0x8100ULL;
-        w64(th + otherOff, u2);
-        w32(u2 + 0, 0x15);
-        w64(u2 + 0x100, 0x16f123450ULL);
+        if (dupUserState == 2) {
+            // Real iOS 27 kernels expose the same saved state at both fields.
+            w64(th + otherOff, u1);
+        } else {
+            // Two different valid-looking states must remain ambiguous.
+            uint64_t u2 = selfProc + 0x8100ULL;
+            w64(th + otherOff, u2);
+            w32(u2 + 0, 0x15);
+            w64(u2 + 0x100, 0x16f123450ULL);
+        }
     }
 
     uint64_t portAddr = selfProc + 0x8200ULL;
@@ -210,7 +216,10 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
     w64(portAddr + 0x50, th);
 
     uint64_t keyA = 0x1122334455667788ULL, keyB = 0x99aabbccddeeff00ULL;
-    w64(th + ropOff - 8, 0);
+    // M1/24A446 has a nonzero word before the ROP/JOP pair. The proof must
+    // identify the pair itself, as jinsb inj_discover does, not a 0-key-key
+    // triple.
+    w64(th + ropOff - 8, 0x0102030405060708ULL);
     w64(th + ropOff, keyA);
     w64(th + ropOff + 8, keyB);
     w64(selfTask + 0x400, keyA);
@@ -236,15 +245,21 @@ int main(int argc, char **argv) {
     const char *mode = argv[1];
     int failures = 0;
 
-    simBase = (strcmp(mode, "variant") == 0) ? 0xfffffff00700c000ULL : 0xfffffe000700c000ULL;
+    int is39 = strcmp(mode, "variant") == 0 ||
+               strcmp(mode, "mirror_userstate39") == 0;
+    int isM1 = strcmp(mode, "m1") == 0;
+    simBase = is39 ? 0xfffffff00700c000ULL : 0xfffffe000700c000ULL;
     int selfIndex = strcmp(mode, "firstnode") == 0 ? 0 : 2;
-    uint64_t t_tro = strcmp(mode, "variant") == 0 ? 0x410 : 0x420;
-    uint32_t userStateOff = strcmp(mode, "variant") == 0 ? 0x108 : 0x110;
-    uint32_t ctrlPort = (t_tro == 0x410) ? 0x448 : 0x458;
-    uint32_t ropOff = (t_tro == 0x410) ? 0x1c8 : 0x1d0;
-    int dupU = strcmp(mode, "bad_userstate") == 0;
+    uint64_t t_tro = is39 ? 0x410 : isM1 ? 0x408 : 0x420;
+    uint32_t userStateOff = is39 ? 0x108 : 0x110;
+    uint32_t ctrlPort = (t_tro == 0x408) ? 0x440 :
+        (t_tro == 0x410 ? 0x448 : 0x458);
+    uint32_t ropOff = (t_tro == 0x408) ? 0x1c0 :
+        (t_tro == 0x410 ? 0x1c8 : 0x1d0);
+    int dupU = strcmp(mode, "bad_userstate") == 0 ? 1 :
+        (strstr(mode, "mirror_userstate") == mode ? 2 : 0);
     int badAP = strcmp(mode, "bad_allproc") == 0;
-    if (strcmp(mode, "bad_userstate") == 0 || strcmp(mode, "bad_allproc") == 0) {
+    if (dupU == 1 || badAP) {
         // Use default m5 fixture with the requested corruption.
         t_tro = 0x420; userStateOff = 0x110; ctrlPort = 0x458; ropOff = 0x1d0;
     }
@@ -291,7 +306,7 @@ int main(int argc, char **argv) {
     if (!ok) printf("resolve error: %s\n", err.UTF8String ?: "?");
     failures += check(ok, "RCDemoResolveTarget base layout should succeed");
     const KRWDuoRemoteCallOffsets *e = KRWDuoRemoteCallOffsetsEffective();
-    if (dupU || badAP) {
+    if (dupU == 1 || badAP) {
         failures += check(e == NULL, "corrupt supplemental input must not yield Effective offsets");
         failures += check(KRWDuoRemoteCallOffsetsEffective() == NULL, "still NULL");
     } else {
@@ -347,7 +362,8 @@ class DynamicTweaksTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, f"{name}: {r.stdout}\n{r.stderr}")
 
     def test_dynamic_live_offset_proofs(self):
-        for name in ("m5", "variant", "firstnode", "bad_userstate", "bad_allproc"):
+        for name in ("m5", "m1", "variant", "firstnode", "bad_userstate",
+                     "bad_allproc", "mirror_userstate", "mirror_userstate39"):
             self.run_scenario(name)
 
     def test_listed_and_force_live_offsets_and_report(self):
@@ -374,6 +390,22 @@ class DynamicTweaksTests(unittest.TestCase):
         self.assertIn('@"CyanideTerminusForceDynamicOffsets"', backend)
         offsets = (KEX / "offsets.m").read_text()
         self.assertIn("(KRWDuoRemoteCallOffsetsEffective() ?", offsets)
+
+    def test_failed_live_proof_demotes_saved_promotion(self):
+        backend = (KEX / "terminus_backend.m").read_text()
+        self.assertIn(
+            "removeObjectForKey:TerminusDynamicVerifiedKey(machine, build)]",
+            backend)
+        start = backend.index("static void TerminusTryVerifyDynamicTweaksNow")
+        end = backend.index(
+            "NSString *terminus_backend_live_offset_report", start)
+        body = backend[start:end]
+        # Force-dynamic, A13 Legacy, and 42-bit Duo failure paths must all
+        # revoke an earlier success for the same machine/build.
+        self.assertGreaterEqual(
+            body.count("TerminusDemoteDynamicTweaks(dynMachine, dynBuild);"),
+            3,
+            "every live-proof failure path must demote the stored promotion")
 
 
 if __name__ == "__main__":
