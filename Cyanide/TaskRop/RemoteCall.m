@@ -34,7 +34,6 @@
 #import "Thread.h"
 #import "MigFilterBypassThread.h"
 #import "../kexploit/kernel_session.h"
-#import "../kexploit/compat_telemetry.h"
 #import "../kexploit/ksafe.h"
 #import "../kexploit/krw.h"
 #import "../kexploit/offsets.h"
@@ -6662,9 +6661,6 @@ int init_remote_call_original_thread_only_with_first_exception_timeout(const cha
     if (result != 0)
         return nil;
 
-    if ([process isEqualToString:@"SpringBoard"]) {
-        CyanideCompatTelemetryOnSpringBoardRemoteCallVerified();
-    }
     return self;
 }
 

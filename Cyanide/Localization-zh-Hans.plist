@@ -7508,20 +7508,6 @@ The effects are from Cylinder by Reed Weichler and Ryan Nair (MIT License), by t
 运行结束前，请保持 Cyanide 打开且屏幕点亮。效果仅在内存中生效，注销后会失效，直到下次运行 Cyanide。
 
 这些效果来自 Reed Weichler 和 Ryan Nair 的 Cylinder（MIT 许可证），各效果的作者见列表。根据滚动位置播放效果是 ossieandco 的创意 (lara-f2)。</string>
-		<key>It works! Share compatibility?</key>
-		<string>成功了！要分享兼容性信息吗？</string>
-		<key>Kernel R/W worked on this device. Help fill the public GitHub compatibility table? Sends ONLY model, board, iOS version/build, kernel hash and tier — never serial, UDID or device name. After one report, telemetry turns itself off for this build on this device.</key>
-		<string>此设备上的内核读写（R/W）已成功。要帮助完善 GitHub 上的公开兼容性表格吗？只会发送设备型号、主板代号、iOS 版本/构建号、内核哈希和适配层级，绝不会发送序列号、UDID 或设备名称。发送一次报告后，此设备上该系统版本的遥测会自动关闭。</string>
-		<key>Send Once</key>
-		<string>发送一次</string>
-		<key>Not now</key>
-		<string>暂不</string>
-		<key>Never on this device</key>
-		<string>在此设备上永不发送</string>
-		<key>Thank you</key>
-		<string>谢谢</string>
-		<key>Compatibility report sent. Reporting for this iOS build is now turned off on this device.</key>
-		<string>兼容性报告已发送。此设备上该系统版本的报告功能现已关闭。</string>
 	</dict>
 </dict>
 </plist>

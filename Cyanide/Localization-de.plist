@@ -1107,20 +1107,6 @@
 		<string>watchOS-Kopplungslimit</string>
 		<key>watchOS limit</key>
 		<string>watchOS-Limit</string>
-		<key>It works! Share compatibility?</key>
-		<string>Es klappt! Kompatibilität teilen?</string>
-		<key>Kernel R/W worked on this device. Help fill the public GitHub compatibility table? Sends ONLY model, board, iOS version/build, kernel hash and tier — never serial, UDID or device name. After one report, telemetry turns itself off for this build on this device.</key>
-		<string>Kernel-R/W funktioniert auf diesem Gerät. Hilf mit, die öffentliche GitHub-Kompatibilitätstabelle zu vervollständigen. Gesendet werden NUR Modell, Board, iOS-Version/Build, Kernel-Hash und Stufe – niemals Seriennummer, UDID oder Gerätename. Nach einem Bericht deaktiviert sich Telemetrie für diesen Build auf diesem Gerät.</string>
-		<key>Send Once</key>
-		<string>Einmal senden</string>
-		<key>Not now</key>
-		<string>Nicht jetzt</string>
-		<key>Never on this device</key>
-		<string>Auf diesem Gerät nie</string>
-		<key>Thank you</key>
-		<string>Danke</string>
-		<key>Compatibility report sent. Reporting for this iOS build is now turned off on this device.</key>
-		<string>Kompatibilitätsbericht gesendet. Das Melden für diesen iOS-Build ist auf diesem Gerät jetzt deaktiviert.</string>
 	</dict>
 </dict>
 </plist>
