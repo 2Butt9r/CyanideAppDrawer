@@ -1385,12 +1385,94 @@ static bool ds_set_page_dots_hidden(bool hidden)
     return ok && r_last_main_ok();
 }
 
-bool springboard_tweak_hide_page_dots_in_session(void)
+static uint64_t ds_page_slider(void)
 {
+    uint64_t rootView = ds_root_folder_view();
+    uint64_t accessory = rootView && r_responds_main(rootView, "scrollAccessoryView")
+        ? r_msg2_main(rootView, "scrollAccessoryView", 0, 0, 0, 0) : 0;
+    return r_is_objc_ptr(accessory) && r_responds_main(accessory, "showsGlassBackground") &&
+           r_responds_main(accessory, "setShowsGlassBackground:") && r_responds_main(accessory, "pageControl") &&
+           r_responds_main(r_msg2_main(accessory, "pageControl", 0, 0, 0, 0), "actsAsButton") ? accessory : 0;
+}
+
+// 1 is UIPageControlBackgroundStyleProminent.
+static bool ds_page_slider_shown(uint64_t slider)
+{
+    uint64_t control = r_msg2_main(slider, "pageControl", 0, 0, 0, 0);
+    return (r_msg2_main(slider, "showsGlassBackground", 0, 0, 0, 0) & 0xff) != 0 &&
+           r_is_objc_ptr(control) && r_msg2_main(control, "backgroundStyle", 0, 0, 0, 0) == 1;
+}
+
+// Gives the class its own copy of a method it inherits, so that replacing it
+// leaves the other subclasses alone. Harmless when it has one already.
+static bool ds_own_method(const char *className, const char *superName, const char *selectorName)
+{
+    uint64_t cls = r_class(className), super = r_class(superName), selector = r_sel(selectorName);
+    if (!r_is_objc_ptr(cls) || !r_is_objc_ptr(super) || !selector) return false;
+    uint64_t inherited = r_dlsym_call(R_TIMEOUT, "class_getInstanceMethod", super, selector, 0, 0, 0, 0, 0, 0);
+    if (!inherited) return false;
+    uint64_t imp = r_dlsym_call(R_TIMEOUT, "method_getImplementation", inherited, 0, 0, 0, 0, 0, 0, 0);
+    uint64_t types = r_dlsym_call(R_TIMEOUT, "method_getTypeEncoding", inherited, 0, 0, 0, 0, 0, 0, 0);
+    if (!imp || !types) return false;
+    r_dlsym_call(R_TIMEOUT, "class_addMethod", cls, selector, imp, types, 0, 0, 0, 0);
+    uint64_t own = r_dlsym_call(R_TIMEOUT, "class_getInstanceMethod", cls, selector, 0, 0, 0, 0, 0, 0);
+    return r_last_call_ok() && own && own != inherited;
+}
+
+// The glass behind the dots. -[SBRootFolderView updatePageControlConfiguration]
+// turns it on for the Search button and while the Home Screen is edited, and
+// off again after that and when the screen turns. So: on once, and then the
+// setter does nothing. Folders have the same view but never call it.
+//
+// The page control needs the prominent style with it, as SpringBoard gives it.
+// In the automatic one it collapses when a touch ends, and that removes the
+// glass. The style comes first: changing it removes the glass too. It normally
+// follows setActsAsButton:, which stays as it is: outside of editing, a tap on
+// the button would open Search.
+static bool ds_show_page_slider(void)
+{
+    uint64_t slider = ds_page_slider();
+    uint64_t control = slider ? r_msg2_main(slider, "pageControl", 0, 0, 0, 0) : 0;
+    if (!slider || !ds_own_method("SBIconListPageControl", "UIPageControl", "setBackgroundStyle:")) {
+        log_user("[PAGEDOTS] This iOS version can't keep the empty slider on screen. The dots are hidden.\n");
+        return false;
+    }
+    if (!ds_page_slider_shown(slider)) {
+        r_msg2_main(control, "setBackgroundStyle:", 1, 0, 0, 0);
+        r_msg2_main(slider, "setShowsGlassBackground:", 1, 0, 0, 0);
+    }
+    bool shown = ds_page_slider_shown(slider) && r_last_main_ok();
+    bool stays = shown && ds_force_method_zero("SBIconListPageControl", "setBackgroundStyle:") &&
+                 ds_force_method_zero("SBFolderScrollAccessoryView", "setShowsGlassBackground:");
+    printf("[DST:PAGEDOTS] slider shown=%d stays=%d\n", shown, stays);
+    return stays;
+}
+
+// The setters work again: SpringBoard decides.
+static void ds_release_page_slider(void)
+{
+    uint64_t rootView = ds_root_folder_view(), slider = ds_page_slider();
+    uint64_t control = slider ? r_msg2_main(slider, "pageControl", 0, 0, 0, 0) : 0;
+    if (!control || !r_responds_main(rootView, "updatePageControlConfiguration")) return;
+    r_msg2_main(control, "setBackgroundStyle:", r_msg2_main(control, "actsAsButton", 0, 0, 0, 0) & 0xff, 0, 0, 0);
+    r_msg2_main(rootView, "updatePageControlConfiguration", 0, 0, 0, 0);
+}
+
+bool springboard_tweak_hide_page_dots_in_session(bool showSlider)
+{
+    // The option was changed, or SpringBoard has made a new Home Screen while
+    // the setters do nothing: start again from SpringBoard's own state.
+    if (springboard_tweak_undo_pending(DSTweakPageDots)) {
+        uint64_t slider = ds_page_slider();
+        bool redo = slider && (showSlider ? !ds_page_slider_shown(slider)
+                                          : (r_msg2_main(slider, "showsGlassBackground", 0, 0, 0, 0) & 0xff) != 0);
+        if (redo && !springboard_tweak_undo_in_session(DSTweakPageDots)) return false;
+    }
     springboard_journal_begin(DSTweakPageDots);
     // Before the change, so an interrupted one can still be undone.
     ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
-    return ds_set_page_dots_hidden(true);
+    if (!ds_set_page_dots_hidden(true)) return false;
+    return !showSlider || ds_show_page_slider();
 }
 
 bool springboard_tweak_hide_new_app_dots_in_session(void)
@@ -2730,6 +2812,7 @@ bool springboard_tweak_undo_in_session(DSTweak tweak)
         if (!ds_set_dock_background_hidden(false)) return false;
     } else if (tweak == DSTweakPageDots && entries.count) {
         if (!ds_set_page_dots_hidden(false)) return false;
+        if (restored > 0) ds_release_page_slider();
     } else if (tweak == DSTweakAppLibrary && restored > 0) {
         uint64_t clsIC = r_class("SBIconController");
         uint64_t ctrl = r_is_objc_ptr(clsIC) ? r_msg2(clsIC, "sharedInstance", 0, 0, 0, 0) : 0;

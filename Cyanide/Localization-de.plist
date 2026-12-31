@@ -385,6 +385,12 @@ Es ist eine einmalige Änderung: Danach läuft nichts weiter. Neue Plätze füll
 		<string>Letzte Apps zeigen</string>
 		<key>App Library button</key>
 		<string>App-Mediathek-Taste</string>
+		<key>Always show the empty slider</key>
+		<string>Leeren Schieberegler immer zeigen</string>
+		<key>Empty slider</key>
+		<string>Leerer Schieberegler</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Zeigt, wo du wischen kannst, um schnell durch deine Seiten zu gehen – wie der leere Schieberegler beim Bearbeiten des Home-Bildschirms. Ist die Suchen-Taste in den iOS-Einstellungen eingeschaltet, ist er ohnehin da.</string>
 		<key>Background opacity</key>
 		<string>Hintergrunddeckkraft</string>
 		<key>Change Type</key>

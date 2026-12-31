@@ -385,6 +385,12 @@ Para iPads, e para iPhones com o tweak iPad Dock ativado. Não faz nada com o Do
 		<string>Mostrar apps recentes</string>
 		<key>App Library button</key>
 		<string>Botão da Biblioteca de Apps</string>
+		<key>Always show the empty slider</key>
+		<string>Sempre mostrar o controle vazio</string>
+		<key>Empty slider</key>
+		<string>Controle vazio</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Mostra onde deslizar para percorrer rapidamente as páginas, como o controle vazio exibido ao editar a Tela de Início. Com o botão Buscar ativado nos Ajustes do iOS, ele já aparece.</string>
 		<key>Background opacity</key>
 		<string>Opacidade do fundo</string>
 		<key>Change Type</key>

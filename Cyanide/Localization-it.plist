@@ -385,6 +385,12 @@ Per iPad, e per iPhone con il tweak iPad Dock attivo. Non ha effetto sul normale
 		<string>Mostra app recenti</string>
 		<key>App Library button</key>
 		<string>Pulsante Libreria app</string>
+		<key>Always show the empty slider</key>
+		<string>Mostra sempre il cursore vuoto</string>
+		<key>Empty slider</key>
+		<string>Cursore vuoto</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Mostra dove scorrere per muoverti velocemente tra le pagine, come il cursore vuoto che vedi mentre modifichi la schermata Home. Con il pulsante Cerca attivo nelle Impostazioni di iOS, c’è comunque.</string>
 		<key>Background opacity</key>
 		<string>Opacità dello sfondo</string>
 		<key>Change Type</key>

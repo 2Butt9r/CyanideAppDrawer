@@ -501,6 +501,7 @@ NSString * const kSettingsDSDisableIconFlyIn  = @"DSDisableIconFlyIn";
 NSString * const kSettingsDSHideNewAppDots    = @"DSHideNewAppDots";
 NSString * const kSettingsDSHideDockBackground = @"DSHideDockBackground";
 NSString * const kSettingsDSHidePageDots = @"DSHidePageDots";
+NSString * const kSettingsDSPageDotsSlider = @"DSPageDotsSlider";
 NSString * const kSettingsDSZeroWakeAnimation = @"DSZeroWakeAnimation";
 NSString * const kSettingsDSZeroBacklightFade = @"DSZeroBacklightFade";
 NSString * const kSettingsDSDoubleTapToLock   = @"DSDoubleTapToLock";
@@ -5488,7 +5489,7 @@ static SettingsSpringBoardTweaksResult settings_apply_springboard_tweaks_from_de
     }
     if (hidePageDots) {
         result.any = true;
-        result.hidePageDots = springboard_tweak_hide_page_dots_in_session();
+        result.hidePageDots = springboard_tweak_hide_page_dots_in_session([d boolForKey:kSettingsDSPageDotsSlider]);
     }
     if (zeroWakeAnimation) {
         result.any = true;
@@ -9978,6 +9979,7 @@ static BOOL settings_key_is_springboard_tweak(NSString *key)
            [key isEqualToString:kSettingsDSHideNewAppDots] ||
            [key isEqualToString:kSettingsDSHideDockBackground] ||
            [key isEqualToString:kSettingsDSHidePageDots] ||
+           [key isEqualToString:kSettingsDSPageDotsSlider] ||
            [key isEqualToString:kSettingsDSZeroWakeAnimation] ||
            [key isEqualToString:kSettingsDSZeroBacklightFade] ||
            [key isEqualToString:kSettingsDSDoubleTapToLock] ||
@@ -10470,11 +10472,18 @@ static void settings_schedule_live_apply_for_key(NSString *key)
     }
 
 
+    if ([key isEqualToString:kSettingsDSPageDotsSlider]) {
+        // Not what SpringBoard has now: the tweak waits for a run again.
+        settings_mark_tweak_applied(kSettingsDSHidePageDots, NO);
+        settings_notify_package_queue_changed_async();
+    }
+
     if (settings_key_is_springboard_tweak(key)) {
         if (!g_springboard_rc_ready) return;
         // Just this switch, not every SpringBoard tweak.
         NSString *switchKey = [key isEqualToString:kSettingsDSDragCoefficientValue]
-            ? kSettingsDSDragCoefficientEnabled : key;
+            ? kSettingsDSDragCoefficientEnabled
+            : [key isEqualToString:kSettingsDSPageDotsSlider] ? kSettingsDSHidePageDots : key;
         NSSet<NSString *> *onlyKeys = [NSSet setWithObject:switchKey];
         if (![d boolForKey:switchKey]) {
             dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10652,6 +10661,7 @@ void settings_register_defaults(void)
         kSettingsDSHideNewAppDots:    @NO,
         kSettingsDSHideDockBackground: @NO,
         kSettingsDSHidePageDots: @NO,
+        kSettingsDSPageDotsSlider: @NO,
         kSettingsDSZeroWakeAnimation: @NO,
         kSettingsDSZeroBacklightFade: @NO,
         kSettingsDSDoubleTapToLock:   @NO,
@@ -17804,6 +17814,11 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     ];
 }
 
+- (NSArray<NSDictionary *> *)pageDotsRows
+{
+    return @[ @{ @"kind": @"toggle", @"key": kSettingsDSPageDotsSlider, @"title": @"Always show the empty slider" } ];
+}
+
 - (NSArray<NSDictionary *> *)dragCoefficientRows
 {
     return @[
@@ -18472,6 +18487,8 @@ static const NSInteger kPasscodePreviewRow = 1;
     } else if (section == SectionPowercuff) {
         NSString *lvl = [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal";
         [out addObject:@{@"title": @"Level", @"value": lvl}];
+    } else if (section == SectionPageDots) {
+        [out addObject:@{@"title": @"Empty slider", @"value": [d boolForKey:kSettingsDSPageDotsSlider] ? @"On" : @"Off"}];
     } else if (section == SectionDragCoefficient) {
         double v = settings_drag_coefficient_value(d);
         [out addObject:@{@"title": @"Coefficient", @"value": [NSString stringWithFormat:@"%.2f", v]}];
@@ -18526,6 +18543,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionSBC:       return self.sbcRows;
         case SectionSpringBoardTweaks: return self.springBoardTweakRows;
         case SectionDragCoefficient: return self.dragCoefficientRows;
+        case SectionPageDots: return self.pageDotsRows;
         case SectionLayoutExtras: return self.layoutExtrasRows;
         case SectionLockScreenDuration: return self.lockScreenDurationRows;
         case SectionOTA:       return self.otaRows;
@@ -18594,6 +18612,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"RepoTweaks",         @"icon": @"tray.and.arrow.down.fill",            @"color": [UIColor systemBlueColor],   @"section": @(SectionRepoTweaks) },
         @{ @"title": @"Powercuff",          @"icon": @"bolt.slash.fill",                     @"color": [UIColor systemOrangeColor], @"section": @(SectionPowercuff) },
         @{ @"title": @"Drag Coefficient",   @"icon": @"dial.medium.fill",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionDragCoefficient) },
+        @{ @"title": @"Hide Page Dots",     @"icon": @"ellipsis",                            @"color": [UIColor systemGrayColor],   @"section": @(SectionPageDots) },
         @{ @"title": @"Home Layout Extras", @"icon": @"square.dashed.inset.filled",          @"color": [UIColor systemPurpleColor], @"section": @(SectionLayoutExtras) },
     ];
 }
@@ -18900,6 +18919,9 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     if (s == SectionSpringBoardTweaks) {
         return CyanideLocalized(@"SpringBoard Tweaks (originally from the DarkSword-Tweaks set). These are SpringBoard memory patches: one you turn off stays active until the next respring.");
+    }
+    if (s == SectionPageDots) {
+        return CyanideLocalized(@"Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.");
     }
     if (s == SectionDragCoefficient) {
         return CyanideLocalized(@"Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Originally from kolbicz/DarkSword-Tweaks.");

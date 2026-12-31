@@ -385,6 +385,12 @@ iPadと、iPad Dock TweakをオンにしたiPhoneが対象です。通常のiPho
 		<string>最近使ったアプリを表示</string>
 		<key>App Library button</key>
 		<string>アプリライブラリボタン</string>
+		<key>Always show the empty slider</key>
+		<string>空のスライダーを常に表示</string>
+		<key>Empty slider</key>
+		<string>空のスライダー</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>ページをすばやく移動するためにスワイプできる場所を示します。ホーム画面の編集中に表示される空のスライダーと同じものです。iOSの設定で検索ボタンがオンの場合は、もともと表示されています。</string>
 		<key>Background opacity</key>
 		<string>背景の不透明度</string>
 		<key>Change Type</key>

@@ -385,6 +385,12 @@ It is a single change: nothing keeps running afterwards. New places fill as you 
 		<string>إظهار التطبيقات الأخيرة</string>
 		<key>App Library button</key>
 		<string>زر مكتبة التطبيقات</string>
+		<key>Always show the empty slider</key>
+		<string>إظهار شريط التمرير الفارغ دائمًا</string>
+		<key>Empty slider</key>
+		<string>شريط التمرير الفارغ</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>يوضح أين يمكنك السحب للتنقل بسرعة بين صفحاتك، مثل شريط التمرير الفارغ الذي يظهر أثناء تعديل الشاشة الرئيسية. إذا كان زر البحث مفعّلًا في إعدادات iOS فهو ظاهر على أي حال.</string>
 		<key>Background opacity</key>
 		<string>عتامة الخلفية</string>
 		<key>Change Type</key>

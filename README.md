@@ -103,7 +103,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | **Icon Layout Backup** | Save where your icons are each time you open an app or lock the device, and bring them back after a respring or restart |
 | **Hide New App Dots** | No blue dot next to new or updated apps |
 | **Hide Dock Background** | No glass or blur behind the Dock icons |
-| **Hide Page Dots** | No page dots on the Home Screen; the Search button stays |
+| **Hide Page Dots** | No page dots on the Home Screen; the Search button stays. Optionally keeps the empty slider in view |
 | **Zero Wake Animation** | Snap on instantly when waking |
 | **Zero Backlight Fade** | Instant lock/unlock backlight |
 | **Double-Tap to Lock** | Lock with a wallpaper double-tap |

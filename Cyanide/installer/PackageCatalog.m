@@ -123,6 +123,7 @@ static const NSInteger kSecNSBar            = SectionNSBar;
 static const NSInteger kSecNiceBarLite      = SectionNiceBarLite;
 static const NSInteger kSecPowercuff        = SectionPowercuff;
 static const NSInteger kSecDragCoefficient  = SectionDragCoefficient;
+static const NSInteger kSecPageDots         = SectionPageDots;
 static const NSInteger kSecLayoutExtras     = SectionLayoutExtras;
 static const NSInteger kSecSnowBoardLite    = SectionSnowBoardLite;
 static const NSInteger kSecLiveWP           = SectionLiveWP;
@@ -570,17 +571,21 @@ static const NSInteger kSecDockRecents      = SectionDockRecents;
                                      enabledKey:kSettingsDSHideDockBackground
                                           isNew:YES],
 
-            [[Package alloc] initWithIdentifier:@"com.cyanide.hide-page-dots"
+            ({
+                Package *pageDots = [[Package alloc] initWithIdentifier:@"com.cyanide.hide-page-dots"
                                            name:@"Hide Page Dots"
                                shortDescription:@"No page dots on the Home Screen"
-                                longDescription:@"Hides the row of dots above the Dock that shows which Home Screen page you are on. The Search button, if you use it, stays. Tapping or swiping where the dots were still works, for example to move quickly through your pages. Dots inside folders stay. Turn it off to bring the dots back; a respring also does."
+                                longDescription:@"Hides the row of dots above the Dock that shows which Home Screen page you are on. The Search button, if you use it, stays. Tapping or swiping where the dots were still works, for example to move quickly through your pages. Dots inside folders stay. An option in its settings keeps the empty slider on screen, so you can see where it is. Turn it off to bring the dots back; a respring also does."
                                         version:version
                                          author:@"kolbicz"
                                        category:@"SpringBoard"
                                      symbolName:@"ellipsis"
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsDSHidePageDots
-                                          isNew:YES],
+                                          isNew:YES];
+                pageDots.settingsSection = kSecPageDots;
+                pageDots;
+            }),
 
             [[Package alloc] initWithIdentifier:@"com.cyanide.zero-wake-animation"
                                            name:@"Zero Wake Animation"

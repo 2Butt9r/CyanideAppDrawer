@@ -385,6 +385,12 @@ Dành cho iPad và iPhone đã bật tweak iPad Dock. Không có tác dụng v�
 		<string>Hiện ứng dụng gần đây</string>
 		<key>App Library button</key>
 		<string>Nút Thư viện ứng dụng</string>
+		<key>Always show the empty slider</key>
+		<string>Luôn hiện thanh trượt trống</string>
+		<key>Empty slider</key>
+		<string>Thanh trượt trống</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Cho biết nơi bạn có thể vuốt để di chuyển nhanh qua các trang, giống thanh trượt trống khi chỉnh sửa Màn hình chính. Nếu nút Tìm kiếm được bật trong Cài đặt iOS thì thanh này vốn đã hiển thị.</string>
 		<key>Background opacity</key>
 		<string>Độ đục của nền</string>
 		<key>Change Type</key>

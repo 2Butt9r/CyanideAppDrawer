@@ -385,6 +385,12 @@ To jednorazowa zmiana: potem nic nie działa w tle. Nowe miejsca zapełniają si
 		<string>Pokazuj ostatnie aplikacje</string>
 		<key>App Library button</key>
 		<string>Przycisk Biblioteki aplikacji</string>
+		<key>Always show the empty slider</key>
+		<string>Zawsze pokazuj pusty suwak</string>
+		<key>Empty slider</key>
+		<string>Pusty suwak</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Pokazuje, gdzie przesunąć palcem, aby szybko przechodzić między stronami, tak jak pusty suwak widoczny podczas edycji ekranu początkowego. Gdy przycisk Szukaj jest włączony w Ustawieniach iOS, i tak jest widoczny.</string>
 		<key>Background opacity</key>
 		<string>Nieprzezroczystość tła</string>
 		<key>Change Type</key>

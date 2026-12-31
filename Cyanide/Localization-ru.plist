@@ -385,6 +385,12 @@ It is a single change: nothing keeps running afterwards. New places fill as you 
 		<string>Показывать недавние приложения</string>
 		<key>App Library button</key>
 		<string>Кнопка библиотеки приложений</string>
+		<key>Always show the empty slider</key>
+		<string>Всегда показывать пустой ползунок</string>
+		<key>Empty slider</key>
+		<string>Пустой ползунок</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Показывает, где провести пальцем, чтобы быстро листать страницы, — как пустой ползунок при редактировании экрана «Домой». Если в Настройках iOS включена кнопка «Поиск», он виден и так.</string>
 		<key>Background opacity</key>
 		<string>Непрозрачность фона</string>
 		<key>Change Type</key>

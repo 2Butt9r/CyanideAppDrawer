@@ -385,6 +385,12 @@ C’est une modification unique : rien ne continue à tourner ensuite. Les nouve
 		<string>Afficher les apps récentes</string>
 		<key>App Library button</key>
 		<string>Bouton Bibliothèque d’apps</string>
+		<key>Always show the empty slider</key>
+		<string>Toujours afficher le curseur vide</string>
+		<key>Empty slider</key>
+		<string>Curseur vide</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Montre où balayer pour parcourir rapidement vos pages, comme le curseur vide visible lors de la modification de l’écran d’accueil. Si le bouton Rechercher est activé dans les Réglages iOS, il est déjà là.</string>
 		<key>Background opacity</key>
 		<string>Opacité de l’arrière-plan</string>
 		<key>Change Type</key>

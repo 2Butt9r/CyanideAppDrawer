@@ -385,6 +385,12 @@ Je to jednorázová změna: poté už nic neběží. Nová místa se zaplní, kd
 		<string>Zobrazit nedávné aplikace</string>
 		<key>App Library button</key>
 		<string>Tlačítko Knihovny aplikací</string>
+		<key>Always show the empty slider</key>
+		<string>Vždy ukazovat prázdný posuvník</string>
+		<key>Empty slider</key>
+		<string>Prázdný posuvník</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Ukazuje, kde můžete přejetím rychle procházet stránky, jako prázdný posuvník při úpravách plochy. Je-li v Nastavení iOS zapnuté tlačítko Hledat, je vidět vždy.</string>
 		<key>Background opacity</key>
 		<string>Neprůhlednost pozadí</string>
 		<key>Change Type</key>

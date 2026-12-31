@@ -385,6 +385,12 @@ It is a single change: nothing keeps running afterwards. New places fill as you 
 		<string>แสดงแอปล่าสุด</string>
 		<key>App Library button</key>
 		<string>ปุ่มคลังแอป</string>
+		<key>Always show the empty slider</key>
+		<string>แสดงแถบเลื่อนเปล่าเสมอ</string>
+		<key>Empty slider</key>
+		<string>แถบเลื่อนเปล่า</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>แสดงตำแหน่งที่ปัดเพื่อเลื่อนผ่านหน้าต่างๆ ได้อย่างรวดเร็ว เหมือนแถบเลื่อนเปล่าที่เห็นขณะแก้ไขหน้าจอโฮม หากเปิดปุ่มค้นหาในการตั้งค่า iOS แถบนี้จะแสดงอยู่แล้ว</string>
 		<key>Background opacity</key>
 		<string>ความทึบของพื้นหลัง</string>
 		<key>Change Type</key>

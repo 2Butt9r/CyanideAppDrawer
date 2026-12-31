@@ -24,6 +24,7 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionPowercuff,
     SectionSpringBoardTweaks,
     SectionDragCoefficient,
+    SectionPageDots,
     SectionLayoutExtras,
     SectionNanoRegistry,
     SectionThemer,
@@ -109,6 +110,7 @@ extern NSString * const kSettingsDSDisableIconFlyIn;
 extern NSString * const kSettingsDSHideNewAppDots;
 extern NSString * const kSettingsDSHideDockBackground;
 extern NSString * const kSettingsDSHidePageDots;
+extern NSString * const kSettingsDSPageDotsSlider;
 extern NSString * const kSettingsDSZeroWakeAnimation;
 extern NSString * const kSettingsDSZeroBacklightFade;
 extern NSString * const kSettingsDSDoubleTapToLock;

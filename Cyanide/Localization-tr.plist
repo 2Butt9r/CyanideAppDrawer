@@ -385,6 +385,12 @@ Tek seferlik bir değişikliktir: sonrasında çalışan bir şey kalmaz. Yeni y
 		<string>Son uygulamaları göster</string>
 		<key>App Library button</key>
 		<string>Uygulama Arşivi düğmesi</string>
+		<key>Always show the empty slider</key>
+		<string>Boş kaydırıcıyı her zaman göster</string>
+		<key>Empty slider</key>
+		<string>Boş kaydırıcı</string>
+		<key>Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.</key>
+		<string>Sayfalar arasında hızla geçmek için nereyi kaydırabileceğinizi gösterir; Ana Ekran’ı düzenlerken gördüğünüz boş kaydırıcı gibi. iOS Ayarları’nda Ara düğmesi açıksa zaten görünür.</string>
 		<key>Background opacity</key>
 		<string>Arka plan opaklığı</string>
 		<key>Change Type</key>

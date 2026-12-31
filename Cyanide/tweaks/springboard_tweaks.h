@@ -28,7 +28,9 @@ bool springboard_tweak_hide_new_app_dots_in_session(void);
 bool springboard_tweak_hide_dock_background_in_session(void);
 // No page dots on the Home Screen, until the next respring. Only the dots: the
 // control around them stays, because the Search button's tap goes through it.
-bool springboard_tweak_hide_page_dots_in_session(void);
+// showSlider keeps the control's glass background on screen, as it is while the
+// Home Screen is edited.
+bool springboard_tweak_hide_page_dots_in_session(bool showSlider);
 
 // Extends the lock-screen idle timer (the short "dim then sleep" countdown
 // that is separate from Settings > Auto-Lock) to the given number of seconds.
