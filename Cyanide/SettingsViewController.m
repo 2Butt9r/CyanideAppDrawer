@@ -67,6 +67,7 @@
 #import "tweaks/carrier_alias.h"
 #import "tweaks/cylinder.h"
 #import "tweaks/circleicons.h"
+#import "tweaks/dock_recents.h"
 #import "tweaks/icon_layout_backup.h"
 #import "CarrierAliasViewController.h"
 #import "CylinderEffectsViewController.h"
@@ -642,6 +643,10 @@ NSString * const kSettingsCarrierAliasRules = @"CarrierAliasRules";
 NSString * const kSettingsCylinderEnabled = @"CylinderEnabled";
 NSString * const kSettingsCylinderEffect = @"CylinderEffect";
 NSString * const kSettingsCircleIconsEnabled = @"CircleIconsEnabled";
+NSString * const kSettingsDockRecentsEnabled = @"DockRecentsEnabled";
+NSString * const kSettingsDockRecentsCount = @"DockRecentsCount";
+NSString * const kSettingsDockRecentsShowRecents = @"DockRecentsShowRecents";
+NSString * const kSettingsDockRecentsShowLibrary = @"DockRecentsShowLibrary";
 NSString * const kSettingsIconLayoutBackupEnabled = @"IconLayoutBackupEnabled";
 // What the files in SpringBoard's folder are known to hold (see icon_layout_backup.m).
 static NSString * const kSettingsIconLayoutSaved = @"IconLayoutBackupSaved";
@@ -1183,6 +1188,11 @@ static bool settings_stop_circleicons_registered(BOOL springboardWillDie)
     return springboardWillDie ? false : circleicons_stop_in_session();
 }
 
+static bool settings_stop_dockrecents_registered(BOOL springboardWillDie)
+{
+    return springboardWillDie ? false : dockrecents_stop_in_session();
+}
+
 static bool settings_stop_iconlayout_registered(BOOL springboardWillDie)
 {
     return springboardWillDie ? false : iconlayout_stop_in_session();
@@ -1330,6 +1340,7 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         // BOTH NO: it runs in SpringBoard on its own.
         { kSettingsCylinderEnabled, "Cylinder", NULL, settings_stop_cylinder_registered, cylinder_forget_remote_state, NULL, NO, NO },
         { kSettingsCircleIconsEnabled, "Circle Icons", NULL, settings_stop_circleicons_registered, NULL, NULL, NO, NO },
+        { kSettingsDockRecentsEnabled, "Dock Recents", NULL, settings_stop_dockrecents_registered, NULL, NULL, NO, NO },
         // BOTH NO: an observer that lives in SpringBoard on its own.
         { kSettingsIconLayoutBackupEnabled, "Icon Layout Backup", NULL, settings_stop_iconlayout_registered, NULL, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
@@ -1665,6 +1676,7 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsCarrierAliasEnabled,
             kSettingsCylinderEnabled,
             kSettingsCircleIconsEnabled,
+            kSettingsDockRecentsEnabled,
             kSettingsIconLayoutBackupEnabled,
             kSettingsSnowBoardLiteEnabled,
             kSettingsDSDisableAppLibrary,
@@ -9483,6 +9495,21 @@ static bool settings_apply_circleicons(NSUserDefaults *d)
     return ok;
 }
 
+static BOOL settings_key_is_dockrecents(NSString *key)
+{
+    return [key isEqualToString:kSettingsDockRecentsEnabled] || [key isEqualToString:kSettingsDockRecentsCount] ||
+           [key isEqualToString:kSettingsDockRecentsShowRecents] || [key isEqualToString:kSettingsDockRecentsShowLibrary];
+}
+
+static bool settings_apply_dockrecents(NSUserDefaults *d)
+{
+    bool ok = dockrecents_apply_in_session([d integerForKey:kSettingsDockRecentsCount],
+                                           [d boolForKey:kSettingsDockRecentsShowRecents],
+                                           [d boolForKey:kSettingsDockRecentsShowLibrary]);
+    settings_mark_tweak_applied(kSettingsDockRecentsEnabled, ok && [d boolForKey:kSettingsDockRecentsEnabled]);
+    return ok;
+}
+
 // After icons were resized, themed or built anew.
 static bool settings_refit_circleicons(NSUserDefaults *d)
 {
@@ -10155,6 +10182,26 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
+    if (settings_key_is_dockrecents(key)) {
+        // Off, or changed: not what SpringBoard has now.
+        settings_mark_tweak_applied(kSettingsDockRecentsEnabled, NO);
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) return;
+        // The stepper sends one change per tap; only the last one is applied.
+        static uint64_t generation;
+        uint64_t mine = __sync_add_and_fetch(&generation, 1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(400 * NSEC_PER_MSEC)), dispatch_get_global_queue(0, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (mine != generation || settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                const BOOL on = [d boolForKey:kSettingsDockRecentsEnabled];
+                bool ok = on ? settings_apply_dockrecents(d) : settings_stop_dockrecents_registered(NO);
+                printf("[SETTINGS] live Dock Recents %s result=%d\n", on ? "apply" : "stop", ok);
+            }
+            settings_notify_package_queue_changed_async();
+        });
+        return;
+    }
+
     if ([key isEqualToString:kSettingsIconLayoutBackupEnabled]) {
         // Turned on, it waits for a run: that is where the question is asked.
         settings_mark_tweak_applied(key, NO);
@@ -10726,6 +10773,10 @@ void settings_register_defaults(void)
         kSettingsCarrierAliasRules: @[],
         kSettingsCylinderEnabled: @NO,
         kSettingsCircleIconsEnabled: @NO,
+        kSettingsDockRecentsEnabled: @NO,
+        kSettingsDockRecentsCount: @(DOCK_RECENTS_DEFAULT),
+        kSettingsDockRecentsShowRecents: @YES,
+        kSettingsDockRecentsShowLibrary: @YES,
         kSettingsIconLayoutBackupEnabled: @NO,
         kSettingsCircleIconsRoundness: @(CIRCLE_ICONS_ROUNDNESS_MAX),
         kSettingsCylinderEffect: @"Cube",
@@ -10973,6 +11024,10 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runCarrierAlias = settings_enabled_tweak_should_run(d, kSettingsCarrierAliasEnabled, springBoardPendingOnly);
             BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
             BOOL runCircleIcons = settings_enabled_tweak_should_run(d, kSettingsCircleIconsEnabled, springBoardPendingOnly);
+            BOOL runDockRecents = settings_enabled_tweak_should_run(d, kSettingsDockRecentsEnabled, springBoardPendingOnly);
+            // A new iPad Dock starts with SpringBoard's own number again.
+            if (runFloatingDock && [d boolForKey:kSettingsDockRecentsEnabled] && settings_tweak_is_applied(kSettingsDockRecentsEnabled)) runDockRecents = YES;
+            BOOL restoreDockRecents = ![d boolForKey:kSettingsDockRecentsEnabled] && dockrecents_has_state();
             BOOL runIconLayout = settings_enabled_tweak_should_run(d, kSettingsIconLayoutBackupEnabled, springBoardPendingOnly);
             SettingsIconLayoutMode iconLayoutMode = runIconLayout ? settings_icon_layout_mode(d) : SettingsIconLayoutUnanswered;
             BOOL restoreIconLayout = iconLayoutMode == SettingsIconLayoutRestore || iconLayoutMode == SettingsIconLayoutUndo;
@@ -11006,13 +11061,14 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL undoDarkTweaks = settings_dark_tweaks_undo_needed(d, scopedKeys);
             if (processOnlyRun) {
                 relockPreviews = NO;
+                restoreDockRecents = NO;
                 restoreLayoutExtras = NO;
                 cleanupDisabledSpringBoardTweaks = NO;
                 undoDarkTweaks = NO;
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || runDockRecents || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
             if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
                 runPowercuff = NO;   // a full run; it's still in effect
@@ -11058,6 +11114,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCarrierAlias) total++;
             if (runCylinder) total++;
             if (runCircleIcons) total++;
+            if (runDockRecents || restoreDockRecents) total++;
             if (runIconLayout) total++;
             if (restoreIconLayout) total++;
             if (runStageStrip) total++;
@@ -11085,6 +11142,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCarrierAlias) [enabledTweaks addObject:@"carrier-alias"];
             if (runCylinder) [enabledTweaks addObject:@"cylinder"];
             if (runCircleIcons) [enabledTweaks addObject:@"circle icons"];
+            if (runDockRecents) [enabledTweaks addObject:[NSString stringWithFormat:@"dock-recents(%ld)", (long)[d integerForKey:kSettingsDockRecentsCount]]];
             if (runIconLayout) [enabledTweaks addObject:restoreIconLayout ? @"icon-layout-restore" : @"icon-layout-backup"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
@@ -11958,6 +12016,22 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"iPad Dock"];
                     } else if (!floatingDockEnabled && floatingdock_has_state()) {
                         floatingdock_stop_in_session();
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    // After the iPad Dock, which it may be about.
+                    if (runDockRecents) {
+                        settings_progress(&step, total, "Setting up the Dock's recent apps");
+                        bool ok = settings_apply_dockrecents(d);
+                        printf("[SETTINGS] Dock Recents result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Dock Recents"];
+                    } else if (restoreDockRecents) {
+                        settings_progress(&step, total, "Putting the Dock's recent apps back");
+                        if (!dockrecents_stop_in_session()) [runWarnings addObject:@"Dock Recents"];
+                        settings_mark_tweak_applied(kSettingsDockRecentsEnabled, NO);
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -18121,6 +18195,16 @@ static const NSInteger kPasscodePreviewRow = 1;
     ];
 }
 
+- (NSArray<NSDictionary *> *)dockRecentsRows
+{
+    return @[
+        @{ @"kind": @"stepper", @"key": kSettingsDockRecentsCount, @"title": @"Recent apps",
+           @"min": @(DOCK_RECENTS_MIN), @"max": @(DOCK_RECENTS_MAX), @"default": @(DOCK_RECENTS_DEFAULT) },
+        @{ @"kind": @"toggle", @"key": kSettingsDockRecentsShowRecents, @"title": @"Show recent apps" },
+        @{ @"kind": @"toggle", @"key": kSettingsDockRecentsShowLibrary, @"title": @"App Library button" },
+    ];
+}
+
 - (void)presentCylinderPicker
 {
     __weak typeof(self) weakSelf = self;
@@ -18301,6 +18385,10 @@ static const NSInteger kPasscodePreviewRow = 1;
         [out addObject:@{@"title": @"Target", @"value": settings_location_sim_target_summary(d)}];
     } else if (section == SectionCircleIcons) {
         [out addObject:@{@"title": @"Roundness", @"value": [NSString stringWithFormat:@"%ld%%", (long)[d integerForKey:kSettingsCircleIconsRoundness]]}];
+    } else if (section == SectionDockRecents) {
+        BOOL shown = [d boolForKey:kSettingsDockRecentsShowRecents];
+        [out addObject:@{@"title": @"Recent apps", @"value": shown ? [NSString stringWithFormat:@"%ld", (long)[d integerForKey:kSettingsDockRecentsCount]] : @"Off"}];
+        [out addObject:@{@"title": @"App Library button", @"value": [d boolForKey:kSettingsDockRecentsShowLibrary] ? @"On" : @"Off"}];
     } else if (section == SectionGravityLite) {
         [out addObject:@{@"title": @"Dock",         @"value": [d boolForKey:kSettingsGravityLiteDockEnabled] ? @"Included" : @"Home only"}];
         [out addObject:@{@"title": @"Strength",     @"value": [NSString stringWithFormat:@"%ld%%", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]}];
@@ -18347,6 +18435,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionCarrierAlias: return self.carrierAliasRows;
         case SectionCylinder: return self.cylinderRows;
         case SectionCircleIcons: return self.circleIconsRows;
+        case SectionDockRecents: return self.dockRecentsRows;
         case SectionLiveWP: return self.liveWPRows;
         case SectionQuickLoader: return self.quickLoaderRows;
         case SectionRepoTweaks: return self.repoTweaksRows;
@@ -18378,6 +18467,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"Carrier Alias",      @"icon": @"simcard.2",                           @"color": [UIColor systemGreenColor],  @"section": @(SectionCarrierAlias) },
         @{ @"title": @"Cylinder",           @"icon": @"cube.transparent",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionCylinder) },
         @{ @"title": @"Circle Icons",       @"icon": @"circle.grid.3x3.fill",                @"color": [UIColor systemTealColor],   @"section": @(SectionCircleIcons) },
+        @{ @"title": @"Dock Recents",       @"icon": @"dock.arrow.down.rectangle",           @"color": [UIColor systemBlueColor],   @"section": @(SectionDockRecents) },
         @{ @"title": @"Location Simulator", @"icon": @"location.fill",                       @"color": [UIColor systemGreenColor],  @"section": @(SectionLocationSim) },
         @{ @"title": @"SnowBoard Lite",     @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowBoardLite) },
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
@@ -18710,6 +18800,9 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     if (s == SectionCircleIcons) {
         return CyanideLocalized(@"At the highest value icons are circles. Lower values keep more of their usual shape; icons can't be squarer than usual. Run Cyanide after changing it.");
+    }
+    if (s == SectionDockRecents) {
+        return CyanideLocalized(@"More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.");
     }
     if (s == SectionCarrierAlias) {
         return @"Shows your own names for your carriers. A name follows the carrier, not the SIM slot, so it stays right when eSIMs trade places. "

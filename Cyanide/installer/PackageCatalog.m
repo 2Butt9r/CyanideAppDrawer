@@ -136,6 +136,7 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 static const NSInteger kSecCylinder         = SectionCylinder;
 static const NSInteger kSecCircleIcons      = SectionCircleIcons;
+static const NSInteger kSecDockRecents      = SectionDockRecents;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -440,6 +441,19 @@ static const NSInteger kSecCircleIcons      = SectionCircleIcons;
                                           isNew:YES];
         circleIcons.settingsSection = kSecCircleIcons;
 
+        Package *dockRecents = [[Package alloc] initWithIdentifier:@"com.darksword.dock-recents"
+                                           name:@"Dock Recents"
+                               shortDescription:@"Choose how many recent apps the iPad Dock shows"
+                                longDescription:@"Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.\n\nFor iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.\n\nIt is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run."
+                                        version:@"1.0"
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"dock.arrow.down.rectangle"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsDockRecentsEnabled
+                                          isNew:YES];
+        dockRecents.settingsSection = kSecDockRecents;
+
         Package *iconLayoutBackup = [[Package alloc] initWithIdentifier:@"com.darksword.icon-layout-backup"
                                            name:@"Icon Layout Backup"
                                shortDescription:@"Bring your icons back after a respring or restart"
@@ -634,6 +648,7 @@ static const NSInteger kSecCircleIcons      = SectionCircleIcons;
             liveWP,
             appSwitcherGrid,
             floatingDock,
+            dockRecents,
             lockedPreviews,
             carrierAlias,
             cylinder,

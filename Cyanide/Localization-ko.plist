@@ -363,6 +363,28 @@ respring이나 재시동 후 아이콘이 옮겨졌다면 다른 것을 적용�
 		<string>마지막 복원 취소</string>
 		<key>Save Current Layout</key>
 		<string>현재 배치 저장</string>
+		<key>Dock Recents</key>
+		<string>Dock 최근 앱</string>
+		<key>Choose how many recent apps the iPad Dock shows</key>
+		<string>iPad Dock에 표시할 최근 앱 수 선택</string>
+		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
+
+For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
+
+It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
+		<string>Dock에 표시할 최근 앱 수를 1~8개로 설정하고, 원하지 않으면 최근 앱이나 앱 보관함 버튼을 끕니다.
+
+iPad와 iPad Dock 트윅을 켠 iPhone용입니다. 일반 iPhone Dock에는 아무 효과가 없습니다.
+
+한 번만 변경하며 이후 계속 실행되는 것은 없습니다. 새 자리는 앱을 열면 채워집니다. 리스프링하면 다음 Cyanide 실행 전까지 원래 개수로 돌아갑니다.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
+		<string>최근 앱이 많아지면 Dock이 가득 찼을 때 아이콘이 작아집니다. 새 자리는 앱을 열면 채워집니다. 리스프링하면 다음 실행 전까지 원래 개수로 돌아가며, 두 스위치는 이 트윅을 끄고 Cyanide를 실행할 때까지 유지됩니다.</string>
+		<key>Recent apps</key>
+		<string>최근 앱</string>
+		<key>Show recent apps</key>
+		<string>최근 앱 표시</string>
+		<key>App Library button</key>
+		<string>앱 보관함 버튼</string>
 		<key>Background opacity</key>
 		<string>배경 불투명도</string>
 		<key>Change Type</key>

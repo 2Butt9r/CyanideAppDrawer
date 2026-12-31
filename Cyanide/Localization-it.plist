@@ -363,6 +363,28 @@ Il salvataggio si interrompe con un respring o un riavvio e riprende con la succ
 		<string>Annulla l’ultimo ripristino</string>
 		<key>Save Current Layout</key>
 		<string>Salva quella attuale</string>
+		<key>Dock Recents</key>
+		<string>App recenti nel Dock</string>
+		<key>Choose how many recent apps the iPad Dock shows</key>
+		<string>Scegli quante app recenti mostra il Dock dell’iPad</string>
+		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
+
+For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
+
+It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
+		<string>Imposta quante app recenti mostra il Dock, da 1 a 8, e disattiva le app recenti o il pulsante Libreria app se non li vuoi.
+
+Per iPad, e per iPhone con il tweak iPad Dock attivo. Non ha effetto sul normale Dock dell’iPhone.
+
+È una modifica unica: dopo non resta nulla in esecuzione. I nuovi posti si riempiono quando apri le app. Un respring ripristina il numero abituale fino alla prossima esecuzione di Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
+		<string>Più app recenti rendono le icone più piccole quando il Dock è pieno. I nuovi posti si riempiono quando apri le app. Un respring ripristina il numero abituale fino alla prossima esecuzione; i due interruttori restano finché non disattivi questo tweak ed esegui Cyanide.</string>
+		<key>Recent apps</key>
+		<string>App recenti</string>
+		<key>Show recent apps</key>
+		<string>Mostra app recenti</string>
+		<key>App Library button</key>
+		<string>Pulsante Libreria app</string>
 		<key>Background opacity</key>
 		<string>Opacità dello sfondo</string>
 		<key>Change Type</key>

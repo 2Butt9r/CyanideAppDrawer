@@ -363,6 +363,28 @@ L’enregistrement s’arrête avec un respring ou un redémarrage et reprend à
 		<string>Annuler la dernière restauration</string>
 		<key>Save Current Layout</key>
 		<string>Enregistrer l’actuelle</string>
+		<key>Dock Recents</key>
+		<string>Apps récentes du Dock</string>
+		<key>Choose how many recent apps the iPad Dock shows</key>
+		<string>Choisissez combien d’apps récentes affiche le Dock iPad</string>
+		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
+
+For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
+
+It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
+		<string>Définit le nombre d’apps récentes affichées dans le Dock, de 1 à 8, et désactive les apps récentes ou le bouton Bibliothèque d’apps si vous n’en voulez pas.
+
+Pour les iPad, et pour les iPhone avec le tweak iPad Dock activé. Sans effet sur le Dock habituel de l’iPhone.
+
+C’est une modification unique : rien ne continue à tourner ensuite. Les nouvelles places se remplissent quand vous ouvrez des apps. Un respring rétablit le nombre habituel jusqu’à la prochaine exécution de Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
+		<string>Plus d’apps récentes réduisent la taille des icônes quand le Dock est plein. Les nouvelles places se remplissent quand vous ouvrez des apps. Un respring rétablit le nombre habituel jusqu’à la prochaine exécution ; les deux réglages restent jusqu’à ce que vous désactiviez ce tweak et exécutiez Cyanide.</string>
+		<key>Recent apps</key>
+		<string>Apps récentes</string>
+		<key>Show recent apps</key>
+		<string>Afficher les apps récentes</string>
+		<key>App Library button</key>
+		<string>Bouton Bibliothèque d’apps</string>
 		<key>Background opacity</key>
 		<string>Opacité de l’arrière-plan</string>
 		<key>Change Type</key>

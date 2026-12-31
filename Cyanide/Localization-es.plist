@@ -363,6 +363,28 @@ El guardado se detiene con un respring o un reinicio y vuelve a empezar con la s
 		<string>Deshacer la última restauración</string>
 		<key>Save Current Layout</key>
 		<string>Guardar la actual</string>
+		<key>Dock Recents</key>
+		<string>Apps recientes del Dock</string>
+		<key>Choose how many recent apps the iPad Dock shows</key>
+		<string>Elige cuántas apps recientes muestra el Dock de iPad</string>
+		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
+
+For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
+
+It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
+		<string>Define cuántas apps recientes muestra el Dock, de 1 a 8, y desactiva las apps recientes o el botón de la biblioteca de apps si no los quieres.
+
+Para iPad, y para iPhone con el tweak iPad Dock activado. No hace nada con el Dock habitual del iPhone.
+
+Es un único cambio: después no queda nada en ejecución. Los nuevos huecos se llenan al abrir apps. Un respring recupera el número habitual hasta la próxima ejecución de Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
+		<string>Más apps recientes hacen más pequeños los iconos cuando el Dock está lleno. Los nuevos huecos se llenan al abrir apps. Un respring recupera el número habitual hasta la próxima ejecución; los dos interruptores se mantienen hasta que desactives este tweak y ejecutes Cyanide.</string>
+		<key>Recent apps</key>
+		<string>Apps recientes</string>
+		<key>Show recent apps</key>
+		<string>Mostrar apps recientes</string>
+		<key>App Library button</key>
+		<string>Botón de la biblioteca de apps</string>
 		<key>Background opacity</key>
 		<string>Opacidad del fondo</string>
 		<key>Change Type</key>

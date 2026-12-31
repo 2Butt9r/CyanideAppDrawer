@@ -363,6 +363,28 @@ Zapisywanie kończy się wraz z respringiem lub ponownym uruchomieniem i zaczyna
 		<string>Cofnij ostatnie przywrócenie</string>
 		<key>Save Current Layout</key>
 		<string>Zapisz bieżący</string>
+		<key>Dock Recents</key>
+		<string>Ostatnie aplikacje w Docku</string>
+		<key>Choose how many recent apps the iPad Dock shows</key>
+		<string>Wybierz, ile ostatnich aplikacji pokazuje Dock iPada</string>
+		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
+
+For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
+
+It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
+		<string>Ustawia, ile ostatnich aplikacji pokazuje Dock, od 1 do 8, oraz wyłącza ostatnie aplikacje lub przycisk Biblioteki aplikacji, jeśli ich nie chcesz.
+
+Dla iPadów oraz iPhone’ów z włączonym tweakiem iPad Dock. Nie działa na zwykły Dock iPhone’a.
+
+To jednorazowa zmiana: potem nic nie działa w tle. Nowe miejsca zapełniają się, gdy otwierasz aplikacje. Respring przywraca zwykłą liczbę do następnego uruchomienia Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
+		<string>Więcej ostatnich aplikacji zmniejsza ikony, gdy Dock jest pełny. Nowe miejsca zapełniają się, gdy otwierasz aplikacje. Respring przywraca zwykłą liczbę do następnego uruchomienia; oba przełączniki pozostają, dopóki nie wyłączysz tego tweaka i nie uruchomisz Cyanide.</string>
+		<key>Recent apps</key>
+		<string>Ostatnie aplikacje</string>
+		<key>Show recent apps</key>
+		<string>Pokazuj ostatnie aplikacje</string>
+		<key>App Library button</key>
+		<string>Przycisk Biblioteki aplikacji</string>
 		<key>Background opacity</key>
 		<string>Nieprzezroczystość tła</string>
 		<key>Change Type</key>

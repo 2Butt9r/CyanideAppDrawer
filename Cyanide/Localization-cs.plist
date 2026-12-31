@@ -363,6 +363,28 @@ Ukládání končí respringem nebo restartem a znovu začne při dalším spuš
 		<string>Vrátit poslední obnovení</string>
 		<key>Save Current Layout</key>
 		<string>Uložit aktuální</string>
+		<key>Dock Recents</key>
+		<string>Nedávné aplikace v Docku</string>
+		<key>Choose how many recent apps the iPad Dock shows</key>
+		<string>Zvolte, kolik nedávných aplikací ukazuje Dock iPadu</string>
+		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
+
+For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
+
+It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
+		<string>Nastaví, kolik nedávných aplikací Dock ukazuje, od 1 do 8, a vypne nedávné aplikace nebo tlačítko Knihovny aplikací, pokud je nechcete.
+
+Pro iPady a pro iPhony se zapnutým tweakem iPad Dock. S běžným Dockem iPhonu nedělá nic.
+
+Je to jednorázová změna: poté už nic neběží. Nová místa se zaplní, když otevíráte aplikace. Respring vrátí obvyklý počet do dalšího spuštění Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
+		<string>Více nedávných aplikací zmenší ikony, když je Dock plný. Nová místa se zaplní, když otevíráte aplikace. Respring vrátí obvyklý počet do dalšího spuštění; oba přepínače zůstanou, dokud tento tweak nevypnete a nespustíte Cyanide.</string>
+		<key>Recent apps</key>
+		<string>Nedávné aplikace</string>
+		<key>Show recent apps</key>
+		<string>Zobrazit nedávné aplikace</string>
+		<key>App Library button</key>
+		<string>Tlačítko Knihovny aplikací</string>
 		<key>Background opacity</key>
 		<string>Neprůhlednost pozadí</string>
 		<key>Change Type</key>

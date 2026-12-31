@@ -363,6 +363,28 @@ Das Sichern endet mit einem Respring oder Neustart und beginnt mit dem nächsten
 		<string>Letzte Wiederherstellung rückgängig</string>
 		<key>Save Current Layout</key>
 		<string>Aktuelle sichern</string>
+		<key>Dock Recents</key>
+		<string>Letzte Apps im Dock</string>
+		<key>Choose how many recent apps the iPad Dock shows</key>
+		<string>Wähle, wie viele letzte Apps das iPad-Dock zeigt</string>
+		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
+
+For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
+
+It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
+		<string>Legt fest, wie viele zuletzt benutzte Apps das Dock zeigt, von 1 bis 8, und schaltet die letzten Apps oder die App-Mediathek-Taste aus, wenn du sie nicht möchtest.
+
+Für iPads und für iPhones mit eingeschaltetem iPad-Dock-Tweak. Beim normalen iPhone-Dock bewirkt es nichts.
+
+Es ist eine einmalige Änderung: Danach läuft nichts weiter. Neue Plätze füllen sich, wenn du Apps öffnest. Ein Respring stellt die übliche Anzahl bis zum nächsten Cyanide-Lauf wieder her.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
+		<string>Mehr letzte Apps machen die Symbole im vollen Dock kleiner. Neue Plätze füllen sich, wenn du Apps öffnest. Ein Respring stellt die übliche Anzahl bis zum nächsten Lauf wieder her; die beiden Schalter bleiben, bis du diesen Tweak ausschaltest und Cyanide ausführst.</string>
+		<key>Recent apps</key>
+		<string>Letzte Apps</string>
+		<key>Show recent apps</key>
+		<string>Letzte Apps zeigen</string>
+		<key>App Library button</key>
+		<string>App-Mediathek-Taste</string>
 		<key>Background opacity</key>
 		<string>Hintergrunddeckkraft</string>
 		<key>Change Type</key>
