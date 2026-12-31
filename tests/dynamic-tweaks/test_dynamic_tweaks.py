@@ -391,6 +391,32 @@ class DynamicTweaksTests(unittest.TestCase):
         offsets = (KEX / "offsets.m").read_text()
         self.assertIn("(KRWDuoRemoteCallOffsetsEffective() ?", offsets)
 
+    def test_beta_force_proof_runs_before_springboard_gate(self):
+        settings = (ROOT / "Cyanide/SettingsViewController.m").read_text()
+        helper_start = settings.index(
+            "static BOOL settings_beta_live_proof_pending(void)")
+        helper_end = settings.index("\n}\n", helper_start)
+        helper = settings[helper_start:helper_end]
+        self.assertIn("terminus_backend_force_dynamic_offsets()", helper)
+        self.assertIn("terminus_backend_is_ios_beta_build()", helper)
+        self.assertIn("terminus_backend_file_tools_only()", helper)
+
+        run_start = settings.index(
+            "static void settings_run_actions_internal(")
+        early_gate = settings.index(
+            "if (needsSpringBoard && settings_springboard_session_blocked() &&",
+            run_start)
+        kernel_stage = settings.index(
+            "if (needsKernelPrimitiveStage)", run_start)
+        deferred_gate = settings.index(
+            "// If the forced proof did not unlock this build", run_start)
+        self.assertIn("!betaLiveProofPending", settings[early_gate:early_gate + 180])
+        self.assertLess(early_gate, kernel_stage)
+        self.assertLess(kernel_stage, deferred_gate)
+        self.assertIn(
+            "settings_springboard_session_blocked())",
+            settings[deferred_gate:deferred_gate + 700])
+
     def test_failed_live_proof_demotes_saved_promotion(self):
         backend = (KEX / "terminus_backend.m").read_text()
         self.assertIn(

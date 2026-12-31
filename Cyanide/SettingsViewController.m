@@ -677,6 +677,16 @@ static BOOL settings_springboard_session_blocked(void)
     if (terminus_backend_springboard_session_supported()) return NO;
     return !TerminusA13LegacyDevice();
 }
+// The diagnostic Force Dynamic build must be able to reach its read-only live
+// proof before the beta file-tools gate can reject a SpringBoard-only run.
+// Normal builds keep the early gate, so they never run the chain just to fail
+// it again.
+static BOOL settings_beta_live_proof_pending(void)
+{
+    return terminus_backend_force_dynamic_offsets() &&
+           terminus_backend_is_ios_beta_build() &&
+           terminus_backend_file_tools_only();
+}
 NSString * const kSettingsRunNeedsRestartMessage =
     @"Restart your device, then run again.";
 // KASLR's freed-page scan found no usable kernel stack frames. Retrying in the
@@ -10893,6 +10903,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
 
                 !runPowercuff && !resetPowercuff && !runCarPlaySiri;
             BOOL needsKernelPrimitiveStage = hasRunWork && !skipKernelForVPhoneSpringBoardOnly;
+            const BOOL betaLiveProofPending =
+                needsKernelPrimitiveStage && settings_beta_live_proof_pending();
             NSUInteger total = needsKernelPrimitiveStage ? 1 : 0;
 
             if (runPowercuff || resetPowercuff) total++;
@@ -10984,12 +10996,14 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 return;
             }
 
-            if (needsSpringBoard && settings_springboard_session_blocked()) {
+            if (needsSpringBoard && settings_springboard_session_blocked() &&
+                !betaLiveProofPending) {
                 runCompletionMessage = settings_springboard_unsupported_message();
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
             }
-            if ((runCarPlaySiri || runPowercuff || resetPowercuff) && settings_springboard_session_blocked()) {
+            if ((runCarPlaySiri || runPowercuff || resetPowercuff) &&
+                settings_springboard_session_blocked() && !betaLiveProofPending) {
                 runCompletionMessage = settings_springboard_unsupported_message();
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
@@ -11034,6 +11048,16 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 }
             } else if (skipKernelForVPhoneSpringBoardOnly) {
                 log_user("[VPHONE] SpringBoard-only run — using the vphone bridge without app-side kernel primitives.\n");
+            }
+
+            // If the forced proof did not unlock this build, fail before any
+            // SpringBoard work. The early gate above deliberately deferred
+            // this check for betaLiveProofPending so the proof could run.
+            if ((needsSpringBoard || runCarPlaySiri || runPowercuff ||
+                 resetPowercuff) && settings_springboard_session_blocked()) {
+                runCompletionMessage = settings_springboard_unsupported_message();
+                log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
+                return;
             }
 
             if (terminusSelfTest) {
