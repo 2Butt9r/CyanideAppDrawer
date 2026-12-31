@@ -58,7 +58,7 @@ class RunTests(unittest.TestCase):
     def test_order(self):
         restore = self.run_.index("settings_restore_icon_layout_locked(d, iconLayoutMode)")
         save = self.run_.index("settings_save_icon_layout_locked(d)")
-        for step in ("if (runDarkTweaks) {", "if (runThemer) {", "if (runFloatingDock) {", "if (runSBC) {\n                        settings_progress"):
+        for step in ("if (runSpringBoardTweaks) {", "if (runThemer) {", "if (runFloatingDock) {", "if (runSBC) {\n                        settings_progress"):
             self.assertLess(restore, self.run_.index(step), step)
         for step in ("settings_apply_sbc_from_defaults_locked(d)", "settings_apply_layout_extras_from_defaults_locked(d)",
                      "settings_apply_circleicons(d)", "settings_apply_cylinder(d)"):
@@ -131,7 +131,7 @@ class TextTests(unittest.TestCase):
         ask = ask[:ask.index("\n}\n")]
         texts = [t for t in re.findall(r'@"([^"]+)"', ask)]
         self.assertGreaterEqual(len(texts), 9)
-        start = CATALOG.index("com.darksword.icon-layout-backup")
+        start = CATALOG.index("com.cyanide.icon-layout-backup")
         texts += [t.replace("\\n", "\n") for t in
                   re.findall(r'(?:name|Description):@"([^"]+)"', CATALOG[start:start + 2500])[:3]]
         plists = list(ROOT.glob("Localization-*.plist"))

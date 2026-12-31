@@ -3059,8 +3059,8 @@ Back up first, change one thing at a time and restart to check it before the nex
 		<string>每次应用都要在 @synchronized(settings_rc_lock()) 中检查 g_springboard_rc_ready。settings_mark_tweak_applied() 用于保证软件包状态准确。forget_remote_state() 会在注销和放弃会话时运行。</string>
 		<key>Porting from Theos / Substrate</key>
 		<string>从 Theos/Substrate 移植</string>
-		<key>Shipped templates: sbcustomizer (dock layout), darksword_tweaks (SpringBoard state toggles), powercuff (thermalmonitord one-shot), statbar (overlay window), axonlite (cached NC state).</key>
-		<string>现成模板：sbcustomizer（程序坞布局）、darksword_tweaks（SpringBoard 状态开关）、powercuff（对 thermalmonitord 的一次性操作）、statbar（叠加窗口）、axonlite（缓存的通知中心状态）。</string>
+		<key>Shipped templates: sbcustomizer (dock layout), springboard_tweaks (SpringBoard state toggles), powercuff (thermalmonitord one-shot), statbar (overlay window), axonlite (cached NC state).</key>
+		<string>现成模板：sbcustomizer（程序坞布局）、springboard_tweaks（SpringBoard 状态开关）、powercuff（对 thermalmonitord 的一次性操作）、statbar（叠加窗口）、axonlite（缓存的通知中心状态）。</string>
 		<key>RemoteCall isn't a hook framework. You can't intercept a method or replace a C function in place.</key>
 		<string>RemoteCall 不是钩子框架。你无法拦截方法，也无法就地替换 C 函数。</string>
 		<key>Ports work when the effect is a finite mutation — set this property, call this controller method, add this view, hold this assertion, or refresh on a timer.</key>
@@ -5772,8 +5772,6 @@ Use Nominal for daily use, then raise it only when you want stronger throttling.
 		<string>通话录音提示音</string>
 		<key>These entries are not installable because they do not work yet. They remain visible so the unfinished settings/source paths are discoverable for anyone who wants to continue them.</key>
 		<string>这些项目尚不能正常工作，因此无法安装。之所以保留显示，是为了方便有意继续开发的人找到这些未完成的设置和源码路径。</string>
-		<key>kexploit_opa334 runs once per app lifetime. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.</key>
-		<string>kexploit_opa334 在每次启动 App 后只运行一次。“后台保持运行”仅在 Cyanide 切到后台时有效；从 App 切换器中关闭 Cyanide 仍会终止进程。</string>
 		<key>SpringBoard Tweaks (originally from the DarkSword-Tweaks set). These are SpringBoard memory patches: one you turn off stays active until the next respring.</key>
 		<string>SpringBoard 插件（最初来自 DarkSword-Tweaks 合集）。这些插件修补的是 SpringBoard 的内存：关闭某个插件后，它仍会保持生效，直到下次注销。</string>
 		<key>Overrides _UIAnimationDragCoefficient in SpringBoard. Type the raw coefficient: 1.00 = stock, 0.50 = 2× faster, 0.25 = 4× faster, minimum 0.01. Originally from kolbicz/DarkSword-Tweaks.</key>

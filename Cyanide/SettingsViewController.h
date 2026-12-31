@@ -22,7 +22,7 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionNiceBarLite,
     SectionAxonLite,
     SectionPowercuff,
-    SectionDarkSwordTweaks,
+    SectionSpringBoardTweaks,
     SectionDragCoefficient,
     SectionLayoutExtras,
     SectionNanoRegistry,

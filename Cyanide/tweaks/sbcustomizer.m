@@ -866,7 +866,7 @@ int sbcustomizer_hide_home_labels_in_session(void)
 // signs the new IMP (PAC) itself, and isProxy is a real in-image function, so there
 // is no gadget to hunt or pointer to forge. The original IMP is saved so the toggle
 // can restore it (a respring also clears it). Same technique as the iOS 17 App
-// Library disable (ds_force_method_zero in darksword_tweaks.m).
+// Library disable (ds_force_method_zero in springboard_tweaks.m).
 // The genuine original -[SBIconView _shouldShowLabel] IMP, captured when WE install
 // the hook, so an explicit toggle-off can put it back. Only valid within the same
 // SpringBoard session that installed it; a respring makes it stale, so it is dropped

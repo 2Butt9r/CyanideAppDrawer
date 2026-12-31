@@ -1,8 +1,8 @@
 //
-//  darksword_tweaks.m
+//  springboard_tweaks.m
 //
 
-#import "darksword_tweaks.h"
+#import "springboard_tweaks.h"
 #import "remote_objc.h"
 #import "../TaskRop/RemoteCall.h"
 #import "../kexploit/terminus_backend.h"
@@ -44,7 +44,7 @@ static bool ds_use_applib_a13_fastpath(void)
 // marker for a tweak undone by code rather than by values (double-tap).
 // o: the value before any tweak changed it, p: the value the tweak wrote.
 // Numbers are hex strings: signed IMPs don't fit a plist integer.
-static NSString *const kDSJournalKey = @"CyanideDarkSwordUndo";
+static NSString *const kDSJournalKey = @"CyanideSpringBoardUndo";
 static NSString *const kDSTweakNames[DSTweakCount] = {
     @"applib", @"flyin", @"dots", @"wake", @"backlight", @"doubletap", @"drag", @"dockbg", @"pagedots",
 };
@@ -70,7 +70,15 @@ static uint64_t ds_unhex(id value)
 
 static NSMutableDictionary *ds_journal_load(void)
 {
-    NSDictionary *raw = [NSUserDefaults.standardUserDefaults dictionaryForKey:kDSJournalKey];
+    // Up to Beta 10 it had another name. SpringBoard keeps running while the
+    // app is updated, and what was changed there must still be undone.
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSDictionary *earlier = [d dictionaryForKey:@"CyanideDarkSwordUndo"];
+    if (earlier) {
+        if (![d dictionaryForKey:kDSJournalKey]) [d setObject:earlier forKey:kDSJournalKey];
+        [d removeObjectForKey:@"CyanideDarkSwordUndo"];
+    }
+    NSDictionary *raw = [d dictionaryForKey:kDSJournalKey];
     if (!raw) return nil;
     NSMutableDictionary *tweaks = [NSMutableDictionary dictionary];
     NSDictionary *rawTweaks = [raw[@"tweaks"] isKindOfClass:NSDictionary.class] ? raw[@"tweaks"] : @{};
@@ -143,12 +151,12 @@ static void ds_journal_record(NSString *type, uint64_t addr, uint64_t orig, uint
     }
 }
 
-void darksword_journal_begin(DSTweak tweak)
+void springboard_journal_begin(DSTweak tweak)
 {
     g_ds_journal_tweak = (tweak >= 0 && tweak < DSTweakCount) ? (int)tweak : -1;
 }
 
-void darksword_journal_write(uint64_t addr, const void *newValue, int size,
+void springboard_journal_write(uint64_t addr, const void *newValue, int size,
                              uint64_t obj, uint64_t cls)
 {
     if (!addr || !newValue || (size != 1 && size != 4 && size != 8)) return;
@@ -163,7 +171,7 @@ static void ds_journal_method(uint64_t method, uint64_t origImp, uint64_t patche
     ds_journal_record(@"m", method, origImp, patchedImp, 8, 0, 0);
 }
 
-bool darksword_tweak_undo_pending(DSTweak tweak)
+bool springboard_tweak_undo_pending(DSTweak tweak)
 {
     if (tweak < 0 || tweak >= DSTweakCount) return false;
     @synchronized (kDSJournalKey) {
@@ -321,7 +329,7 @@ static bool ds_poke_pointer_ivar(uint64_t obj, uint64_t cls, const char *name, u
 {
     uint64_t target = ds_resolve_ivar_target(obj, cls, name);
     if (!target) return false;
-    darksword_journal_write(target, &value, sizeof(value), obj, cls);
+    springboard_journal_write(target, &value, sizeof(value), obj, cls);
     if (!remote_write(target, &value, sizeof(value))) return false;
     uint64_t readback = remote_read64(target);
     printf("[DST]   %-40s @ 0x%llx -> 0x%llx\n", name, target, readback);
@@ -360,7 +368,7 @@ static bool ds_poke_bool_ivar(uint64_t obj, uint64_t cls, const char *name, bool
     if (!offset) return false;
     uint8_t byte = value ? 1 : 0;
     uint64_t target = obj + offset;
-    darksword_journal_write(target, &byte, 1, obj, cls);
+    springboard_journal_write(target, &byte, 1, obj, cls);
     if (!remote_write(target, &byte, sizeof(byte))) return false;
     uint8_t readback = 0xff;
     if (!remote_read(target, &readback, sizeof(readback))) return false;
@@ -674,7 +682,7 @@ static bool ds_poke_double_ivar(uint64_t obj, uint64_t cls, const char *name, do
     if (!target) return false;
 
     union { double d; uint64_t u; } out = { .d = value };
-    darksword_journal_write(target, &out.u, sizeof(out.u), obj, cls);
+    springboard_journal_write(target, &out.u, sizeof(out.u), obj, cls);
     if (!remote_write(target, &out.u, sizeof(out.u))) return false;
 
     // remote_read64 is a memory read, not a remote call: r_last_call_ok()
@@ -731,9 +739,9 @@ static void ds_refresh_root_folder_after_app_library_change(uint64_t rootFC, uin
     }
 }
 
-bool darksword_tweak_disable_app_library_in_session(void)
+bool springboard_tweak_disable_app_library_in_session(void)
 {
-    darksword_journal_begin(DSTweakAppLibrary);
+    springboard_journal_begin(DSTweakAppLibrary);
     printf("[DST:APPLIB] disabling app library\n");
 
     bool a13Fast = ds_use_applib_a13_fastpath();
@@ -840,9 +848,9 @@ bool darksword_tweak_disable_app_library_in_session(void)
     return ok;
 }
 
-bool darksword_tweak_disable_icon_fly_in_in_session(void)
+bool springboard_tweak_disable_icon_fly_in_in_session(void)
 {
-    darksword_journal_begin(DSTweakIconFlyIn);
+    springboard_journal_begin(DSTweakIconFlyIn);
     printf("[DST:FLYIN] disabling icon fly-in animation\n");
 
     uint64_t cls = r_class("SBCoverSheetPresentationManager");
@@ -1316,9 +1324,9 @@ static bool ds_set_dock_background_hidden(bool hidden)
     return ok && kept;
 }
 
-bool darksword_tweak_hide_dock_background_in_session(void)
+bool springboard_tweak_hide_dock_background_in_session(void)
 {
-    darksword_journal_begin(DSTweakDockBackground);
+    springboard_journal_begin(DSTweakDockBackground);
     // Before the change, so an interrupted one can still be undone.
     ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
     return ds_set_dock_background_hidden(true);
@@ -1377,17 +1385,17 @@ static bool ds_set_page_dots_hidden(bool hidden)
     return ok && r_last_main_ok();
 }
 
-bool darksword_tweak_hide_page_dots_in_session(void)
+bool springboard_tweak_hide_page_dots_in_session(void)
 {
-    darksword_journal_begin(DSTweakPageDots);
+    springboard_journal_begin(DSTweakPageDots);
     // Before the change, so an interrupted one can still be undone.
     ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
     return ds_set_page_dots_hidden(true);
 }
 
-bool darksword_tweak_hide_new_app_dots_in_session(void)
+bool springboard_tweak_hide_new_app_dots_in_session(void)
 {
-    darksword_journal_begin(DSTweakNewAppDots);
+    springboard_journal_begin(DSTweakNewAppDots);
     printf("[DST:DOTS] hiding new app dots\n");
     // Existing ones. iOS 18: SpringBoard's own clear (what its home screen
     // service offers other processes), which drops the stored state and
@@ -1440,9 +1448,9 @@ static uint64_t ds_wake_animation_controller(void)
     return 0;
 }
 
-bool darksword_tweak_zero_backlight_fade_in_session(void)
+bool springboard_tweak_zero_backlight_fade_in_session(void)
 {
-    darksword_journal_begin(DSTweakBacklightFade);
+    springboard_journal_begin(DSTweakBacklightFade);
     printf("[DST:BLF] zeroing backlight fade durations\n");
 
     uint64_t ctrl = ds_wake_animation_controller();
@@ -1487,7 +1495,7 @@ bool darksword_tweak_zero_backlight_fade_in_session(void)
 
             union { double d; uint64_t u; } zero = { .d = 0.0 };
             uint64_t target = settings + ivarOffset;
-            darksword_journal_write(target, &zero.u, sizeof(zero.u), settings, ds_object_class(settings));
+            springboard_journal_write(target, &zero.u, sizeof(zero.u), settings, ds_object_class(settings));
             if (remote_write(target, &zero.u, sizeof(zero.u))) {
                 printf("[DST:BLF]   settings=0x%llx -> 0\n", settings);
                 poked++;
@@ -1499,9 +1507,9 @@ bool darksword_tweak_zero_backlight_fade_in_session(void)
     return poked > 0;
 }
 
-bool darksword_tweak_zero_wake_animation_in_session(void)
+bool springboard_tweak_zero_wake_animation_in_session(void)
 {
-    darksword_journal_begin(DSTweakWakeAnimation);
+    springboard_journal_begin(DSTweakWakeAnimation);
     printf("[DST:WAKE] zeroing wake animation\n");
 
     uint64_t ctrl = ds_wake_animation_controller();
@@ -1993,7 +2001,7 @@ static void ds_remove_page_catchers(uint64_t catcherAssocKey, uint64_t gestureAs
 // our gesture in that field and the real icon manager and window scene, the
 // only fields the filter needs. It is never released, so it never deallocates.
 // Read in SpringBoard of iOS 26.3, 27.0.1 and 27.2.1.
-static const char *const kDSHomeTapKey = "darkswordDoubleTapLockHomeScreen";
+static const char *const kDSHomeTapKey = "cyanideDoubleTapLockHomeScreen";
 
 static uint64_t ds_home_screen_controller(void)
 {
@@ -2108,16 +2116,16 @@ static bool ds_remove_home_tap(void)
     return true;
 }
 
-bool darksword_tweak_double_tap_to_lock_in_session(void)
+bool springboard_tweak_double_tap_to_lock_in_session(void)
 {
-    darksword_journal_begin(DSTweakDoubleTapLock);
+    springboard_journal_begin(DSTweakDoubleTapLock);
     printf("[DST:LOCK] installing double-tap to lock\n");
 
     uint64_t clsSB = r_class("SpringBoard");
     uint64_t sb = r_is_objc_ptr(clsSB) ? r_msg2(clsSB, "sharedApplication", 0, 0, 0, 0) : 0;
     uint64_t selLock = r_sel("_simulateLockButtonPress");
-    uint64_t assocKey = r_sel("darkswordDoubleTapLockGesture");
-    uint64_t catcherAssocKey = r_sel("darkswordDoubleTapLockCatcher");
+    uint64_t assocKey = r_sel("cyanideDoubleTapLockGesture");
+    uint64_t catcherAssocKey = r_sel("cyanideDoubleTapLockCatcher");
     if (!r_is_objc_ptr(sb) || !selLock || !assocKey || !catcherAssocKey) {
         printf("[DST:LOCK] SpringBoard target missing\n");
         return false;
@@ -2291,9 +2299,9 @@ static bool ds_size_lock_page_filler(uint64_t catcherAssocKey)
 // all 0x0 after the layout steps, so no tap could reach them. Run this last.
 // Returns true when every catcher found covers its page, the iPad's Lock
 // Screen included.
-bool darksword_tweak_double_tap_refit_in_session(void)
+bool springboard_tweak_double_tap_refit_in_session(void)
 {
-    uint64_t catcherAssocKey = r_sel("darkswordDoubleTapLockCatcher");
+    uint64_t catcherAssocKey = r_sel("cyanideDoubleTapLockCatcher");
     bool lockOK = !catcherAssocKey || ds_size_lock_page_filler(catcherAssocKey);
     if (ds_home_tap(NULL)) return lockOK;   // nothing to size: it isn't on the pages
     uint64_t clsIC = r_class("SBIconController");
@@ -2393,7 +2401,7 @@ static void ds_lock_check_corner(uint64_t list, uint64_t catcher, const DSTCGRec
 // attached and whether a tap on an empty spot reaches it. Changes nothing. One
 // page only: each takes about a second of SpringBoard's main thread, and the
 // refit above already verifies the size on all of them.
-void darksword_tweak_double_tap_check_in_session(const char *when)
+void springboard_tweak_double_tap_check_in_session(const char *when)
 {
     uint64_t homeView = 0, homeTap = ds_home_tap(&homeView);
     if (homeTap) {
@@ -2404,8 +2412,8 @@ void darksword_tweak_double_tap_check_in_session(const char *when)
                r_is_objc_ptr(filter) && r_ivar_value(filter, "_longPressToEditGestureRecognizer") == homeTap);
         return;
     }
-    uint64_t assocKey = r_sel("darkswordDoubleTapLockGesture");
-    uint64_t catcherAssocKey = r_sel("darkswordDoubleTapLockCatcher");
+    uint64_t assocKey = r_sel("cyanideDoubleTapLockGesture");
+    uint64_t catcherAssocKey = r_sel("cyanideDoubleTapLockCatcher");
     uint64_t clsIC = r_class("SBIconController");
     uint64_t ctrl = r_is_objc_ptr(clsIC) ? r_msg2(clsIC, "sharedInstance", 0, 0, 0, 0) : 0;
     uint64_t rootFC = ds_try_msg0(ds_try_msg0(ctrl, "iconManager"), "rootFolderController");
@@ -2509,7 +2517,7 @@ void darksword_tweak_double_tap_check_in_session(const char *when)
 // The monitor reads the preference when it initializes, so this takes effect on
 // the next respring (confirmed on device: 30 -> exactly 30s). We do NOT poke the
 // monitor ivar (its getter is a block; overwriting it crashes SpringBoard).
-bool darksword_tweak_extend_lockscreen_duration_in_session(long long seconds)
+bool springboard_tweak_extend_lockscreen_duration_in_session(long long seconds)
 {
     if (seconds < 1) seconds = 1;
     printf("[DST:LSD] setting SBMinimumLockscreenIdleTime=%llds in com.apple.springboard\n",
@@ -2548,7 +2556,7 @@ bool darksword_tweak_extend_lockscreen_duration_in_session(long long seconds)
 // SpringBoard, NSUserDefaults here IS com.apple.springboard, so we read back
 // exactly what the write side stored. Returns the seconds value, 0 when the key
 // is unset (stock timing), or -1 on failure.
-long long darksword_tweak_read_lockscreen_duration_in_session(void)
+long long springboard_tweak_read_lockscreen_duration_in_session(void)
 {
     uint64_t NSUserDefaults = r_class("NSUserDefaults");
     uint64_t ud = r_is_objc_ptr(NSUserDefaults)
@@ -2575,7 +2583,7 @@ long long darksword_tweak_read_lockscreen_duration_in_session(void)
     return got;
 }
 
-bool darksword_tweaks_apply_in_session(bool disableAppLibrary,
+bool springboard_tweaks_apply_in_session(bool disableAppLibrary,
                                        bool disableIconFlyIn,
                                        bool zeroWakeAnimation,
                                        bool zeroBacklightFade,
@@ -2589,23 +2597,23 @@ bool darksword_tweaks_apply_in_session(bool disableAppLibrary,
     bool ok = true;
     if (disableAppLibrary) {
         any = true;
-        ok &= darksword_tweak_disable_app_library_in_session();
+        ok &= springboard_tweak_disable_app_library_in_session();
     }
     if (disableIconFlyIn) {
         any = true;
-        ok &= darksword_tweak_disable_icon_fly_in_in_session();
+        ok &= springboard_tweak_disable_icon_fly_in_in_session();
     }
     if (zeroWakeAnimation) {
         any = true;
-        ok &= darksword_tweak_zero_wake_animation_in_session();
+        ok &= springboard_tweak_zero_wake_animation_in_session();
     }
     if (zeroBacklightFade) {
         any = true;
-        ok &= darksword_tweak_zero_backlight_fade_in_session();
+        ok &= springboard_tweak_zero_backlight_fade_in_session();
     }
     if (doubleTapToLock) {
         any = true;
-        ok &= darksword_tweak_double_tap_to_lock_in_session();
+        ok &= springboard_tweak_double_tap_to_lock_in_session();
     }
 
     return any ? ok : true;
@@ -2639,8 +2647,8 @@ static bool ds_journal_shared(NSDictionary *journal, NSString *me, NSString *typ
 
 static int ds_remove_double_tap_to_lock(void)
 {
-    uint64_t gestureAssocKey = r_sel("darkswordDoubleTapLockGesture");
-    uint64_t catcherAssocKey = r_sel("darkswordDoubleTapLockCatcher");
+    uint64_t gestureAssocKey = r_sel("cyanideDoubleTapLockGesture");
+    uint64_t catcherAssocKey = r_sel("cyanideDoubleTapLockCatcher");
     if (!gestureAssocKey || !catcherAssocKey) return 0;
     int removed = ds_remove_home_tap() ? 1 : 0;
     ds_remove_page_catchers(catcherAssocKey, gestureAssocKey, &removed);
@@ -2666,7 +2674,7 @@ static int ds_remove_double_tap_to_lock(void)
     return removed;
 }
 
-bool darksword_tweak_undo_in_session(DSTweak tweak)
+bool springboard_tweak_undo_in_session(DSTweak tweak)
 {
     if (tweak < 0 || tweak >= DSTweakCount) return false;
     int pid = remote_call_current_pid();

@@ -43,11 +43,11 @@
 #import "tweaks/nsbar.h"
 #import "tweaks/nicebarlite.h"
 #import "tweaks/axonlite.h"
-#import "tweaks/darksword_tweaks.h"
-#import "tweaks/darksword_drag.h"
-#import "tweaks/darksword_ota.h"
+#import "tweaks/springboard_tweaks.h"
+#import "tweaks/drag_coefficient.h"
+#import "tweaks/ota_disabler.h"
 #import "tweaks/supervision.h"
-#import "tweaks/darksword_layout.h"
+#import "tweaks/home_layout.h"
 #import "tweaks/nano_registry.h"
 #import "tweaks/killallapps.h"
 #import "tweaks/themer.h"
@@ -3179,8 +3179,7 @@ BOOL settings_device_supported(void)
     // os_version_gate.h blocks every version but iOS 27.0 to 27.2.1 first.
     if (terminus_backend_target_supported()) return YES;
 
-    // This version of Cyanide runs on iOS 27.0 to 27.2.1 only. The DarkSword
-    // code for iOS 17 to 26 is still in the tree, but nothing reaches it.
+    // This version of Cyanide runs on iOS 27.0 to 27.2.1 only.
     return NO;
 }
 
@@ -3499,7 +3498,7 @@ static BOOL settings_handle_stale_krw(const char *why)
         remote_call_retry_pending_cleanup();
         // A crashed OTA write may have left the launchd plist folder widened;
         // restore it now that kernel access is back.
-        darksword_ota_retry_pending_dir_restore();
+        ota_disabler_retry_pending_dir_restore();
     }
     return recovered;
 }
@@ -3534,7 +3533,7 @@ static BOOL settings_ensure_kexploit(void)
     g_kexploit_done = YES;
     settings_notify_remote_call_state_changed();
     // Restore a launchd plist folder left widened by an interrupted OTA write.
-    darksword_ota_retry_pending_dir_restore();
+    ota_disabler_retry_pending_dir_restore();
     return YES;
 }
 
@@ -3587,7 +3586,7 @@ static BOOL settings_ensure_kexploit_for_read(void)
     // Parked KRW recovered: retry deferred RemoteCall cleanup (no-op when
     // nothing is pending), and an OTA folder-mode restore left by a crash.
     remote_call_retry_pending_cleanup();
-    darksword_ota_retry_pending_dir_restore();
+    ota_disabler_retry_pending_dir_restore();
     return YES;
 }
 
@@ -3660,7 +3659,7 @@ static BOOL settings_ensure_kexploit_recovery_only(void)
 
     g_kexploit_done = YES;
     settings_notify_remote_call_state_changed();
-    darksword_ota_retry_pending_dir_restore();
+    ota_disabler_retry_pending_dir_restore();
     return YES;
 }
 
@@ -5301,7 +5300,7 @@ void settings_carplay_unlock_async(SettingsProgressBlock progress,
     });
 }
 
-static BOOL settings_dark_tweaks_should_run(NSUserDefaults *d, BOOL pendingOnly)
+static BOOL settings_springboard_tweaks_should_run(NSUserDefaults *d, BOOL pendingOnly)
 {
     NSArray<NSString *> *keys = @[
         kSettingsDSDisableAppLibrary,
@@ -5331,9 +5330,9 @@ typedef struct {
     bool zeroBacklightFade;
     bool doubleTapToLock;
     bool dragCoefficient;
-} SettingsDarkTweaksResult;
+} SettingsSpringBoardTweaksResult;
 
-static void settings_mark_dark_tweak_results(NSUserDefaults *d, SettingsDarkTweaksResult result,
+static void settings_mark_springboard_tweak_results(NSUserDefaults *d, SettingsSpringBoardTweaksResult result,
                                              NSSet<NSString *> *onlyKeys)
 {
     void (^mark)(NSString *, bool) = ^(NSString *key, bool ok) {
@@ -5351,7 +5350,7 @@ static void settings_mark_dark_tweak_results(NSUserDefaults *d, SettingsDarkTwea
     mark(kSettingsDSDragCoefficientEnabled, result.dragCoefficient);
 }
 
-static bool settings_dark_tweaks_result_all_ok(SettingsDarkTweaksResult result)
+static bool settings_springboard_tweaks_result_all_ok(SettingsSpringBoardTweaksResult result)
 {
     return result.any &&
            result.disableAppLibrary &&
@@ -5365,8 +5364,8 @@ static bool settings_dark_tweaks_result_all_ok(SettingsDarkTweaksResult result)
            result.dragCoefficient;
 }
 
-// The DarkSword switches with the tweak each one journals its undo under.
-static NSDictionary<NSString *, NSNumber *> *settings_dark_tweak_ids(void)
+// The SpringBoard Tweaks switches with the tweak each one journals its undo under.
+static NSDictionary<NSString *, NSNumber *> *settings_springboard_tweak_ids(void)
 {
     return @{
         kSettingsDSDisableAppLibrary:      @(DSTweakAppLibrary),
@@ -5383,17 +5382,17 @@ static NSDictionary<NSString *, NSNumber *> *settings_dark_tweak_ids(void)
 
 // Switched off but still patched in the running SpringBoard (onlyKeys, when
 // given, limits it to those).
-static BOOL settings_dark_tweaks_undo_needed(NSUserDefaults *d, NSSet<NSString *> *onlyKeys)
+static BOOL settings_springboard_tweaks_undo_needed(NSUserDefaults *d, NSSet<NSString *> *onlyKeys)
 {
-    NSDictionary<NSString *, NSNumber *> *ids = settings_dark_tweak_ids();
+    NSDictionary<NSString *, NSNumber *> *ids = settings_springboard_tweak_ids();
     for (NSString *key in ids) {
         if ([d boolForKey:key] || (onlyKeys && ![onlyKeys containsObject:key])) continue;
-        if (darksword_tweak_undo_pending((DSTweak)ids[key].intValue)) return YES;
+        if (springboard_tweak_undo_pending((DSTweak)ids[key].intValue)) return YES;
     }
     return NO;
 }
 
-static const char *settings_dark_tweak_title(NSString *key)
+static const char *settings_springboard_tweak_title(NSString *key)
 {
     NSDictionary *titles = @{
         kSettingsDSDisableAppLibrary: @"Disable App Library",
@@ -5410,27 +5409,27 @@ static const char *settings_dark_tweak_title(NSString *key)
 }
 
 // SpringBoard session open. Returns NO when an undo did not finish.
-static BOOL settings_undo_disabled_dark_tweaks_locked(NSUserDefaults *d, NSSet<NSString *> *onlyKeys)
+static BOOL settings_undo_disabled_springboard_tweaks_locked(NSUserDefaults *d, NSSet<NSString *> *onlyKeys)
 {
     BOOL allOK = YES;
-    NSDictionary<NSString *, NSNumber *> *ids = settings_dark_tweak_ids();
+    NSDictionary<NSString *, NSNumber *> *ids = settings_springboard_tweak_ids();
     for (NSString *key in ids) {
         if ([d boolForKey:key] || (onlyKeys && ![onlyKeys containsObject:key])) continue;
         DSTweak tweak = (DSTweak)ids[key].intValue;
-        if (!darksword_tweak_undo_pending(tweak)) continue;
-        bool ok = darksword_tweak_undo_in_session(tweak);
+        if (!springboard_tweak_undo_pending(tweak)) continue;
+        bool ok = springboard_tweak_undo_in_session(tweak);
         if (ok) settings_mark_tweak_applied(key, NO);
         allOK = allOK && ok;
-        log_user("%s %s %s.\n", ok ? "[OK]" : "[WARN]", settings_dark_tweak_title(key),
+        log_user("%s %s %s.\n", ok ? "[OK]" : "[WARN]", settings_springboard_tweak_title(key),
                  ok ? "turned off" : "could not be turned off; a respring turns it off");
     }
     return allOK;
 }
 
-static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(NSUserDefaults *d,
+static SettingsSpringBoardTweaksResult settings_apply_springboard_tweaks_from_defaults_locked(NSUserDefaults *d,
                                                                                 NSSet<NSString *> *onlyKeys)
 {
-    // The iOS 17 gate is lifted. darksword_tweaks.m carries a complete iOS 17
+    // The iOS 17 gate is lifted. springboard_tweaks.m carries a complete iOS 17
     // "singular controller" path that was never reachable from here, so it has
     // never actually been exercised on a device. It is enabled to be tested;
     // if it does not work the tweak reports failure rather than misbehaving.
@@ -5446,7 +5445,7 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
     BOOL zeroBacklightFade = on(kSettingsDSZeroBacklightFade);
     BOOL doubleTapToLock = on(kSettingsDSDoubleTapToLock);
     BOOL dragCoefficientEnabled = on(kSettingsDSDragCoefficientEnabled);
-    SettingsDarkTweaksResult result = {
+    SettingsSpringBoardTweaksResult result = {
         .disableAppLibrary = true,
         .disableIconFlyIn = true,
         .hideNewAppDots = true,
@@ -5471,39 +5470,39 @@ static SettingsDarkTweaksResult settings_apply_dark_tweaks_from_defaults_locked(
 
     if (disableAppLibrary) {
         result.any = true;
-        result.disableAppLibrary = darksword_tweak_disable_app_library_in_session();
+        result.disableAppLibrary = springboard_tweak_disable_app_library_in_session();
     }
     if (disableIconFlyIn) {
         result.any = true;
-        result.disableIconFlyIn = darksword_tweak_disable_icon_fly_in_in_session();
+        result.disableIconFlyIn = springboard_tweak_disable_icon_fly_in_in_session();
     }
     if (hideNewAppDots) {
         result.any = true;
-        result.hideNewAppDots = darksword_tweak_hide_new_app_dots_in_session();
+        result.hideNewAppDots = springboard_tweak_hide_new_app_dots_in_session();
     }
     if (hideDockBackground) {
         result.any = true;
-        result.hideDockBackground = darksword_tweak_hide_dock_background_in_session();
+        result.hideDockBackground = springboard_tweak_hide_dock_background_in_session();
     }
     if (hidePageDots) {
         result.any = true;
-        result.hidePageDots = darksword_tweak_hide_page_dots_in_session();
+        result.hidePageDots = springboard_tweak_hide_page_dots_in_session();
     }
     if (zeroWakeAnimation) {
         result.any = true;
-        result.zeroWakeAnimation = darksword_tweak_zero_wake_animation_in_session();
+        result.zeroWakeAnimation = springboard_tweak_zero_wake_animation_in_session();
     }
     if (zeroBacklightFade) {
         result.any = true;
-        result.zeroBacklightFade = darksword_tweak_zero_backlight_fade_in_session();
+        result.zeroBacklightFade = springboard_tweak_zero_backlight_fade_in_session();
     }
     if (doubleTapToLock) {
         result.any = true;
-        result.doubleTapToLock = darksword_tweak_double_tap_to_lock_in_session();
+        result.doubleTapToLock = springboard_tweak_double_tap_to_lock_in_session();
     }
     if (dragCoefficientEnabled) {
         result.any = true;
-        result.dragCoefficient = darksword_drag_coefficient_apply(settings_drag_coefficient_value(d));
+        result.dragCoefficient = drag_coefficient_apply(settings_drag_coefficient_value(d));
     }
     return result;
 }
@@ -5525,7 +5524,7 @@ static bool settings_apply_lock_screen_duration_body(long long seconds)
         if (!settings_ensure_springboard_remote_call_locked()) {
             printf("[LSD] could not open SpringBoard channel\n");
         } else {
-            ok = darksword_tweak_extend_lockscreen_duration_in_session(seconds);
+            ok = springboard_tweak_extend_lockscreen_duration_in_session(seconds);
             // Saved: the respring question comes next, and a respring needs
             // this connection. The question closes it otherwise.
             if (!ok) settings_close_springboard_session_locked("Lock Screen Timeout failed");
@@ -5707,7 +5706,7 @@ static long long settings_read_lock_screen_duration(void)
                 printf("[LSD] read: could not open SpringBoard channel\n");
                 return -1;
             }
-            long long seconds = darksword_tweak_read_lockscreen_duration_in_session();
+            long long seconds = springboard_tweak_read_lockscreen_duration_in_session();
             settings_close_springboard_session_locked("Lock Screen Timeout read");
             return seconds;
         }
@@ -5729,14 +5728,14 @@ static bool settings_apply_layout_extras_from_defaults_locked(NSUserDefaults *d)
     NSInteger dkPct = [d integerForKey:kSettingsLayoutDockScalePct];
     double homeScale = (hsPct > 0) ? (double)hsPct / 100.0 : 1.0;
     double dockScale = (dkPct > 0) ? (double)dkPct / 100.0 : 1.0;
-    return darksword_layout_apply_in_session(exL, exR, exT, exB, dockExL, dockExR, homeScale, dockScale);
+    return home_layout_apply_in_session(exL, exR, exT, exB, dockExL, dockExR, homeScale, dockScale);
 }
 
 static bool settings_restore_layout_extras_locked(void)
 {
     // Restore only SpringBoard's live state. The saved Layout Extras values
     // remain available if the user enables the feature again.
-    return darksword_layout_restore_in_session();
+    return home_layout_restore_in_session();
 }
 
 static GravityLiteConfig settings_gravitylite_config_from_defaults(NSUserDefaults *d)
@@ -6224,7 +6223,7 @@ static bool settings_apply_ota_disabled_body(BOOL disable)
         return false;
     }
 
-    bool ok = darksword_ota_set_disabled(disable);
+    bool ok = ota_disabler_set_disabled(disable);
 
     settings_notify_package_queue_changed_async();
     return ok;
@@ -6246,7 +6245,7 @@ static BOOL settings_apply_ota_disabled(BOOL disable)
     }
 }
 
-// Reads current OTA state. Returns 0/1/2 (see darksword_ota_read_disabled) or a
+// Reads current OTA state. Returns 0/1/2 (see ota_disabler_read_disabled) or a
 // negative sentinel: -3 = another action running, -2 = no filesystem access,
 // -1 = filesystem access worked but the plist could not be read/parsed.
 // Cached root tokens are enough; a parked session is recovered only when the
@@ -6258,12 +6257,12 @@ static int settings_read_ota_status(void)
         return -3;
     }
     @try {
-        int status = darksword_ota_read_disabled();
+        int status = ota_disabler_read_disabled();
         if (status != -2) return status;
         // The token path had no access. Recover a live/parked session and
         // retry once; no fresh chain is started for a read.
         if (settings_ensure_kexploit_for_read())
-            status = darksword_ota_read_disabled();
+            status = ota_disabler_read_disabled();
         return status;
     } @finally {
         __sync_lock_release(&g_settings_actions_running);
@@ -8778,8 +8777,8 @@ static BOOL settings_daemons_kernel_ready(BOOL allowFullExploit, NSString **mess
 static BOOL settings_root_file_access_ready(BOOL allowFullExploit, NSString **message)
 {
     if (terminus_backend_target_supported()) {
-        if (darksword_prepare_var_rw()) return YES;
-        if (settings_ensure_kexploit_for_read() && darksword_prepare_var_rw()) return YES;
+        if (prepare_var_rw()) return YES;
+        if (settings_ensure_kexploit_for_read() && prepare_var_rw()) return YES;
         if (message) *message = kSettingsFullExploitRequiredMessage;
         return NO;
     }
@@ -9178,7 +9177,7 @@ void settings_daemons_apply_async(NSDictionary<NSString *, NSNumber *> *changes,
                     log_user("[DAEMONS] Disabling %lu, enabling %lu daemon(s)…\n",
                              (unsigned long)off, (unsigned long)(snapshot.count - off));
                     ok = launchd_disabled_apply(snapshot);
-                    NSString *otaErr = darksword_ota_last_error();
+                    NSString *otaErr = ota_disabler_last_error();
                     message = ok ? @"Saved. Restart the device to apply."
                                  : (otaErr.length ? [NSString stringWithFormat:@"disabled.plist could not be written: %@", otaErr]
                                                   : @"disabled.plist could not be written. Check the log.");
@@ -9970,7 +9969,7 @@ static BOOL settings_prime_location_sim_uber_stealth_locked(NSUserDefaults *d,
     return systemOK;
 }
 
-static BOOL settings_key_is_dark_tweak(NSString *key)
+static BOOL settings_key_is_springboard_tweak(NSString *key)
 {
     return [key isEqualToString:kSettingsDSDisableAppLibrary] ||
            [key isEqualToString:kSettingsDSDisableIconFlyIn] ||
@@ -10469,9 +10468,9 @@ static void settings_schedule_live_apply_for_key(NSString *key)
     }
 
 
-    if (settings_key_is_dark_tweak(key)) {
+    if (settings_key_is_springboard_tweak(key)) {
         if (!g_springboard_rc_ready) return;
-        // Just this switch, not every DarkSword tweak.
+        // Just this switch, not every SpringBoard tweak.
         NSString *switchKey = [key isEqualToString:kSettingsDSDragCoefficientValue]
             ? kSettingsDSDragCoefficientEnabled : key;
         NSSet<NSString *> *onlyKeys = [NSSet setWithObject:switchKey];
@@ -10479,7 +10478,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
             dispatch_async(dispatch_get_global_queue(0, 0), ^{
                 @synchronized (settings_rc_lock()) {
                     if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
-                    settings_undo_disabled_dark_tweaks_locked(d, onlyKeys);
+                    settings_undo_disabled_springboard_tweaks_locked(d, onlyKeys);
                 }
                 settings_notify_package_queue_changed_async();
             });
@@ -10488,9 +10487,9 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         dispatch_async(dispatch_get_global_queue(0, 0), ^{
             @synchronized (settings_rc_lock()) {
                 if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
-                SettingsDarkTweaksResult result = settings_apply_dark_tweaks_from_defaults_locked(d, onlyKeys);
-                bool ok = settings_dark_tweaks_result_all_ok(result);
-                settings_mark_dark_tweak_results(d, result, onlyKeys);
+                SettingsSpringBoardTweaksResult result = settings_apply_springboard_tweaks_from_defaults_locked(d, onlyKeys);
+                bool ok = settings_springboard_tweaks_result_all_ok(result);
+                settings_mark_springboard_tweak_results(d, result, onlyKeys);
                 printf("[SETTINGS] live SpringBoard tweak results appLib=%d flyIn=%d wake=%d backlight=%d dblTap=%d drag=%d categoryOK=%d\n",
                        [d boolForKey:kSettingsDSDisableAppLibrary] ? result.disableAppLibrary : -1,
                        [d boolForKey:kSettingsDSDisableIconFlyIn] ? result.disableIconFlyIn : -1,
@@ -11011,7 +11010,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL stageStripEnabled = settings_stagestrip_install_allowed() && [d boolForKey:kSettingsStageStripEnabled];
             BOOL gravityLiteEnabled = [d boolForKey:kSettingsGravityLiteEnabled];
             BOOL runSBC = settings_enabled_tweak_should_run(d, kSettingsSBCEnabled, springBoardPendingOnly);
-            BOOL runDarkTweaks = settings_dark_tweaks_should_run(d, springBoardPendingOnly);
+            BOOL runSpringBoardTweaks = settings_springboard_tweaks_should_run(d, springBoardPendingOnly);
             BOOL runStatBar = settings_enabled_tweak_should_run(d, kSettingsStatBarEnabled, springBoardPendingOnly);
             BOOL runNSBar = settings_enabled_tweak_should_run(d, kSettingsNSBarEnabled, springBoardPendingOnly);
             BOOL runNiceBarLite = settings_enabled_tweak_should_run(d, kSettingsNiceBarLiteEnabled, springBoardPendingOnly);
@@ -11058,17 +11057,17 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                               settings_sbtools_has_changes(d);
             BOOL cleanupDisabledSpringBoardTweaks = settings_disabled_applied_springboard_cleanup_needed(d);
             NSSet<NSString *> *scopedKeys = pendingOnly ? settings_run_only_keys() : nil;
-            BOOL undoDarkTweaks = settings_dark_tweaks_undo_needed(d, scopedKeys);
+            BOOL undoSpringBoardTweaks = settings_springboard_tweaks_undo_needed(d, scopedKeys);
             if (processOnlyRun) {
                 relockPreviews = NO;
                 restoreDockRecents = NO;
                 restoreLayoutExtras = NO;
                 cleanupDisabledSpringBoardTweaks = NO;
-                undoDarkTweaks = NO;
+                undoSpringBoardTweaks = NO;
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || runDockRecents || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || runDockRecents || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
             if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
                 runPowercuff = NO;   // a full run; it's still in effect
@@ -11095,7 +11094,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCarPlaySiri) total++;
             if (needsSpringBoard) total++;
             if (runSBC) total++;
-            if (runDarkTweaks) total++;
+            if (runSpringBoardTweaks) total++;
             if (runLayoutExtras) total++;
             if (restoreLayoutExtras) total++;
             if (runThemer) total++;
@@ -11122,7 +11121,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runQuickLoader) total++;
             if (runRepoTweaks) total++;
             if (cleanupDisabledSpringBoardTweaks) total++;
-            if (undoDarkTweaks) total++;
+            if (undoSpringBoardTweaks) total++;
             NSUInteger step = 0;
             BOOL startStageStripControlLoopAfterInstall = NO;
 
@@ -11147,7 +11146,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
             if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
-            if (runDarkTweaks) [enabledTweaks addObject:@"springboard-tweaks"];
+            if (runSpringBoardTweaks) [enabledTweaks addObject:@"springboard-tweaks"];
             if (runThemer) [enabledTweaks addObject:@"themer"];
             if (runSnowBoardLite) [enabledTweaks addObject:@"snowboardlite"];
             if (runSBTools) [enabledTweaks addObject:@"springboard-tools"];
@@ -11157,7 +11156,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runQuickLoader) [enabledTweaks addObject:@"quickloader"];
             if (runRepoTweaks) [enabledTweaks addObject:@"repotweaks"];
             if (cleanupDisabledSpringBoardTweaks) [enabledTweaks addObject:@"cleanup"];
-            if (undoDarkTweaks) [enabledTweaks addObject:@"dark-off"];
+            if (undoSpringBoardTweaks) [enabledTweaks addObject:@"springboard-tweaks-off"];
             if (forceSpringBoardRefresh) [enabledTweaks addObject:@"springboard-refresh"];
             log_user("[PLAN] %lu stages: %s\n",
                      (unsigned long)total,
@@ -11726,16 +11725,16 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     BOOL lockWasApplied = [d boolForKey:kSettingsDSDoubleTapToLock] &&
                                           settings_tweak_is_applied(kSettingsDSDoubleTapToLock);
                     if (lockWasApplied)
-                        darksword_tweak_double_tap_check_in_session("before this run");
+                        springboard_tweak_double_tap_check_in_session("before this run");
 
                     if (cleanupDisabledSpringBoardTweaks) {
                         settings_progress(&step, total, "Stopping disabled SpringBoard tweaks");
                         settings_stop_disabled_applied_springboard_tweaks_locked(d);
                     }
 
-                    if (undoDarkTweaks) {
+                    if (undoSpringBoardTweaks) {
                         settings_progress(&step, total, "Turning off SpringBoard Tweaks");
-                        if (!settings_undo_disabled_dark_tweaks_locked(d, scopedKeys)) {
+                        if (!settings_undo_disabled_springboard_tweaks_locked(d, scopedKeys)) {
                             [runWarnings addObject:@"turning off SpringBoard Tweaks"];
                         }
                     }
@@ -11758,12 +11757,12 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         runCompletionMessage = sessionLost;
                         return;
                     }
-                    if (runDarkTweaks) {
+                    if (runSpringBoardTweaks) {
                         settings_progress(&step, total, "Applying SpringBoard Tweaks");
-                        NSSet<NSString *> *darkOnlyKeys = springBoardPendingOnly ? settings_run_only_keys() : nil;
-                        SettingsDarkTweaksResult result = settings_apply_dark_tweaks_from_defaults_locked(d, darkOnlyKeys);
-                        bool ok = settings_dark_tweaks_result_all_ok(result);
-                        settings_mark_dark_tweak_results(d, result, darkOnlyKeys);
+                        NSSet<NSString *> *tweakOnlyKeys = springBoardPendingOnly ? settings_run_only_keys() : nil;
+                        SettingsSpringBoardTweaksResult result = settings_apply_springboard_tweaks_from_defaults_locked(d, tweakOnlyKeys);
+                        bool ok = settings_springboard_tweaks_result_all_ok(result);
+                        settings_mark_springboard_tweak_results(d, result, tweakOnlyKeys);
                         printf("[SETTINGS] SpringBoard tweak results appLib=%d flyIn=%d wake=%d backlight=%d dblTap=%d drag=%d categoryOK=%d\n",
                                [d boolForKey:kSettingsDSDisableAppLibrary] ? result.disableAppLibrary : -1,
                                [d boolForKey:kSettingsDSDisableIconFlyIn] ? result.disableIconFlyIn : -1,
@@ -12177,7 +12176,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         NSTimeInterval layoutStart = [NSDate timeIntervalSinceReferenceDate];
                         uint64_t layoutTrips = r_perf_round_trips();
                         settings_apply_heartbeat_start(@"Waiting for SpringBoard to lay out the new grid");
-                        darksword_layout_set_progress_handler(^(int pagesDone, int pagesTotal,
+                        home_layout_set_progress_handler(^(int pagesDone, int pagesTotal,
                                                                 int iconsDone, int iconsTotal) {
                             settings_apply_heartbeat_update(pagesDone == 0
                                 ? [NSString stringWithFormat:@"Resizing %d icons on %d pages", iconsTotal, pagesTotal]
@@ -12185,7 +12184,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                                              pagesDone, pagesTotal, iconsDone, iconsTotal]);
                         });
                         bool ok = settings_apply_layout_extras_from_defaults_locked(d);
-                        darksword_layout_set_progress_handler(nil);
+                        home_layout_set_progress_handler(nil);
                         settings_apply_heartbeat_stop();
                         log_user("      Home Layout Extras took %.1fs (%llu remote calls).\n",
                                  [NSDate timeIntervalSinceReferenceDate] - layoutStart,
@@ -12354,11 +12353,11 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     // After the layout steps, which rebuild the pages' icons.
                     if ([d boolForKey:kSettingsDSDoubleTapToLock] &&
                         settings_tweak_is_applied(kSettingsDSDoubleTapToLock)) {
-                        if (!darksword_tweak_double_tap_refit_in_session()) {
+                        if (!springboard_tweak_double_tap_refit_in_session()) {
                             log_user("[WARN] Double-Tap to Lock may not work on every Home Screen page.\n");
                             [runWarnings addObject:@"Double-Tap to Lock on every page"];
                         }
-                        darksword_tweak_double_tap_check_in_session("after this run");
+                        springboard_tweak_double_tap_check_in_session("after this run");
                     }
                     if ((sessionLost = settings_run_session_lost_locked())) {
                         runCompletionMessage = sessionLost;
@@ -16749,9 +16748,9 @@ static NSString * const kGlassChoicePrefix = @"GlassChoice.";
                     ? @"OTA updates disabled. Reboot (or a userspace restart) is required for changes to take effect."
                     : @"OTA updates enabled. Reboot (or a userspace restart) is required for changes to take effect.")
                 : @"Could not change OTA updates. Check the log above for [OTA], [SBX-T] and [APFS-T] lines.";
-            if (!ok && darksword_ota_last_error().length) {
-                log_user("OTA failed: %s\n", darksword_ota_last_error().UTF8String);
-                message = [NSString stringWithFormat:@"OTA failed: %@", CyanideLocalized(darksword_ota_last_error())];
+            if (!ok && ota_disabler_last_error().length) {
+                log_user("OTA failed: %s\n", ota_disabler_last_error().UTF8String);
+                message = [NSString stringWithFormat:@"OTA failed: %@", CyanideLocalized(ota_disabler_last_error())];
             }
             printf("[SETTINGS] OTA %s result=%d\n", disable ? "disable" : "enable", ok);
             settings_post_actions_complete_async(ok, message);
@@ -16854,10 +16853,10 @@ static NSString * const kGlassChoicePrefix = @"GlassChoice.";
                 BOOL ok = cy_update_block_set(level, &error);
                 // Earlier versions listed the update services as off here. iOS
                 // ignores that, but the switch that undoes it is hidden.
-                if (level == CYUpdateBlockOff && darksword_ota_read_disabled() != 0 &&
-                    !darksword_ota_set_disabled(false)) {
+                if (level == CYUpdateBlockOff && ota_disabler_read_disabled() != 0 &&
+                    !ota_disabler_set_disabled(false)) {
                     ok = NO;
-                    error = darksword_ota_last_error() ?: error;
+                    error = ota_disabler_last_error() ?: error;
                 }
                 NSString *noticeError = nil;
                 if ((ok || level == CYUpdateBlockOff) &&
@@ -17655,7 +17654,7 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     ];
 }
 
-- (NSArray<NSDictionary *> *)darkSwordTweakRows
+- (NSArray<NSDictionary *> *)springBoardTweakRows
 {
     return @[];
 }
@@ -17699,7 +17698,7 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
 
 - (NSArray<NSDictionary *> *)layoutExtrasRows
 {
-    // darksword_layout.m stops earlier where the screen has less room.
+    // home_layout.m stops earlier where the screen has less room.
     NSNumber *side = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @-150 : @-40;
     NSString *outward = @"Below 0 moves the icons toward the edge. They stop before they would leave the screen.";
     return @[
@@ -18405,7 +18404,7 @@ static const NSInteger kPasscodePreviewRow = 1;
     switch (s) {
         case SectionLaunch:    return self.launchRows;
         case SectionSBC:       return self.sbcRows;
-        case SectionDarkSwordTweaks: return self.darkSwordTweakRows;
+        case SectionSpringBoardTweaks: return self.springBoardTweakRows;
         case SectionDragCoefficient: return self.dragCoefficientRows;
         case SectionLayoutExtras: return self.layoutExtrasRows;
         case SectionLockScreenDuration: return self.lockScreenDurationRows;
@@ -18778,7 +18777,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return CyanideLocalized([NSString stringWithFormat:@"Stock iOS defaults: dock %ld, columns %ld, rows %ld. The optional Dock app move runs after Dock expansion; the Watusi WhatsApp duplicate is the initial selection.",
                 (long)kSBCDefaultDockIcons, (long)kSBCDefaultCols, (long)kSBCDefaultRows]);
     }
-    if (s == SectionDarkSwordTweaks) {
+    if (s == SectionSpringBoardTweaks) {
         return CyanideLocalized(@"SpringBoard Tweaks (originally from the DarkSword-Tweaks set). These are SpringBoard memory patches: one you turn off stays active until the next respring.");
     }
     if (s == SectionDragCoefficient) {
@@ -22193,17 +22192,17 @@ void cyanide_present_contact(UIViewController *host)
         return;
     }
     NSString *key = row[@"key"];
-    // DarkSword patches rewrite SpringBoard methods with no in-session undo:
+    // These patches rewrite SpringBoard methods with no in-session undo:
     // switching one off after it was applied only skips the next apply. Say
     // so (read before the applied marker is cleared below).
     [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:key];
     printf("[SETTINGS] toggle %s=%d\n", key.UTF8String, sender.isOn);
     if (row[@"switch"]) return;   // only a choice; its page has an Apply button
-    // Switching a DarkSword patch off undoes it right away with an open
+    // Switching such a patch off undoes it right away with an open
     // SpringBoard session (the live key handler), otherwise with the next run.
-    if (!sender.isOn && settings_key_is_dark_tweak(key) && !g_springboard_rc_ready &&
-        settings_dark_tweaks_undo_needed([NSUserDefaults standardUserDefaults], [NSSet setWithObject:key])) {
-        log_user("[DST] %s turns off with the next apply.\n", settings_dark_tweak_title(key));
+    if (!sender.isOn && settings_key_is_springboard_tweak(key) && !g_springboard_rc_ready &&
+        settings_springboard_tweaks_undo_needed([NSUserDefaults standardUserDefaults], [NSSet setWithObject:key])) {
+        log_user("[DST] %s turns off with the next apply.\n", settings_springboard_tweak_title(key));
     }
     settings_note_package_configuration_changed(key);
     if ([key isEqualToString:kSettingsKeepAlive]) {

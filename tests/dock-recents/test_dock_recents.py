@@ -43,7 +43,7 @@ class AppTests(unittest.TestCase):
         self.assertIn("dockRecents.settingsSection = kSecDockRecents;", CATALOG)
 
     def test_translated(self):
-        package = CATALOG[CATALOG.index("com.darksword.dock-recents"):]
+        package = CATALOG[CATALOG.index("com.cyanide.dock-recents"):]
         texts = [re.search(k + r':@"((?:[^"\\]|\\.)*)"', package)[1].replace("\\n", "\n")
                  for k in ("name", "shortDescription", "longDescription")]
         texts.append(re.search(r'SectionDockRecents\) \{\n\s+return CyanideLocalized\(@"([^"]*)"', SETTINGS)[1])

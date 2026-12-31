@@ -30,12 +30,12 @@ NSString * const PackageQueueDidEnqueueNotification = @"PackageQueueDidEnqueueNo
 
 static BOOL PackageIsThemer(Package *package)
 {
-    return [package.identifier isEqualToString:@"com.darksword.themer"];
+    return [package.identifier isEqualToString:@"com.cyanide.themer"];
 }
 
 static BOOL PackageIsSnowBoardLite(Package *package)
 {
-    return [package.identifier isEqualToString:@"com.darksword.snowboardlite"];
+    return [package.identifier isEqualToString:@"com.cyanide.snowboardlite"];
 }
 
 static NSString *PackageMissingThemeReason(Package *package)
