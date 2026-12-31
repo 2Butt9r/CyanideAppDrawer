@@ -1,7 +1,7 @@
 # Dynamic Device Support for Cyanide Terminus (jinsb model)
 
 Stand: 2026-12-31.
-Status on branch `dynamic-device-support`: **A14 `cloneOnDirectFailure` quick win (Phase 3.1) and Phase 1 (dynamic file-tools admission on iPad beta builds and unclassified non-beta profile rows, dynamic prober/notice labels) implemented**. Phase 2 (dynamic tweaks via live `Effective()` offsets) is not in this phase — dynamic pairs stay file-tools-only. Basis: `jinsb` (`34306/jinsb`, commit `19ec6e6`) and Cyanide `beta-10-changes` (commit `50ec263`).
+Status on branch `dynamic-device-support`: **A14 `cloneOnDirectFailure` quick win (Phase 3.1), Phase 1 (dynamic file-tools admission) and Phase 2 (live-proven SpringBoard tweaks for static-less dynamic targets) implemented**. Phase 2 keeps first-run dynamic pairs in file-tools-only mode, then verifies offsets read-only at KRW init (`RCDemoResolveTarget` + supplemental `allproc`/`user_state`/`thread_control_port`/PAC-key proofs), caches `KRWDuoRemoteCallOffsetsEffective()` non-NULL for the process, refreshes `offsets.m` globals, and persists promotion per machine/build (A13 and Experimental opt-in pairs excluded; #107 and subtype-1 A12 iPads still hard-blocked). Basis: `jinsb` (`34306/jinsb`, commit `19ec6e6`) and Cyanide `beta-10-changes` (commit `50ec263`).
 Goal: admit and run devices/iOS builds **from runtime capability and live verification**, instead of requiring a pre-shipped `machine-build` row in allowlists, JSON profiles, or the RemoteCall target enum.
 
 ---

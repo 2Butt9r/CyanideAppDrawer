@@ -546,7 +546,8 @@ static BOOL RCDuoIssueMutexWake(RCDuoMutexWakeContext *context,
 }
 
 BOOL krw_duo_remotecall_milestone_is_supported(void) {
-    return KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL;
+    return KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL ||
+        terminus_backend_dynamic_tweaks_promoted();
 }
 
 BOOL krw_duo_general_pump_supported(void) {
@@ -11885,7 +11886,15 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     // opening the old ANE bulk overlay can change an MTE tag before use.
     NSString *layoutError = nil;
     const BOOL kernel42 = (info.kernelBase >> 40) != 0xffffff;
-    if (!RCDemoResolveTarget(&layoutError)) {
+    const BOOL dynamicStaticless = KRWDuoRemoteCallOffsetsForCurrentTarget() == NULL;
+    const BOOL liveResolved = RCDemoResolveTarget(&layoutError);
+    if (dynamicStaticless && (!liveResolved || !KRWDuoRemoteCallOffsetsEffective())) {
+        if (error) *error = RCError(69, [NSString stringWithFormat:
+            @"dynamic live RemoteCall layout did not resolve: %@",
+            layoutError ?: @"unknown error"]);
+        return NO;
+    }
+    if (!liveResolved) {
         if (kernel42) {
             if (error) *error = RCError(69, [NSString stringWithFormat:
                 @"live RemoteCall layout did not resolve: %@",
