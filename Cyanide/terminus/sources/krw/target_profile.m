@@ -281,6 +281,7 @@ static const KRWTargetProfile kProfiles[] = {
     { .identifier = "ipad17,3-24A435", .machine = "iPad17,3", .build = "24A435" },
     { .identifier = "ipad17,3-24A437", .machine = "iPad17,3", .build = "24A437" },
     { .identifier = "ipad17,3-24A446", .machine = "iPad17,3", .build = "24A446" },
+    { .identifier = "ipad17,3-24A5390f", .machine = "iPad17,3", .build = "24A5390f" },
     { .identifier = "ipad17,3-24B115", .machine = "iPad17,3", .build = "24B115" },
     { .identifier = "ipad17,3-24B119", .machine = "iPad17,3", .build = "24B119" },
     { .identifier = "ipad17,3-24B156", .machine = "iPad17,3", .build = "24B156" },

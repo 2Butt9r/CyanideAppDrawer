@@ -445,6 +445,12 @@ static bool KRWFindUniqueCaller(const uint8_t *code, size_t length,
                                 uint64_t vmaddr, uint64_t target,
                                 size_t *caller)
 {
+    size_t targetStart = 0;
+    if (target < vmaddr || target - vmaddr >= length ||
+        !KRWFindFunctionStart(code, length, (size_t)(target - vmaddr),
+                              &targetStart)) {
+        return false;
+    }
     bool found = false;
     size_t selected = 0;
     for (size_t offset = 0; offset + 4 <= length; offset += 4) {
@@ -454,8 +460,11 @@ static bool KRWFindUniqueCaller(const uint8_t *code, size_t length,
             continue;
         }
         size_t start = 0;
-        if (!KRWFindFunctionStart(code, length, offset, &start) ||
-            (found && start != selected)) return false;
+        if (!KRWFindFunctionStart(code, length, offset, &start)) return false;
+        // A function that calls its own entry (recursion) is not a second
+        // caller of the target.
+        if (start == targetStart) continue;
+        if (found && start != selected) return false;
         found = true;
         selected = start;
     }
