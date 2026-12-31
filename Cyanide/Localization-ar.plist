@@ -337,6 +337,36 @@
 		<string>أغلق jinsb إذا كان مفتوحًا، ثم نفّذ respring (أو أعد التشغيل) وافتح Cyanide من جديد. يترك jinsb معالجات استثناءات في SpringBoard.</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>نفّذ respring (أو أعد التشغيل)، ثم افتح Cyanide من جديد. تركت أداة تعديل أخرى معالجات استثناءات في SpringBoard.</string>
+		<key>Icon Layout Backup</key>
+		<string>نسخة احتياطية لترتيب الأيقونات</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>أعِد أيقوناتك إلى مكانها بعد respring أو إعادة التشغيل</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>يحفظ أماكن أيقوناتك: صفحات الشاشة الرئيسية والمجلدات والأدوات وDock. بعد تشغيل Cyanide مرة واحدة، يُعاد الحفظ في كل مرة تفتح فيها تطبيقًا أو تقفل الجهاز، حتى لو كان Cyanide مغلقًا.
+
+إذا تحركت أيقوناتك بعد respring أو إعادة التشغيل، فشغّل Cyanide قبل تطبيق أي شيء آخر. سيسألك هل تريد استعادة الترتيب المحفوظ أم الإبقاء على الحالي. ويُحتفظ أيضًا بالترتيب السابق للاستعادة لتتمكن من الرجوع إليه.
+
+يتوقف الحفظ عند respring أو إعادة التشغيل ويبدأ من جديد مع تشغيل Cyanide التالي.</string>
+		<key>Restore Icon Layout?</key>
+		<string>هل تريد استعادة ترتيب الأيقونات؟</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>هل تريد استبدال الترتيب المحفوظ؟</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>لدى Cyanide ترتيب أيقونات محفوظ. استعِده إذا تحركت أيقوناتك، أو أبقِ على الترتيب الحالي الذي سيحل محله.</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>توجد أدوات تعديل أخرى نشطة بالفعل، لذا لا يمكن استعادة الترتيب المحفوظ الآن. لاستعادته، نفّذ respring أولًا ثم شغّل Cyanide مرة أخرى.</string>
+		<key>Restore Saved Layout</key>
+		<string>استعادة المحفوظ</string>
+		<key>Keep Current Layout</key>
+		<string>الإبقاء على الحالي</string>
+		<key>Undo Last Restore</key>
+		<string>التراجع عن آخر استعادة</string>
+		<key>Save Current Layout</key>
+		<string>حفظ الحالي</string>
 		<key>Background opacity</key>
 		<string>عتامة الخلفية</string>
 		<key>Change Type</key>

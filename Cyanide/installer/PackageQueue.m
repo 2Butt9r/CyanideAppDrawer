@@ -486,8 +486,10 @@ static BOOL PackageShouldAutoQueueForApply(Package *package)
         });
         NSSet<NSString *> *onlyKeys = self.runOnlyKeys;
         self.runOnlyKeys = nil;
-        if (onlyKeys) settings_run_pending_actions_for_keys(onlyKeys);
-        else settings_run_pending_actions();
+        settings_ask_icon_layout_then(onlyKeys, ^{
+            if (onlyKeys) settings_run_pending_actions_for_keys(onlyKeys);
+            else settings_run_pending_actions();
+        });
         return;
     }
     self.runOnlyKeys = nil;

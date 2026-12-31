@@ -1963,6 +1963,36 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 		<string>如果 jinsb 已打开，请先关闭它，然后注销（或重启）并重新打开 Cyanide。jinsb 会在 SpringBoard 中留下异常处理程序。</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>请注销（或重启），然后重新打开 Cyanide。另一个插件工具在 SpringBoard 中留下了异常处理程序。</string>
+		<key>Icon Layout Backup</key>
+		<string>图标布局备份</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>注销或重启后找回图标位置</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>保存图标的位置：主屏幕页面、文件夹、小组件和程序坞。运行一次 Cyanide 后，每次打开 App 或锁定设备时都会重新保存，即使 Cyanide 已关闭。
+
+如果注销或重启后图标移位了，请先运行 Cyanide，再应用其他内容。它会询问是恢复已保存的布局还是保留当前布局。恢复之前的布局也会保留，方便你还原。
+
+注销或重启后停止保存，下次运行 Cyanide 时重新开始。</string>
+		<key>Restore Icon Layout?</key>
+		<string>要恢复图标布局吗？</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>要替换已保存的图标布局吗？</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>Cyanide 中有已保存的图标布局。如果图标移位了，可以恢复它；也可以保留当前布局，当前布局随后会替换它。</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>其他插件已在生效，因此现在无法恢复已保存的图标布局。如需恢复，请先注销，然后再次运行 Cyanide。</string>
+		<key>Restore Saved Layout</key>
+		<string>恢复已保存的布局</string>
+		<key>Keep Current Layout</key>
+		<string>保留当前布局</string>
+		<key>Undo Last Restore</key>
+		<string>撤销上次恢复</string>
+		<key>Save Current Layout</key>
+		<string>保存当前布局</string>
 		<key>Background opacity</key>
 		<string>背景不透明度</string>
 		<key>Change Type</key>

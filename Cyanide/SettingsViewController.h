@@ -156,6 +156,7 @@ extern NSString * const kSettingsCarrierAliasRules;
 extern NSString * const kSettingsCylinderEnabled;
 extern NSString * const kSettingsCylinderEffect;
 extern NSString * const kSettingsCircleIconsEnabled;
+extern NSString * const kSettingsIconLayoutBackupEnabled;
 extern NSString * const kSettingsCircleIconsRoundness;
 extern NSString * const kSettingsSwitcherAutoCloseBundles;
 // Launch Options: Installer toggles apply at once when kernel access is saved.
@@ -305,6 +306,10 @@ NSDictionary *settings_latest_changelog_entry(void);
 extern NSString * const kSettingsBatterySourceLog;
 void settings_run_actions(void);
 void settings_run_pending_actions(void);
+// Before a run the user started: if it includes Icon Layout Backup and there is
+// a saved layout from before, asks what to do with it, then calls `then`. A run
+// that wasn't asked about leaves the saved layout alone. Main thread.
+void settings_ask_icon_layout_then(NSSet<NSString *> *onlyKeys, void (^then)(void));
 // A pending-only run limited to these enabling keys: other enabled tweaks
 // are left alone even when they aren't marked applied in this session.
 void settings_run_pending_actions_for_keys(NSSet<NSString *> *keys);

@@ -67,6 +67,7 @@
 #import "tweaks/carrier_alias.h"
 #import "tweaks/cylinder.h"
 #import "tweaks/circleicons.h"
+#import "tweaks/icon_layout_backup.h"
 #import "CarrierAliasViewController.h"
 #import "CylinderEffectsViewController.h"
 #import "AppPickerViewController.h"
@@ -644,6 +645,10 @@ NSString * const kSettingsCarrierAliasRules = @"CarrierAliasRules";
 NSString * const kSettingsCylinderEnabled = @"CylinderEnabled";
 NSString * const kSettingsCylinderEffect = @"CylinderEffect";
 NSString * const kSettingsCircleIconsEnabled = @"CircleIconsEnabled";
+NSString * const kSettingsIconLayoutBackupEnabled = @"IconLayoutBackupEnabled";
+// What the files in SpringBoard's folder are known to hold (see icon_layout_backup.m).
+static NSString * const kSettingsIconLayoutSaved = @"IconLayoutBackupSaved";
+static NSString * const kSettingsIconLayoutCanUndo = @"IconLayoutBackupCanUndo";
 NSString * const kSettingsCircleIconsRoundness = @"CircleIconsRoundness";
 NSString * const kSettingsSwitcherAutoCloseBundles = @"SwitcherAutoCloseBundles";
 NSString * const kSettingsInstallRightAway = @"InstallRightAway";
@@ -1181,6 +1186,11 @@ static bool settings_stop_circleicons_registered(BOOL springboardWillDie)
     return springboardWillDie ? false : circleicons_stop_in_session();
 }
 
+static bool settings_stop_iconlayout_registered(BOOL springboardWillDie)
+{
+    return springboardWillDie ? false : iconlayout_stop_in_session();
+}
+
 // Bundle IDs from the setting: separated by commas, spaces or new lines.
 static NSArray<NSString *> *settings_autoclose_bundles(NSUserDefaults *d)
 {
@@ -1323,6 +1333,8 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         // BOTH NO: it runs in SpringBoard on its own.
         { kSettingsCylinderEnabled, "Cylinder", NULL, settings_stop_cylinder_registered, cylinder_forget_remote_state, NULL, NO, NO },
         { kSettingsCircleIconsEnabled, "Circle Icons", NULL, settings_stop_circleicons_registered, NULL, NULL, NO, NO },
+        // BOTH NO: an observer that lives in SpringBoard on its own.
+        { kSettingsIconLayoutBackupEnabled, "Icon Layout Backup", NULL, settings_stop_iconlayout_registered, NULL, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
         // BOTH NO: a theme is applied once and stays in SpringBoard on its own.
         { kSettingsThemerEnabled, "Themer", NULL, settings_stop_themer_registered, NULL, NULL, NO, NO },
@@ -1659,6 +1671,7 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsCarrierAliasEnabled,
             kSettingsCylinderEnabled,
             kSettingsCircleIconsEnabled,
+            kSettingsIconLayoutBackupEnabled,
             kSettingsSnowBoardLiteEnabled,
             kSettingsDSDisableAppLibrary,
             kSettingsDSDisableIconFlyIn,
@@ -4497,7 +4510,7 @@ void settings_destroy_springboard_remote_call(void)
     });
 }
 
-static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
+static bool settings_apply_sbc_locked(NSUserDefaults *d, BOOL moveIcons)
 {
     if (![d boolForKey:kSettingsSBCEnabled]) return false;
 
@@ -4508,11 +4521,116 @@ static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
                                          landscape ? (int)[d integerForKey:kSettingsSBCLandscapeCols] : 0,
                                          landscape ? (int)[d integerForKey:kSettingsSBCLandscapeRows] : 0,
                                          [d boolForKey:kSettingsSBCHideLabels],
-                                         [d boolForKey:kSettingsSBCArrangePages],
+                                         moveIcons && [d boolForKey:kSettingsSBCArrangePages],
                                          (int)[d integerForKey:kSettingsSBCFirstPageIcons],
                                          (int)[d integerForKey:kSettingsSBCOtherPageIcons],
-                                         [d boolForKey:kSettingsSBCAutoDockApp],
+                                         moveIcons && [d boolForKey:kSettingsSBCAutoDockApp],
                                          [d stringForKey:kSettingsSBCDockAppBundleID].UTF8String);
+}
+
+static bool settings_apply_sbc_from_defaults_locked(NSUserDefaults *d)
+{
+    return settings_apply_sbc_locked(d, YES);
+}
+
+#pragma mark - Icon Layout Backup
+
+typedef NS_ENUM(NSInteger, SettingsIconLayoutMode) {
+    SettingsIconLayoutUnanswered = 0,   // there is a saved layout: leave it alone
+    SettingsIconLayoutSave,
+    SettingsIconLayoutRestore,
+    SettingsIconLayoutUndo,
+};
+
+// The answer to settings_ask_icon_layout_then, for the next run.
+static volatile NSInteger g_icon_layout_answer = SettingsIconLayoutUnanswered;
+
+// A restore builds the home screen anew and would undo these.
+static BOOL settings_other_springboard_oneshot_applied(void)
+{
+    for (NSString *key in settings_springboard_oneshot_keys()) {
+        if ([key isEqualToString:kSettingsIconLayoutBackupEnabled]) continue;
+        if (settings_tweak_is_applied(key)) return YES;
+    }
+    return NO;
+}
+
+// The saved layout is from an earlier SpringBoard, or from before the tweak was
+// turned off: saving now would replace it.
+static BOOL settings_icon_layout_needs_answer(NSUserDefaults *d)
+{
+    return [d boolForKey:kSettingsIconLayoutSaved] && !settings_tweak_is_applied(kSettingsIconLayoutBackupEnabled);
+}
+
+static SettingsIconLayoutMode settings_icon_layout_mode(NSUserDefaults *d)
+{
+    if (!settings_icon_layout_needs_answer(d)) return SettingsIconLayoutSave;
+    SettingsIconLayoutMode answer = (SettingsIconLayoutMode)g_icon_layout_answer;
+    BOOL restores = answer == SettingsIconLayoutRestore || answer == SettingsIconLayoutUndo;
+    // Something was applied since the question.
+    return restores && settings_other_springboard_oneshot_applied() ? SettingsIconLayoutUnanswered : answer;
+}
+
+void settings_ask_icon_layout_then(NSSet<NSString *> *onlyKeys, void (^then)(void))
+{
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    g_icon_layout_answer = SettingsIconLayoutUnanswered;
+    BOOL inRun = [d boolForKey:kSettingsIconLayoutBackupEnabled] &&
+                 !ios27_unavailable_key(kSettingsIconLayoutBackupEnabled) &&
+                 (!onlyKeys || [onlyKeys containsObject:kSettingsIconLayoutBackupEnabled]);
+    UIViewController *host = inRun && settings_device_supported() && settings_icon_layout_needs_answer(d)
+        ? settings_active_presenter(nil) : nil;
+    if (!host) { then(); return; }
+
+    BOOL canRestore = !settings_other_springboard_oneshot_applied();
+    UIAlertController *ac = [UIAlertController
+        alertControllerWithTitle:canRestore ? @"Restore Icon Layout?" : @"Replace Saved Icon Layout?"
+                         message:canRestore
+            ? @"Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it."
+            : @"Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again."
+                  preferredStyle:UIAlertControllerStyleAlert];
+    void (^add)(NSString *, UIAlertActionStyle, SettingsIconLayoutMode) =
+        ^(NSString *title, UIAlertActionStyle style, SettingsIconLayoutMode mode) {
+        [ac addAction:[UIAlertAction actionWithTitle:title style:style handler:^(UIAlertAction *action) {
+            (void)action;
+            g_icon_layout_answer = mode;
+            then();
+        }]];
+    };
+    if (canRestore) {
+        add(@"Restore Saved Layout", UIAlertActionStyleDefault, SettingsIconLayoutRestore);
+        add(@"Keep Current Layout", UIAlertActionStyleDefault, SettingsIconLayoutSave);
+        if ([d boolForKey:kSettingsIconLayoutCanUndo])
+            add(@"Undo Last Restore", UIAlertActionStyleDefault, SettingsIconLayoutUndo);
+    } else {
+        add(@"Save Current Layout", UIAlertActionStyleDefault, SettingsIconLayoutSave);
+    }
+    add(@"Not Now", UIAlertActionStyleCancel, SettingsIconLayoutUnanswered);
+    [host presentViewController:ac animated:YES completion:nil];
+}
+
+// Before everything else that changes the home screen, except the grid: the
+// new pages take it, and with a smaller one icons would move to other pages.
+static bool settings_restore_icon_layout_locked(NSUserDefaults *d, SettingsIconLayoutMode mode)
+{
+    g_icon_layout_answer = SettingsIconLayoutUnanswered;   // once
+    if ([d boolForKey:kSettingsSBCEnabled] && !settings_apply_sbc_locked(d, NO)) {
+        log_user("[ICONS] The home screen grid could not be set, so the icon layout was not restored.\n");
+        return false;
+    }
+    bool ok = iconlayout_restore_in_session(mode == SettingsIconLayoutUndo);
+    if (ok) [d setBool:YES forKey:kSettingsIconLayoutCanUndo];
+    return ok;
+}
+
+// After everything that moves icons.
+static bool settings_save_icon_layout_locked(NSUserDefaults *d)
+{
+    g_icon_layout_answer = SettingsIconLayoutUnanswered;
+    bool ok = iconlayout_save_and_watch_in_session();
+    if (ok) [d setBool:YES forKey:kSettingsIconLayoutSaved];
+    settings_mark_tweak_applied(kSettingsIconLayoutBackupEnabled, ok && [d boolForKey:kSettingsIconLayoutBackupEnabled]);
+    return ok;
 }
 
 static NSString *settings_nicebar_key(NSString *prefix, NSInteger slot)
@@ -10055,6 +10173,21 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
+    if ([key isEqualToString:kSettingsIconLayoutBackupEnabled]) {
+        // Turned on, it waits for a run: that is where the question is asked.
+        settings_mark_tweak_applied(key, NO);
+        settings_notify_package_queue_changed_async();
+        if ([d boolForKey:key] || !g_springboard_rc_ready) return;
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready ||
+                    [d boolForKey:kSettingsIconLayoutBackupEnabled]) return;
+                iconlayout_stop_in_session();
+            }
+        });
+        return;
+    }
+
     if (settings_key_is_carrieralias(key)) {
         if ([d boolForKey:kSettingsCarrierAliasEnabled] && g_springboard_rc_ready) {
             dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10611,6 +10744,7 @@ void settings_register_defaults(void)
         kSettingsCarrierAliasRules: @[],
         kSettingsCylinderEnabled: @NO,
         kSettingsCircleIconsEnabled: @NO,
+        kSettingsIconLayoutBackupEnabled: @NO,
         kSettingsCircleIconsRoundness: @(CIRCLE_ICONS_ROUNDNESS_MAX),
         kSettingsCylinderEffect: @"Cube",
         kSettingsSwitcherAutoCloseBundles: @"",
@@ -10857,6 +10991,11 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runCarrierAlias = settings_enabled_tweak_should_run(d, kSettingsCarrierAliasEnabled, springBoardPendingOnly);
             BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
             BOOL runCircleIcons = settings_enabled_tweak_should_run(d, kSettingsCircleIconsEnabled, springBoardPendingOnly);
+            BOOL runIconLayout = settings_enabled_tweak_should_run(d, kSettingsIconLayoutBackupEnabled, springBoardPendingOnly);
+            SettingsIconLayoutMode iconLayoutMode = runIconLayout ? settings_icon_layout_mode(d) : SettingsIconLayoutUnanswered;
+            BOOL restoreIconLayout = iconLayoutMode == SettingsIconLayoutRestore || iconLayoutMode == SettingsIconLayoutUndo;
+            // The restored pages need the grid, also in a run for this tweak alone.
+            if (restoreIconLayout && [d boolForKey:kSettingsSBCEnabled]) runSBC = YES;
             BOOL runThemer = settings_enabled_tweak_should_run(d, kSettingsThemerEnabled, springBoardPendingOnly);
             BOOL runSnowBoardLite = settings_enabled_tweak_should_run(d, kSettingsSnowBoardLiteEnabled, springBoardPendingOnly);
             BOOL runLiveWP = settings_enabled_tweak_should_run(d, kSettingsLiveWPEnabled, springBoardPendingOnly);
@@ -10891,7 +11030,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
             if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
                 runPowercuff = NO;   // a full run; it's still in effect
@@ -10937,6 +11076,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCarrierAlias) total++;
             if (runCylinder) total++;
             if (runCircleIcons) total++;
+            if (runIconLayout) total++;
+            if (restoreIconLayout) total++;
             if (runStageStrip) total++;
             if (runFastLockXLite) total++;
             if (runQuickLoader) total++;
@@ -10962,6 +11103,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCarrierAlias) [enabledTweaks addObject:@"carrier-alias"];
             if (runCylinder) [enabledTweaks addObject:@"cylinder"];
             if (runCircleIcons) [enabledTweaks addObject:@"circle icons"];
+            if (runIconLayout) [enabledTweaks addObject:restoreIconLayout ? @"icon-layout-restore" : @"icon-layout-backup"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
             if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
@@ -11563,6 +11705,19 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         runCompletionMessage = sessionLost;
                         return;
                     }
+                    // First: SpringBoard builds the home screen anew for it.
+                    BOOL iconLayoutFailed = NO;
+                    if (restoreIconLayout) {
+                        settings_progress(&step, total, "Restoring the icon layout");
+                        iconLayoutFailed = !settings_restore_icon_layout_locked(d, iconLayoutMode);
+                        printf("[SETTINGS] Icon layout restore mode=%ld result=%d\n", (long)iconLayoutMode, !iconLayoutFailed);
+                        if (iconLayoutFailed) [runWarnings addObject:@"Icon Layout Backup"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
                     if (runDarkTweaks) {
                         settings_progress(&step, total, "Applying SpringBoard Tweaks");
                         NSSet<NSString *> *darkOnlyKeys = springBoardPendingOnly ? settings_run_only_keys() : nil;
@@ -12112,6 +12267,28 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     } else if ((runSBC || runLayoutExtras || restoreLayoutExtras) &&
                                !settings_refit_cylinder(d)) {
                         [runWarnings addObject:@"Cylinder"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runIconLayout) {
+                        settings_progress(&step, total, "Saving the icon layout");
+                        // Cyanide was reinstalled: it doesn't know its own file.
+                        if (iconLayoutMode == SettingsIconLayoutSave && ![d boolForKey:kSettingsIconLayoutSaved] &&
+                            iconlayout_has_backup_in_session()) {
+                            [d setBool:YES forKey:kSettingsIconLayoutSaved];
+                            iconLayoutMode = SettingsIconLayoutUnanswered;
+                        }
+                        if (iconLayoutFailed) {
+                            // What is saved is still the layout to restore.
+                        } else if (iconLayoutMode == SettingsIconLayoutUnanswered) {
+                            log_user("[ICONS] There is a saved icon layout from before. It is kept, and nothing is saved over it. "
+                                     "To restore it, respring and then run Cyanide from the queue.\n");
+                        } else if (!settings_save_icon_layout_locked(d)) {
+                            [runWarnings addObject:@"Icon Layout Backup"];
+                        }
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {

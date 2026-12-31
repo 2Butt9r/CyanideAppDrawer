@@ -99,6 +99,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | **Carrier Alias** | Your own names for your carriers, on one or two lines; only the label changes |
 | **Cylinder** | All 62 of Cylinder's page effects and nine more, played as you swipe between home screen pages |
 | **Circle Icons** | Round app and folder icons on the home screen and in the Dock, from slightly rounder to a full circle |
+| **Icon Layout Backup** | Save where your icons are each time you open an app or lock the device, and bring them back after a respring or restart |
 | **Hide New App Dots** | No blue dot next to new or updated apps |
 | **Hide Dock Background** | No glass or blur behind the Dock icons |
 | **Hide Page Dots** | No page dots on the Home Screen; the Search button stays |

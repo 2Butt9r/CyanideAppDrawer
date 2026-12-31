@@ -337,6 +337,36 @@
 		<string>jinsbが開いている場合は閉じ、respring(または再起動)してからCyanideを開き直してください。jinsbはSpringBoardに例外ハンドラを残します。</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>respring(または再起動)してからCyanideを開き直してください。別のTweakツールがSpringBoardに例外ハンドラを残しています。</string>
+		<key>Icon Layout Backup</key>
+		<string>アイコン配置のバックアップ</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>respringや再起動の後にアイコンを元の位置へ</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>ホーム画面のページ、フォルダ、ウィジェット、Dockのアイコンの位置を保存します。Cyanideを一度実行すると、Cyanideを閉じていても、アプリを開くかデバイスをロックするたびに保存し直します。
+
+respringや再起動の後にアイコンが動いていたら、ほかのものを適用する前にCyanideを実行してください。保存した配置を復元するか、現在の配置を維持するかを確認します。復元前の配置も残るので、元に戻せます。
+
+保存はrespringや再起動で止まり、次にCyanideを実行すると再開します。</string>
+		<key>Restore Icon Layout?</key>
+		<string>アイコンの配置を復元しますか？</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>保存した配置を置き換えますか？</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>Cyanideに保存したアイコンの配置があります。アイコンが動いている場合は復元してください。現在の配置を維持すると、保存した配置は置き換えられます。</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>ほかのTweakがすでに有効なため、今は保存した配置を復元できません。復元するには、先にrespringしてからCyanideをもう一度実行してください。</string>
+		<key>Restore Saved Layout</key>
+		<string>保存した配置を復元</string>
+		<key>Keep Current Layout</key>
+		<string>現在の配置を維持</string>
+		<key>Undo Last Restore</key>
+		<string>前回の復元を取り消す</string>
+		<key>Save Current Layout</key>
+		<string>現在の配置を保存</string>
 		<key>Background opacity</key>
 		<string>背景の不透明度</string>
 		<key>Change Type</key>

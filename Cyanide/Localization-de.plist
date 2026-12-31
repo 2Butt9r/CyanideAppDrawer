@@ -337,6 +337,36 @@
 		<string>Schließe jinsb, falls es geöffnet ist. Führe dann einen Respring (oder Neustart) aus und öffne Cyanide erneut. jinsb lässt Exception-Handler in SpringBoard zurück.</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>Führe einen Respring (oder Neustart) aus und öffne Cyanide erneut. Ein anderes Tweak-Tool hat Exception-Handler in SpringBoard zurückgelassen.</string>
+		<key>Icon Layout Backup</key>
+		<string>Backup der Symbolanordnung</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>Symbole nach einem Respring oder Neustart zurückholen</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>Sichert, wo deine Symbole liegen: Home-Bildschirm-Seiten, Ordner, Widgets und das Dock. Nach einem Cyanide-Lauf wird bei jedem Öffnen einer App und jedem Sperren des Geräts erneut gesichert, auch wenn Cyanide geschlossen ist.
+
+Haben sich deine Symbole nach einem Respring oder Neustart verschoben, führe Cyanide aus, bevor du etwas anderes anwendest. Es fragt, ob die gesicherte Anordnung wiederhergestellt oder die aktuelle behalten werden soll. Auch die Anordnung von vor einer Wiederherstellung bleibt erhalten, sodass du zu ihr zurückkehren kannst.
+
+Das Sichern endet mit einem Respring oder Neustart und beginnt mit dem nächsten Cyanide-Lauf wieder.</string>
+		<key>Restore Icon Layout?</key>
+		<string>Symbolanordnung wiederherstellen?</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>Gesicherte Symbolanordnung ersetzen?</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>Cyanide hat eine gesicherte Symbolanordnung. Stelle sie wieder her, wenn sich deine Symbole verschoben haben, oder behalte die aktuelle, die sie dann ersetzt.</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>Andere Tweaks sind bereits aktiv, daher kann die gesicherte Symbolanordnung jetzt nicht wiederhergestellt werden. Führe dafür zuerst einen Respring aus und starte Cyanide dann erneut.</string>
+		<key>Restore Saved Layout</key>
+		<string>Gesicherte wiederherstellen</string>
+		<key>Keep Current Layout</key>
+		<string>Aktuelle behalten</string>
+		<key>Undo Last Restore</key>
+		<string>Letzte Wiederherstellung rückgängig</string>
+		<key>Save Current Layout</key>
+		<string>Aktuelle sichern</string>
 		<key>Background opacity</key>
 		<string>Hintergrunddeckkraft</string>
 		<key>Change Type</key>

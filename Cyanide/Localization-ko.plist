@@ -337,6 +337,36 @@
 		<string>jinsb가 열려 있으면 닫고 respring(또는 재시동)한 다음 Cyanide를 다시 여세요. jinsb는 SpringBoard에 예외 핸들러를 남깁니다.</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>respring(또는 재시동)한 다음 Cyanide를 다시 여세요. 다른 트윅 도구가 SpringBoard에 예외 핸들러를 남겼습니다.</string>
+		<key>Icon Layout Backup</key>
+		<string>아이콘 배치 백업</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>respring이나 재시동 후 아이콘을 제자리로</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>홈 화면 페이지, 폴더, 위젯, Dock의 아이콘 위치를 저장합니다. Cyanide를 한 번 실행하면 Cyanide를 닫아도 앱을 열거나 기기를 잠글 때마다 다시 저장합니다.
+
+respring이나 재시동 후 아이콘이 옮겨졌다면 다른 것을 적용하기 전에 Cyanide를 실행하세요. 저장된 배치를 복원할지 현재 배치를 유지할지 묻습니다. 복원하기 전의 배치도 보관되므로 되돌릴 수 있습니다.
+
+저장은 respring이나 재시동으로 중단되고 다음에 Cyanide를 실행하면 다시 시작됩니다.</string>
+		<key>Restore Icon Layout?</key>
+		<string>아이콘 배치를 복원할까요?</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>저장된 아이콘 배치를 대체할까요?</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>Cyanide에 저장된 아이콘 배치가 있습니다. 아이콘이 옮겨졌다면 복원하세요. 현재 배치를 유지하면 저장된 배치가 대체됩니다.</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>다른 트윅이 이미 활성화되어 있어 지금은 저장된 배치를 복원할 수 없습니다. 복원하려면 먼저 respring한 다음 Cyanide를 다시 실행하세요.</string>
+		<key>Restore Saved Layout</key>
+		<string>저장된 배치 복원</string>
+		<key>Keep Current Layout</key>
+		<string>현재 배치 유지</string>
+		<key>Undo Last Restore</key>
+		<string>마지막 복원 취소</string>
+		<key>Save Current Layout</key>
+		<string>현재 배치 저장</string>
 		<key>Background opacity</key>
 		<string>배경 불투명도</string>
 		<key>Change Type</key>

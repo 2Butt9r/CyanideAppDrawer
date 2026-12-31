@@ -337,6 +337,36 @@
 		<string>Açıksa jinsb'yi kapatın, respring yapın (veya yeniden başlatın) ve Cyanide'ı yeniden açın. jinsb, SpringBoard'da istisna işleyicileri bırakır.</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>Respring yapın (veya yeniden başlatın) ve Cyanide'ı yeniden açın. Başka bir tweak aracı SpringBoard'da istisna işleyicileri bırakmış.</string>
+		<key>Icon Layout Backup</key>
+		<string>Simge Düzeni Yedeği</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>Respring veya yeniden başlatma sonrası simgelerinizi geri getirin</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>Simgelerinizin yerini kaydeder: ana ekran sayfaları, klasörler, araç takımları ve Dock. Bir Cyanide çalıştırmasından sonra, Cyanide kapalıyken bile her uygulama açtığınızda veya aygıtı kilitlediğinizde yeniden kaydeder.
+
+Respring veya yeniden başlatma sonrası simgeleriniz yer değiştirdiyse başka bir şey uygulamadan önce Cyanide'ı çalıştırın. Kayıtlı düzenin geri yüklenmesini mi yoksa geçerli düzenin korunmasını mı istediğinizi sorar. Geri yüklemeden önceki düzen de saklanır, böylece ona dönebilirsiniz.
+
+Kaydetme, respring veya yeniden başlatmayla durur ve bir sonraki Cyanide çalıştırmasıyla yeniden başlar.</string>
+		<key>Restore Icon Layout?</key>
+		<string>Simge Düzeni Geri Yüklensin mi?</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>Kayıtlı Simge Düzeni Değiştirilsin mi?</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>Cyanide'da kayıtlı bir simge düzeni var. Simgeleriniz yer değiştirdiyse geri yükleyin veya geçerli düzeni koruyun; bu durumda kayıtlı olanın yerini alır.</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>Başka tweak'ler zaten etkin olduğundan kayıtlı simge düzeni şu anda geri yüklenemez. Geri yüklemek için önce respring yapın, ardından Cyanide'ı yeniden çalıştırın.</string>
+		<key>Restore Saved Layout</key>
+		<string>Kayıtlı Düzeni Geri Yükle</string>
+		<key>Keep Current Layout</key>
+		<string>Geçerli Düzeni Koru</string>
+		<key>Undo Last Restore</key>
+		<string>Son Geri Yüklemeyi Geri Al</string>
+		<key>Save Current Layout</key>
+		<string>Geçerli Düzeni Kaydet</string>
 		<key>Background opacity</key>
 		<string>Arka plan opaklığı</string>
 		<key>Change Type</key>

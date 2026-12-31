@@ -337,6 +337,36 @@
 		<string>Feche o jinsb se estiver aberto, faça um respring (ou reinicie) e abra o Cyanide novamente. O jinsb deixa manipuladores de exceção no SpringBoard.</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>Faça um respring (ou reinicie) e abra o Cyanide novamente. Outra ferramenta de tweaks deixou manipuladores de exceção no SpringBoard.</string>
+		<key>Icon Layout Backup</key>
+		<string>Backup do layout dos ícones</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>Recupere seus ícones após um respring ou reinício</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>Salva onde estão seus ícones: páginas da Tela de Início, pastas, widgets e o Dock. Após uma execução do Cyanide, salva de novo sempre que você abre um app ou bloqueia o dispositivo, mesmo com o Cyanide fechado.
+
+Se os ícones mudaram de lugar após um respring ou reinício, execute o Cyanide antes de aplicar qualquer outra coisa. Ele pergunta se deve restaurar o layout salvo ou manter o atual. O layout anterior a uma restauração também é guardado, para que você possa voltar a ele.
+
+O salvamento para com um respring ou reinício e recomeça na próxima execução do Cyanide.</string>
+		<key>Restore Icon Layout?</key>
+		<string>Restaurar o layout dos ícones?</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>Substituir o layout salvo?</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>O Cyanide tem um layout de ícones salvo. Restaure-o se os ícones mudaram de lugar ou mantenha o atual, que então o substitui.</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>Outros tweaks já estão ativos, então o layout salvo não pode ser restaurado agora. Para restaurá-lo, faça primeiro um respring e execute o Cyanide novamente.</string>
+		<key>Restore Saved Layout</key>
+		<string>Restaurar o salvo</string>
+		<key>Keep Current Layout</key>
+		<string>Manter o atual</string>
+		<key>Undo Last Restore</key>
+		<string>Desfazer a última restauração</string>
+		<key>Save Current Layout</key>
+		<string>Salvar o atual</string>
 		<key>Background opacity</key>
 		<string>Opacidade do fundo</string>
 		<key>Change Type</key>

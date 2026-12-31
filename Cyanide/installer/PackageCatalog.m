@@ -440,6 +440,18 @@ static const NSInteger kSecCircleIcons      = SectionCircleIcons;
                                           isNew:YES];
         circleIcons.settingsSection = kSecCircleIcons;
 
+        Package *iconLayoutBackup = [[Package alloc] initWithIdentifier:@"com.darksword.icon-layout-backup"
+                                           name:@"Icon Layout Backup"
+                               shortDescription:@"Bring your icons back after a respring or restart"
+                                longDescription:@"Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.\n\nIf your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.\n\nSaving stops with a respring or restart and starts again with the next Cyanide run."
+                                        version:@"1.0"
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"square.grid.3x3.square"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsIconLayoutBackupEnabled
+                                          isNew:YES];
+
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.darksword.quickloader"
                                            name:@"QuickLoader"
                                shortDescription:@"Executes custom .js code"
@@ -626,6 +638,7 @@ static const NSInteger kSecCircleIcons      = SectionCircleIcons;
             carrierAlias,
             cylinder,
             circleIcons,
+            iconLayoutBackup,
             autoClose,
             carPlayWithoutSiri,
             quickLoader,

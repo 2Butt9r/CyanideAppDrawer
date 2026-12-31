@@ -337,6 +337,36 @@
 		<string>Закройте jinsb, если он открыт, выполните respring (или перезагрузку) и снова откройте Cyanide. jinsb оставляет в SpringBoard обработчики исключений.</string>
 		<key>Respring (or reboot), then reopen Cyanide. Another tweak tool left SpringBoard exception handlers behind.</key>
 		<string>Выполните respring (или перезагрузку) и снова откройте Cyanide. Другой инструмент оставил в SpringBoard обработчики исключений.</string>
+		<key>Icon Layout Backup</key>
+		<string>Резервная копия расположения значков</string>
+		<key>Bring your icons back after a respring or restart</key>
+		<string>Верните значки на место после respring или перезагрузки</string>
+		<key>Saves where your icons are: home screen pages, folders, widgets and the Dock. After one Cyanide run it saves again each time you open an app or lock the device, even with Cyanide closed.
+
+If your icons have moved after a respring or restart, run Cyanide before you apply anything else. It asks whether to restore the saved layout or keep the current one. The layout from before a restore is kept too, so you can go back to it.
+
+Saving stops with a respring or restart and starts again with the next Cyanide run.</key>
+		<string>Сохраняет расположение значков: страницы экрана «Домой», папки, виджеты и Dock. После одного запуска Cyanide сохранение повторяется при каждом открытии приложения или блокировке устройства, даже если Cyanide закрыт.
+
+Если после respring или перезагрузки значки сместились, запустите Cyanide, прежде чем применять что-либо ещё. Он спросит, восстановить сохранённое расположение или оставить текущее. Расположение до восстановления тоже сохраняется, и к нему можно вернуться.
+
+Сохранение прекращается после respring или перезагрузки и возобновляется при следующем запуске Cyanide.</string>
+		<key>Restore Icon Layout?</key>
+		<string>Восстановить расположение значков?</string>
+		<key>Replace Saved Icon Layout?</key>
+		<string>Заменить сохранённое расположение?</string>
+		<key>Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it.</key>
+		<string>В Cyanide есть сохранённое расположение значков. Восстановите его, если значки сместились, или оставьте текущее — тогда оно заменит сохранённое.</string>
+		<key>Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again.</key>
+		<string>Другие твики уже активны, поэтому сейчас восстановить сохранённое расположение нельзя. Чтобы восстановить его, сначала выполните respring, а затем снова запустите Cyanide.</string>
+		<key>Restore Saved Layout</key>
+		<string>Восстановить сохранённое</string>
+		<key>Keep Current Layout</key>
+		<string>Оставить текущее</string>
+		<key>Undo Last Restore</key>
+		<string>Отменить последнее восстановление</string>
+		<key>Save Current Layout</key>
+		<string>Сохранить текущее</string>
 		<key>Background opacity</key>
 		<string>Непрозрачность фона</string>
 		<key>Change Type</key>
