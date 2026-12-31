@@ -1072,6 +1072,11 @@ static const char *kAppDrawerJS =
     "//   adTiles         NSArray of tile UIControls, index-aligned with adData\n"
     "//   adMarkers       NSArray of pin-marker UIViews, index-aligned\n"
     "//   adSpotlightView UIView   SBHomeScreenSpotlightViewController's view\n"
+    "//   adSpotlightHostView UIView SBSpotlightPresentableViewController's view\n"
+    "//                            (may be undefined)\n"
+    "// The drawer itself is hosted on SBHomeScreenViewController's view\n"
+    "// (v2 fix: hosting inside the spotlight content view meant the drawer\n"
+    "// inherited that view's invisibility and never appeared on device).\n"
     "//   adSpotlightVC   SBSpotlightPresentableViewController (candidate\n"
     "//                   presented-state properties, only existing ones exported)\n"
     "//   adHomeVC        SBHomeScreenViewController (presentedViewController)\n"
@@ -1113,7 +1118,7 @@ static const char *kAppDrawerJS =
     "var AD_SEED_BASE = 1000000000000;\n"
     "\n"
     "var adApps = [];\n"
-    "var adLayoutCfg = { cols: 5, tileW: 72, tileH: 88, headerH: 56, width: 360 };\n"
+    "var adLayoutCfg = { cols: 5, tileW: 72, tileH: 88, headerH: 56, width: 360, height: 780 };\n"
     "var adState = { pinned: [], lastUsed: {} };\n"
     "var adQuery = '';\n"
     "var adWasPresented = false;\n"
@@ -1122,6 +1127,8 @@ static const char *kAppDrawerJS =
     "var adLastPinBid = '';\n"
     "var adLastPinMs = 0;\n"
     "var adDebugWritten = '';\n"
+    "var adTickCount = 0;\n"
+    "var adBaselineWindows = -1;\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
     "  try {\n"
@@ -1233,14 +1240,69 @@ static const char *kAppDrawerJS =
     "  } catch (e) {}\n"
     "}\n"
     "\n"
-    "// Spotlight-presented detection. The exact presented-state property on\n"
-    "// SBSpotlightPresentableViewController is not yet confirmed on device, so\n"
-    "// appdrawer.m exports every candidate that exists and we accept any of\n"
-    "// them, falling back to the spotlight view being in a window, unhidden\n"
-    "// and opaque. Transitions are logged to defaults (AD_DEBUG_KEY) so the\n"
-    "// next Cyanide Run can report which signal actually fired.\n"
+    "// Spotlight-presented detection (v2, after the 2026-12-31 device run\n"
+    "// where pull-down did nothing): the v1 signal (spotlight content view\n"
+    "// in-window / unhidden / alpha) never flipped on iOS 27, or the drawer\n"
+    "// hosted inside that view stayed invisible with it. Now the drawer is\n"
+    "// hosted on the home view and detection accepts any of:\n"
+    "//   1. candidate presented-state properties on the presentable VC,\n"
+    "//   2. homeVC.presentedViewController,\n"
+    "//   3. effective visibility of the spotlight content/host view: walk\n"
+    "//      the superview chain multiplying alpha, any hidden ancestor or\n"
+    "//      no window means not visible, AND its bounds converted to window\n"
+    "//      coordinates land on screen,\n"
+    "//   4. a new window appeared over the baseline captured at install\n"
+    "//      (the keyboard window) while SpringBoard is frontmost.\n"
+    "// Signals + a tick heartbeat are logged to defaults (AD_DEBUG_KEY) so\n"
+    "// the next Cyanide Run can report whether the tick is alive and which\n"
+    "// signal fired.\n"
+    "function adEffectiveVisibility(view) {\n"
+    "  var alpha = 1;\n"
+    "  var node = view;\n"
+    "  var depth = 0;\n"
+    "  while (node && depth < 16) {\n"
+    "    try {\n"
+    "      if (node.hidden) return { visible: false, alpha: 0, inWindow: false };\n"
+    "      var a = node.alpha;\n"
+    "      if (typeof a === 'number') alpha *= a;\n"
+    "    } catch (e) { break; }\n"
+    "    var parent = null;\n"
+    "    try { parent = node.superview; } catch (e) {}\n"
+    "    if (!parent) break;\n"
+    "    node = parent;\n"
+    "    depth++;\n"
+    "  }\n"
+    "  var inWindow = false;\n"
+    "  try { inWindow = !!view.window; } catch (e) {}\n"
+    "  return { visible: inWindow && alpha > 0.05, alpha: alpha,\n"
+    "           inWindow: inWindow };\n"
+    "}\n"
+    "\n"
+    "function adFrameOnScreen(view) {\n"
+    "  try {\n"
+    "    var r = view.convertRectToView(view.bounds, null);\n"
+    "    if (!r || !(r.width > 50) || !(r.height > 50)) return null;\n"
+    "    var cx = r.x + r.width / 2;\n"
+    "    var cy = r.y + r.height / 2;\n"
+    "    var on = cx > 0 && cx < adLayoutCfg.width &&\n"
+    "             cy > 0 && cy < adLayoutCfg.height;\n"
+    "    return { on: on, x: Math.round(r.x), y: Math.round(r.y),\n"
+    "             w: Math.round(r.width), h: Math.round(r.height) };\n"
+    "  } catch (e) {\n"
+    "    return null;\n"
+    "  }\n"
+    "}\n"
+    "\n"
+    "function adWindowCount() {\n"
+    "  try {\n"
+    "    var w = adApp.windows;\n"
+    "    if (w && typeof w.length === 'number') return w.length;\n"
+    "  } catch (e) {}\n"
+    "  return -1;\n"
+    "}\n"
+    "\n"
     "function adSpotlightPresented() {\n"
-    "  var signals = {};\n"
+    "  var signals = { tick: adTickCount };\n"
     "  var presented = false;\n"
     "  var candidates = ['isPresented', 'isSpotlightPresented',\n"
     "                    'spotlightPresented', 'isVisible'];\n"
@@ -1255,27 +1317,44 @@ static const char *kAppDrawerJS =
     "      } catch (e) {}\n"
     "    }\n"
     "  }\n"
-    "  if (!presented && typeof adHomeVC !== 'undefined' && adHomeVC) {\n"
+    "  if (typeof adHomeVC !== 'undefined' && adHomeVC) {\n"
     "    try {\n"
     "      var pvc = adHomeVC.presentedViewController;\n"
     "      signals.presentedViewController = !!pvc;\n"
     "      if (pvc) presented = true;\n"
     "    } catch (e) {}\n"
     "  }\n"
-    "  if (!presented && typeof adSpotlightView !== 'undefined' && adSpotlightView) {\n"
-    "    try {\n"
-    "      var inWindow = !!adSpotlightView.window;\n"
-    "      var hidden = !!adSpotlightView.hidden;\n"
-    "      var alpha = adSpotlightView.alpha;\n"
-    "      signals.viewInWindow = inWindow;\n"
-    "      signals.viewHidden = hidden;\n"
-    "      signals.viewAlpha = alpha;\n"
-    "      if (inWindow && !hidden && alpha > 0.05) presented = true;\n"
-    "    } catch (e) {}\n"
+    "  var views = [];\n"
+    "  if (typeof adSpotlightView !== 'undefined' && adSpotlightView) {\n"
+    "    views.push(['content', adSpotlightView]);\n"
+    "  }\n"
+    "  if (typeof adSpotlightHostView !== 'undefined' && adSpotlightHostView) {\n"
+    "    views.push(['host', adSpotlightHostView]);\n"
+    "  }\n"
+    "  for (var j = 0; j < views.length; j++) {\n"
+    "    var eff = adEffectiveVisibility(views[j][1]);\n"
+    "    var frame = adFrameOnScreen(views[j][1]);\n"
+    "    signals[views[j][0] + 'Alpha'] = Math.round(eff.alpha * 100) / 100;\n"
+    "    signals[views[j][0] + 'InWindow'] = eff.inWindow;\n"
+    "    signals[views[j][0] + 'Frame'] = frame;\n"
+    "    if (eff.visible && frame && frame.on) presented = true;\n"
+    "  }\n"
+    "  var windows = adWindowCount();\n"
+    "  signals.windows = windows;\n"
+    "  signals.baselineWindows = adBaselineWindows;\n"
+    "  signals.front = adLastFrontBid;\n"
+    "  if (windows >= 0 && adBaselineWindows >= 0 &&\n"
+    "      windows > adBaselineWindows &&\n"
+    "      (adLastFrontBid === '' ||\n"
+    "       adLastFrontBid === 'com.apple.springboard')) {\n"
+    "    signals.keyboardWindow = true;\n"
+    "    presented = true;\n"
     "  }\n"
     "  signals.presented = presented;\n"
     "  var debug = JSON.stringify(signals);\n"
-    "  if (debug !== adDebugWritten) {\n"
+    "  // Write on change, plus a heartbeat every 8 ticks (~2 s) so a later\n"
+    "  // Run can prove the resident tick is alive after Cyanide closes.\n"
+    "  if (debug !== adDebugWritten || adTickCount % 8 === 0) {\n"
     "    adDebugWritten = debug;\n"
     "    try {\n"
     "      adDefaults.setObjectForKey(debug, AD_DEBUG_KEY);\n"
@@ -1363,6 +1442,7 @@ static const char *kAppDrawerJS =
     "}\n"
     "\n"
     "function adTick() {\n"
+    "  adTickCount++;\n"
     "  adHandleCommand();\n"
     "  adObserveFrontmost();\n"
     "  var presented = adSpotlightPresented();\n"
@@ -1375,11 +1455,17 @@ static const char *kAppDrawerJS =
     "    return 'hidden';\n"
     "  }\n"
     "  if (adSuppressed) return 'suppressed';\n"
+    "  // Spotlight may bring its own view forward on presentation; keep the\n"
+    "  // drawer on top of the home view hierarchy while presented.\n"
+    "  try {\n"
+    "    var parent = adDrawer.superview;\n"
+    "    if (parent) parent.bringSubviewToFront(adDrawer);\n"
+    "  } catch (e) {}\n"
     "  if (!adWasPresented) {\n"
     "    adWasPresented = true;\n"
     "    adLayoutTiles();\n"
     "    try { adScroll.contentOffset = { x: 0, y: 0 }; } catch (e) {}\n"
-    "    try { adDrawer.hidden = false; } catch (e) {}\n"
+    "    try { adDrawer.alpha = 1; adDrawer.hidden = false; } catch (e) {}\n"
     "    return 'shown';\n"
     "  }\n"
     "  return 'visible';\n"
@@ -1395,6 +1481,7 @@ static const char *kAppDrawerJS =
     "    for (var k in cfg) adLayoutCfg[k] = cfg[k];\n"
     "  }\n"
     "  adLoadState();\n"
+    "  adBaselineWindows = adWindowCount();\n"
     "  adLayoutTiles();\n"
     "  try { adDrawer.hidden = true; } catch (e) {}\n"
     "})();\n";
@@ -1408,7 +1495,9 @@ static const ADJSPropSpec kADViewProps[] = {
     { "hidden", "B", "isHidden", "setHidden:" },
     { "alpha", "d", NULL, "setAlpha:" },
     { "frame", "{CGRect={CGPoint=dd}{CGSize=dd}}", NULL, "setFrame:" },
+    { "bounds", "{CGRect={CGPoint=dd}{CGSize=dd}}", NULL, NULL },
     { "window", "@", NULL, NULL },
+    { "superview", "@", NULL, NULL },
     { "tag", "q", NULL, "setTag:" },
     { "userInteractionEnabled", "B", "isUserInteractionEnabled",
       "setUserInteractionEnabled:" },
@@ -1423,10 +1512,16 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView" },
-        { "UIButton", "CyanideADJSButton" },
-        { "UIScrollView", "CyanideADJSScroll" },
-        { "UILabel", "CyanideADJSLabel" },
+        { "UIView", "CyanideADJSView2" },
+        { "UIButton", "CyanideADJSButton2" },
+        { "UIScrollView", "CyanideADJSScroll2" },
+        { "UILabel", "CyanideADJSLabel2" },
+    };
+    static const ADJSMethodSpec kViewMethods[] = {
+        { "bringSubviewToFront:", "v24@0:8@16" },
+        { "convertRect:toView:",
+          "{CGRect={CGPoint=dd}{CGSize=dd}}56@0:8"
+          "{CGRect={CGPoint=dd}{CGSize=dd}}16@48" },
     };
     for (size_t i = 0; i < sizeof(viewClasses) / sizeof(viewClasses[0]); i++) {
         uint64_t cls = r_class(viewClasses[i].cls);
@@ -1444,7 +1539,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             props[n++] = (ADJSPropSpec){ "text", "@", NULL, "setText:" };
         }
         ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                    cls, props, n, NULL, 0);
+                                    cls, props, n, kViewMethods, 2);
     }
 
     uint64_t defaultsCls = r_class("NSUserDefaults");
@@ -1455,33 +1550,35 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "removeObjectForKey:", "v24@0:8@16" },
             { "synchronize", "B16@0:8" },
         };
-        ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSDefaults",
+        ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSDefaults2",
                                     defaultsCls, NULL, 0,
                                     kDefaultsMethods, 4);
     } else {
         ok = false;
     }
 
-    // Frontmost-app observation for last-used recording. Optional: if
-    // the selector is gone, drawer launches still record use.
-    if (r_is_objc_ptr(uiApp) &&
-        r_responds(uiApp, "_accessibilityFrontMostApplication")) {
+    // Frontmost-app observation for last-used recording, plus the
+    // window list: a new window over the install-time baseline is the
+    // keyboard-window signal for Spotlight presentation (v2).
+    if (r_is_objc_ptr(uiApp)) {
         uint64_t appCls = r_dlsym_call(R_TIMEOUT, "object_getClass",
                                        uiApp, 0, 0, 0, 0, 0, 0, 0);
         static const ADJSPropSpec kAppProps[] = {
             { "frontMostApp", "@", "_accessibilityFrontMostApplication",
               NULL },
+            { "windows", "@", NULL, NULL },
+            { "keyWindow", "@", NULL, NULL },
         };
         if (r_is_objc_ptr(appCls)) {
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp",
-                                        appCls, kAppProps, 1, NULL, 0);
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp2",
+                                        appCls, kAppProps, 3, NULL, 0);
         }
         uint64_t sbAppCls = r_class("SBApplication");
         if (r_is_objc_ptr(sbAppCls)) {
             static const ADJSPropSpec kSBAppProps[] = {
                 { "bundleIdentifier", "@", NULL, NULL },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSSBApp",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSSBApp2",
                                         sbAppCls, kSBAppProps, 1, NULL, 0);
         }
     }
@@ -1505,7 +1602,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                     spotlightVC, 0, 0, 0, 0, 0, 0, 0);
         if (n > 0 && r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSpotlight",
+                                        "CyanideADJSSpotlight2",
                                         cls, props, n, NULL, 0);
         } else {
             printf("[AD] no spotlight presented-state candidate found; "
@@ -1519,7 +1616,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "presentedViewController", "@", NULL, NULL },
         };
         if (r_is_objc_ptr(cls)) {
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSHome",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSHome2",
                                         cls, kHomeProps, 1, NULL, 0);
         }
     }
@@ -1558,6 +1655,26 @@ static bool ad_schedule_tick_timer(uint64_t owner, uint64_t tickInv)
     return ad_set_assoc_object(owner, kADTimerKey, timer);
 }
 
+static void ad_log_debug_signals(const char *when)
+{
+    uint64_t defaultsCls = r_class("NSUserDefaults");
+    uint64_t defaults = r_is_objc_ptr(defaultsCls)
+        ? r_msg2_main(defaultsCls, "standardUserDefaults", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(defaults)) return;
+    uint64_t debugKey = r_nsstr_retained(AD_DEBUG_KEY);
+    uint64_t debugVal = r_is_objc_ptr(debugKey)
+        ? r_msg2_main(defaults, "objectForKey:", debugKey, 0, 0, 0) : 0;
+    char debugBuf[768] = {0};
+    if (ad_read_nsstring(debugVal, debugBuf, sizeof(debugBuf)) &&
+        debugBuf[0]) {
+        printf("[AD] %s spotlight signals: %s\n", when, debugBuf);
+        log_user("[AD] %s spotlight signals: %s\n", when, debugBuf);
+    } else {
+        printf("[AD] %s spotlight signals: none recorded\n", when);
+    }
+    ad_release(debugKey);
+}
+
 bool appdrawer_apply_in_session(void)
 {
     uint64_t homeVC = ad_home_screen_view_controller();
@@ -1569,27 +1686,41 @@ bool appdrawer_apply_in_session(void)
     if (gADApplied || r_is_objc_ptr(ad_assoc_object(homeVC, kADJSContextKey))) {
         gADApplied = true;
         gADHostObject = homeVC;
+        // Surface the resident tick's last heartbeat/signals: this is
+        // how a no-show report gets diagnosed without a debugger.
+        ad_log_debug_signals("resident");
         log_user("[AD] App Drawer already installed. Respring restores stock.\n");
         return true;
     }
+    ad_log_debug_signals("previous");
 
     uint64_t spotlightVC = ad_find_child_vc(
         homeVC, "SBSpotlightPresentableViewController", 4);
     uint64_t spotlightContentVC = ad_find_child_vc(
         homeVC, "SBHomeScreenSpotlightViewController", 4);
-    uint64_t hostView = 0;
+    uint64_t spotlightView = 0;
     if (r_is_objc_ptr(spotlightContentVC) &&
         r_responds(spotlightContentVC, "view")) {
-        hostView = r_msg2_main(spotlightContentVC, "view", 0, 0, 0, 0);
+        spotlightView = r_msg2_main(spotlightContentVC, "view", 0, 0, 0, 0);
     }
-    if (!r_is_objc_ptr(hostView) && r_responds(homeVC, "view")) {
-        hostView = r_msg2_main(homeVC, "view", 0, 0, 0, 0);
-        printf("[AD] spotlight view not found; hosting drawer on home view\n");
+    uint64_t spotlightHostView = 0;
+    if (r_is_objc_ptr(spotlightVC) && r_responds(spotlightVC, "view")) {
+        spotlightHostView = r_msg2_main(spotlightVC, "view", 0, 0, 0, 0);
     }
+    // v2: host the drawer on the home screen view itself. v1 hosted it
+    // inside the spotlight content view and pull-down showed nothing on
+    // device: that view's visibility signal never flipped (or the
+    // drawer inherited its invisibility). The spotlight views are now
+    // detection inputs only.
+    uint64_t hostView = r_responds(homeVC, "view")
+        ? r_msg2_main(homeVC, "view", 0, 0, 0, 0) : 0;
     if (!r_is_objc_ptr(hostView)) {
-        log_user("[AD] App Drawer could not find the Spotlight view.\n");
+        log_user("[AD] App Drawer could not find the home screen view.\n");
         return false;
     }
+    printf("[AD] spotlight content view=%#llx host view=%#llx\n",
+           (unsigned long long)spotlightView,
+           (unsigned long long)spotlightHostView);
 
     // Apps + recency seed.
     ADApp *apps = (ADApp *)calloc(AD_MAX_APPS, sizeof(ADApp));
@@ -1628,6 +1759,11 @@ bool appdrawer_apply_in_session(void)
     r_msg2_main(hostView, "addSubview:", ui.drawer, 0, 0, 0);
     if (r_responds(hostView, "bringSubviewToFront:")) {
         r_msg2_main(hostView, "bringSubviewToFront:", ui.drawer, 0, 0, 0);
+    }
+    uint64_t drawerLayer = r_msg2_main(ui.drawer, "layer", 0, 0, 0, 0);
+    if (r_is_objc_ptr(drawerLayer) &&
+        r_responds(drawerLayer, "setZPosition:")) {
+        ad_send_double(drawerLayer, "setZPosition:", 10000.0);
     }
 
     // JavaScriptCore may not be loaded into SpringBoard yet.
@@ -1672,37 +1808,24 @@ bool appdrawer_apply_in_session(void)
     uint64_t defaults = r_is_objc_ptr(defaultsCls)
         ? r_msg2_main(defaultsCls, "standardUserDefaults", 0, 0, 0, 0) : 0;
 
-    // Report the previous session's spotlight-detection signals.
-    if (r_is_objc_ptr(defaults)) {
-        uint64_t debugKey = r_nsstr_retained(AD_DEBUG_KEY);
-        uint64_t debugVal = r_is_objc_ptr(debugKey)
-            ? r_msg2_main(defaults, "objectForKey:", debugKey, 0, 0, 0) : 0;
-        char debugBuf[512] = {0};
-        if (ad_read_nsstring(debugVal, debugBuf, sizeof(debugBuf)) &&
-            debugBuf[0]) {
-            printf("[AD] previous spotlight signals: %s\n", debugBuf);
-            log_user("[AD] Previous spotlight signals: %s\n", debugBuf);
-        }
-        ad_release(debugKey);
-    }
-
     char *dataJSON = ad_build_data_json(apps, appCount);
     char layoutJSON[256];
     snprintf(layoutJSON, sizeof(layoutJSON),
              "{\"cols\":%d,\"tileW\":%.2f,\"tileH\":%.2f,"
-             "\"headerH\":%.2f,\"width\":%.2f}",
-             AD_COLS, screenW / AD_COLS, AD_TILE_H, AD_HEADER_H, screenW);
+             "\"headerH\":%.2f,\"width\":%.2f,\"height\":%.2f}",
+             AD_COLS, screenW / AD_COLS, AD_TILE_H, AD_HEADER_H,
+             screenW, screenH);
     uint64_t dataStr = dataJSON ? r_nsstr_retained(dataJSON) : 0;
     uint64_t layoutStr = r_nsstr_retained(layoutJSON);
     free(dataJSON);
     free(apps);
 
-    uint64_t spotlightView = hostView;
     ad_js_set_global(ctx, "adDrawer", ui.drawer);
     ad_js_set_global(ctx, "adScroll", ui.scroll);
     ad_js_set_global(ctx, "adTiles", ui.tiles);
     ad_js_set_global(ctx, "adMarkers", ui.markers);
     ad_js_set_global(ctx, "adSpotlightView", spotlightView);
+    ad_js_set_global(ctx, "adSpotlightHostView", spotlightHostView);
     ad_js_set_global(ctx, "adSpotlightVC", spotlightVC);
     ad_js_set_global(ctx, "adHomeVC", homeVC);
     ad_js_set_global(ctx, "adDefaults", defaults);
@@ -1766,6 +1889,13 @@ bool appdrawer_apply_in_session(void)
         log_user("[AD] App Drawer engine could not stay resident.\n");
         return false;
     }
+
+    // Prove the resident tick fires on SpringBoard's main run loop
+    // while we still have a session to report it (v1 gave no such
+    // evidence; pull-down then did nothing and nobody could tell
+    // whether the tick or the detection signal was at fault).
+    usleep(1200000);
+    ad_log_debug_signals("heartbeat");
 
     // Keep everything alive past Cyanide closing: associated objects on
     // the home screen view controller (RETAIN_NONATOMIC), mirroring
