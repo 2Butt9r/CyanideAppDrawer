@@ -43,7 +43,8 @@ static pthread_mutex_t gSettleLock = PTHREAD_MUTEX_INITIALIZER;
 // Rough accounting so the cost is visible in the log instead of guessed at.
 static uint64_t gRemoteMsgCount = 0;
 static uint64_t gSettleCount = 0;
-static uint64_t gSettleSleptUS = 0;
+static uint64_t gSettleSleptUS = 0;       // never reset: stage timing takes differences of it
+static uint64_t gSettleSleptResetUS = 0;  // its value at the last r_perf_reset()
 // Every RemoteCall made through this file (r_msg, r_msg_main's internals,
 // malloc/free, ...), not just the settled messages counted above.
 static uint64_t gRoundTripCount = 0;
@@ -161,7 +162,7 @@ static void r_settle(void)
         if ((gRemoteMsgCount % 250) == 0) {
             report = true;
             settles = gSettleCount;
-            slept = gSettleSleptUS;
+            slept = gSettleSleptUS - gSettleSleptResetUS;
         }
     }
     pthread_mutex_unlock(&gSettleLock);
@@ -234,7 +235,8 @@ static void r_settle_for(const char *selName)
 void r_perf_report(const char *label)
 {
     pthread_mutex_lock(&gSettleLock);
-    uint64_t msgs = gRemoteMsgCount, settles = gSettleCount, slept = gSettleSleptUS;
+    uint64_t msgs = gRemoteMsgCount, settles = gSettleCount;
+    uint64_t slept = gSettleSleptUS - gSettleSleptResetUS;
     pthread_mutex_unlock(&gSettleLock);
     printf("[R_OBJC] %s: %llu remote messages, %llu settles, %llu ms slept\n",
            label ?: "totals", msgs, settles, slept / 1000);
@@ -291,7 +293,7 @@ void r_perf_reset(void)
     pthread_mutex_lock(&gSettleLock);
     gRemoteMsgCount = 0;
     gSettleCount = 0;
-    gSettleSleptUS = 0;
+    gSettleSleptResetUS = gSettleSleptUS;
     pthread_mutex_unlock(&gSettleLock);
 }
 
