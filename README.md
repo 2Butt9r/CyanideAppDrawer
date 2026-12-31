@@ -95,6 +95,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | **SpringBoard Tools** | Apply the dock, folder and Control Center look from Settings → Lara with the other tweaks |
 | **QuickLoader** | Executes custom .js code |
 | **Disable App Library** | Remove the App Library page |
+| **Disable Today View** | Remove the widgets page left of the first home screen page |
 | **Disable Icon Fly-In** | Skip the icon spring animation |
 | **Carrier Alias** | Your own names for your carriers, on one or two lines; only the label changes |
 | **Cylinder** | All 62 of Cylinder's page effects and nine more, played as you swipe between home screen pages |

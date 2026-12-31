@@ -4134,6 +4134,12 @@ Use Disable, Clean Up, or a respring to stop the timers.</key>
 要停止计时器，请使用“停用”“清理”，或进行注销。</string>
 		<key>Beta / unstable: sends private SpringBoard lock-screen and biometric-resource messages. Always On runs SpringBoard timers while the device is locked, so disable it or respring if Face ID feels noisy or unstable.</key>
 		<string>测试版/不稳定：会向 SpringBoard 发送与锁定屏幕和生物识别资源相关的私有消息。“始终开启”会在设备锁定期间运行 SpringBoard 计时器；如果面容 ID 反应过于频繁或不稳定，请将其停用或注销。</string>
+		<key>Disable Today View</key>
+		<string>停用“今天”视图</string>
+		<key>Remove the widgets page on the left</key>
+		<string>移除左侧的小组件页面</string>
+		<key>Removes the page with widgets to the left of your first Home Screen page, so swiping right there does nothing. Your widgets are kept, and so are those on the Home Screen itself. The widgets page of the Lock Screen stays. Turn it off to bring the page back; a respring also does.</key>
+		<string>移除主屏幕第一页左侧的小组件页面，在第一页向右轻扫将不再有反应。你的小组件会保留，主屏幕上的小组件也不受影响。锁定屏幕的小组件页面会保留。关闭此插件即可恢复该页面，注销后也会恢复。</string>
 		<key>Disable App Library</key>
 		<string>停用 App 资源库</string>
 		<key>Remove the App Library page</key>

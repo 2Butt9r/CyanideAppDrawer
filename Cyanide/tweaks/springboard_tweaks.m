@@ -46,7 +46,7 @@ static bool ds_use_applib_a13_fastpath(void)
 // Numbers are hex strings: signed IMPs don't fit a plist integer.
 static NSString *const kDSJournalKey = @"CyanideSpringBoardUndo";
 static NSString *const kDSTweakNames[DSTweakCount] = {
-    @"applib", @"flyin", @"dots", @"wake", @"backlight", @"doubletap", @"drag", @"dockbg", @"pagedots",
+    @"applib", @"flyin", @"dots", @"wake", @"backlight", @"doubletap", @"drag", @"dockbg", @"pagedots", @"todayview",
 };
 static int g_ds_journal_tweak = -1;
 
@@ -1475,6 +1475,54 @@ bool springboard_tweak_hide_page_dots_in_session(bool showSlider)
     return !showSlider || ds_show_page_slider();
 }
 
+static bool g_ds_today_moved_pages = false;
+
+bool springboard_tweak_today_view_moved_pages(void)
+{
+    bool moved = g_ds_today_moved_pages;
+    g_ds_today_moved_pages = false;
+    return moved;
+}
+
+// -[SBRootFolderController setLeadingCustomViewPageHidden:] does all of it, both
+// ways: it removes the page, goes to the first icon page if the Today View is
+// open, and lays out the pages and their dots again. Nothing in SpringBoard of
+// iOS 27.0.1 calls it, so it stays as set.
+static bool ds_set_today_view_hidden(bool hidden)
+{
+    uint64_t ctrl = r_msg2_main(r_class("SBIconController"), "sharedInstance", 0, 0, 0, 0);
+    uint64_t mgr = r_is_objc_ptr(ctrl) ? r_msg2_main(ctrl, "iconManager", 0, 0, 0, 0) : 0;
+    uint64_t root = r_is_objc_ptr(mgr) ? r_msg2_main(mgr, "rootFolderController", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(root) || !r_responds_main(root, "setLeadingCustomViewPageHidden:") ||
+        !r_responds_main(root, "isLeadingCustomViewPageHidden") || !r_responds_main(root, "leadingCustomViewController")) {
+        log_user("[TODAY] This iOS version doesn't let Cyanide remove the Today View page. Nothing was changed.\n");
+        return false;
+    }
+    if (!r_msg2_main(root, "leadingCustomViewController", 0, 0, 0, 0)) {
+        if (!r_last_main_ok()) return false;
+        // There SpringBoard slides it over the Home Screen instead.
+        if (hidden) log_user("[TODAY] The Today View isn't a page of the Home Screen on this device, so it can't be removed. Nothing was changed.\n");
+        return !hidden;
+    }
+    bool now = (r_msg2_main(root, "isLeadingCustomViewPageHidden", 0, 0, 0, 0) & 0xff) != 0;
+    if (!r_last_main_ok()) return false;
+    if (now != hidden) {
+        g_ds_today_moved_pages = true;
+        r_msg2_main(root, "setLeadingCustomViewPageHidden:", hidden, 0, 0, 0);
+        now = (r_msg2_main(root, "isLeadingCustomViewPageHidden", 0, 0, 0, 0) & 0xff) != 0;
+    }
+    printf("[DST:TODAY] hidden=%d wanted=%d\n", now, hidden);
+    return r_last_main_ok() && now == hidden;
+}
+
+bool springboard_tweak_disable_today_view_in_session(void)
+{
+    springboard_journal_begin(DSTweakTodayView);
+    // Before the change, so an interrupted one can still be undone.
+    ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
+    return ds_set_today_view_hidden(true);
+}
+
 bool springboard_tweak_hide_new_app_dots_in_session(void)
 {
     springboard_journal_begin(DSTweakNewAppDots);
@@ -2813,6 +2861,8 @@ bool springboard_tweak_undo_in_session(DSTweak tweak)
     } else if (tweak == DSTweakPageDots && entries.count) {
         if (!ds_set_page_dots_hidden(false)) return false;
         if (restored > 0) ds_release_page_slider();
+    } else if (tweak == DSTweakTodayView && entries.count) {
+        if (!ds_set_today_view_hidden(false)) return false;
     } else if (tweak == DSTweakAppLibrary && restored > 0) {
         uint64_t clsIC = r_class("SBIconController");
         uint64_t ctrl = r_is_objc_ptr(clsIC) ? r_msg2(clsIC, "sharedInstance", 0, 0, 0, 0) : 0;

@@ -497,6 +497,7 @@ static NSString * const kSettingsPowercuffAppliedBoot = @"PowercuffAppliedBootSe
 static NSString * const kSettingsPowercuffNominalNoticeShown = @"cyanide.powercuff.nominalDefaultNoticeShown.v1";
 
 NSString * const kSettingsDSDisableAppLibrary = @"DSDisableAppLibrary";
+NSString * const kSettingsDSDisableTodayView = @"DSDisableTodayView";
 NSString * const kSettingsDSDisableIconFlyIn  = @"DSDisableIconFlyIn";
 NSString * const kSettingsDSHideNewAppDots    = @"DSHideNewAppDots";
 NSString * const kSettingsDSHideDockBackground = @"DSHideDockBackground";
@@ -1685,6 +1686,7 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsIconLayoutBackupEnabled,
             kSettingsSnowBoardLiteEnabled,
             kSettingsDSDisableAppLibrary,
+            kSettingsDSDisableTodayView,
             kSettingsDSDisableIconFlyIn,
             kSettingsDSHideNewAppDots,
             kSettingsDSHideDockBackground,
@@ -1994,6 +1996,7 @@ static NSArray<NSString *> *settings_rc_backed_tweak_keys(void)
             kSettingsSBCEnabled,
             kSettingsPowercuffEnabled,
             kSettingsDSDisableAppLibrary,
+            kSettingsDSDisableTodayView,
             kSettingsDSDisableIconFlyIn,
             kSettingsDSHideNewAppDots,
             kSettingsDSHideDockBackground,
@@ -5309,6 +5312,7 @@ static BOOL settings_springboard_tweaks_should_run(NSUserDefaults *d, BOOL pendi
 {
     NSArray<NSString *> *keys = @[
         kSettingsDSDisableAppLibrary,
+        kSettingsDSDisableTodayView,
         kSettingsDSDisableIconFlyIn,
         kSettingsDSHideNewAppDots,
         kSettingsDSHideDockBackground,
@@ -5327,6 +5331,7 @@ static BOOL settings_springboard_tweaks_should_run(NSUserDefaults *d, BOOL pendi
 typedef struct {
     bool any;
     bool disableAppLibrary;
+    bool disableTodayView;
     bool disableIconFlyIn;
     bool hideNewAppDots;
     bool hideDockBackground;
@@ -5345,6 +5350,7 @@ static void settings_mark_springboard_tweak_results(NSUserDefaults *d, SettingsS
         settings_mark_tweak_applied(key, ok);
     };
     mark(kSettingsDSDisableAppLibrary, result.disableAppLibrary);
+    mark(kSettingsDSDisableTodayView, result.disableTodayView);
     mark(kSettingsDSDisableIconFlyIn, result.disableIconFlyIn);
     mark(kSettingsDSHideNewAppDots, result.hideNewAppDots);
     mark(kSettingsDSHideDockBackground, result.hideDockBackground);
@@ -5359,6 +5365,7 @@ static bool settings_springboard_tweaks_result_all_ok(SettingsSpringBoardTweaksR
 {
     return result.any &&
            result.disableAppLibrary &&
+           result.disableTodayView &&
            result.disableIconFlyIn &&
            result.hideNewAppDots &&
            result.hideDockBackground &&
@@ -5374,6 +5381,7 @@ static NSDictionary<NSString *, NSNumber *> *settings_springboard_tweak_ids(void
 {
     return @{
         kSettingsDSDisableAppLibrary:      @(DSTweakAppLibrary),
+        kSettingsDSDisableTodayView:       @(DSTweakTodayView),
         kSettingsDSDisableIconFlyIn:       @(DSTweakIconFlyIn),
         kSettingsDSHideNewAppDots:         @(DSTweakNewAppDots),
         kSettingsDSHideDockBackground:     @(DSTweakDockBackground),
@@ -5401,6 +5409,7 @@ static const char *settings_springboard_tweak_title(NSString *key)
 {
     NSDictionary *titles = @{
         kSettingsDSDisableAppLibrary: @"Disable App Library",
+        kSettingsDSDisableTodayView: @"Disable Today View",
         kSettingsDSDisableIconFlyIn: @"Disable Icon Fly-In",
         kSettingsDSHideNewAppDots: @"Hide New App Dots",
         kSettingsDSHideDockBackground: @"Hide Dock Background",
@@ -5442,6 +5451,7 @@ static SettingsSpringBoardTweaksResult settings_apply_springboard_tweaks_from_de
         return [d boolForKey:key] && (!onlyKeys || [onlyKeys containsObject:key]);
     };
     BOOL disableAppLibrary = on(kSettingsDSDisableAppLibrary);
+    BOOL disableTodayView = on(kSettingsDSDisableTodayView);
     BOOL disableIconFlyIn = on(kSettingsDSDisableIconFlyIn);
     BOOL hideNewAppDots = on(kSettingsDSHideNewAppDots);
     BOOL hideDockBackground = on(kSettingsDSHideDockBackground);
@@ -5452,6 +5462,7 @@ static SettingsSpringBoardTweaksResult settings_apply_springboard_tweaks_from_de
     BOOL dragCoefficientEnabled = on(kSettingsDSDragCoefficientEnabled);
     SettingsSpringBoardTweaksResult result = {
         .disableAppLibrary = true,
+        .disableTodayView = true,
         .disableIconFlyIn = true,
         .hideNewAppDots = true,
         .hideDockBackground = true,
@@ -5462,8 +5473,9 @@ static SettingsSpringBoardTweaksResult settings_apply_springboard_tweaks_from_de
         .dragCoefficient = true,
     };
 
-    printf("[DST] apply appLib=%d flyIn=%d dots=%d dockBg=%d pageDots=%d wake=%d backlight=%d dblTap=%d drag=%d\n",
+    printf("[DST] apply appLib=%d today=%d flyIn=%d dots=%d dockBg=%d pageDots=%d wake=%d backlight=%d dblTap=%d drag=%d\n",
            disableAppLibrary,
+           disableTodayView,
            disableIconFlyIn,
            hideNewAppDots,
            hideDockBackground,
@@ -5476,6 +5488,10 @@ static SettingsSpringBoardTweaksResult settings_apply_springboard_tweaks_from_de
     if (disableAppLibrary) {
         result.any = true;
         result.disableAppLibrary = springboard_tweak_disable_app_library_in_session();
+    }
+    if (disableTodayView) {
+        result.any = true;
+        result.disableTodayView = springboard_tweak_disable_today_view_in_session();
     }
     if (disableIconFlyIn) {
         result.any = true;
@@ -9983,6 +9999,7 @@ static BOOL settings_prime_location_sim_uber_stealth_locked(NSUserDefaults *d,
 static BOOL settings_key_is_springboard_tweak(NSString *key)
 {
     return [key isEqualToString:kSettingsDSDisableAppLibrary] ||
+           [key isEqualToString:kSettingsDSDisableTodayView] ||
            [key isEqualToString:kSettingsDSDisableIconFlyIn] ||
            [key isEqualToString:kSettingsDSHideNewAppDots] ||
            [key isEqualToString:kSettingsDSHideDockBackground] ||
@@ -10499,6 +10516,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                 @synchronized (settings_rc_lock()) {
                     if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
                     settings_undo_disabled_springboard_tweaks_locked(d, onlyKeys);
+                    if (springboard_tweak_today_view_moved_pages()) settings_refit_cylinder(d);
                 }
                 settings_notify_package_queue_changed_async();
             });
@@ -10510,6 +10528,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                 SettingsSpringBoardTweaksResult result = settings_apply_springboard_tweaks_from_defaults_locked(d, onlyKeys);
                 bool ok = settings_springboard_tweaks_result_all_ok(result);
                 settings_mark_springboard_tweak_results(d, result, onlyKeys);
+                if (springboard_tweak_today_view_moved_pages()) settings_refit_cylinder(d);
                 printf("[SETTINGS] live SpringBoard tweak results appLib=%d flyIn=%d wake=%d backlight=%d dblTap=%d drag=%d categoryOK=%d\n",
                        [d boolForKey:kSettingsDSDisableAppLibrary] ? result.disableAppLibrary : -1,
                        [d boolForKey:kSettingsDSDisableIconFlyIn] ? result.disableIconFlyIn : -1,
@@ -10666,6 +10685,7 @@ void settings_register_defaults(void)
         kSettingsPowercuffLevel:   @"nominal",
 
         kSettingsDSDisableAppLibrary: @NO,
+        kSettingsDSDisableTodayView:  @NO,
         kSettingsDSDisableIconFlyIn:  @NO,
         kSettingsDSHideNewAppDots:    @NO,
         kSettingsDSHideDockBackground: @NO,
@@ -12347,12 +12367,13 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
                     // After everything that moves icons: Cylinder reads where they
                     // are, and icons that move later get no effect.
+                    BOOL pagesMoved = springboard_tweak_today_view_moved_pages();
                     if (runCylinder) {
                         settings_progress(&step, total, "Adding page effects");
                         bool ok = settings_apply_cylinder(d);
                         printf("[SETTINGS] Cylinder result=%d\n", ok);
                         if (!ok) [runWarnings addObject:@"Cylinder"];
-                    } else if ((runSBC || runLayoutExtras || restoreLayoutExtras) &&
+                    } else if ((runSBC || runLayoutExtras || restoreLayoutExtras || pagesMoved) &&
                                !settings_refit_cylinder(d)) {
                         [runWarnings addObject:@"Cylinder"];
                     }

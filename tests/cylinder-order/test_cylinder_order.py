@@ -17,7 +17,7 @@ refit = SRC[SRC.index("static bool settings_refit_cylinder("):]
 refit = refit[:refit.index("\n}\n")]
 assert "settings_tweak_is_applied(kSettingsCylinderEnabled)" in refit and "settings_apply_cylinder(d)" in refit
 after = run[effects:effects + 900]
-assert "(runSBC || runLayoutExtras || restoreLayoutExtras)" in after and "settings_refit_cylinder(d)" in after
+assert "(runSBC || runLayoutExtras || restoreLayoutExtras || pagesMoved)" in after and "settings_refit_cylinder(d)" in after
 live = SRC[SRC.index("live SBC apply result"):]
 assert "settings_refit_cylinder(d);" in live[:200]
 

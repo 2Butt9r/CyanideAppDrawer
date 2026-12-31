@@ -31,6 +31,11 @@ bool springboard_tweak_hide_dock_background_in_session(void);
 // showSlider keeps the control's glass background on screen, as it is while the
 // Home Screen is edited.
 bool springboard_tweak_hide_page_dots_in_session(bool showSlider);
+// No Today View (widgets) page left of the first Home Screen page, until the
+// next respring. The Lock Screen's own one stays.
+bool springboard_tweak_disable_today_view_in_session(void);
+// The Home Screen pages have moved by one because of it since the last call.
+bool springboard_tweak_today_view_moved_pages(void);
 
 // Extends the lock-screen idle timer (the short "dim then sleep" countdown
 // that is separate from Settings > Auto-Lock) to the given number of seconds.
@@ -56,6 +61,7 @@ typedef enum {
     DSTweakDragCoefficient,
     DSTweakDockBackground,
     DSTweakPageDots,
+    DSTweakTodayView,
     DSTweakCount
 } DSTweak;
 

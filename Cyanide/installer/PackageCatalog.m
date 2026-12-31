@@ -511,6 +511,18 @@ static const NSInteger kSecFloatingDock     = SectionFloatingDock;
 
             disableAppLibrary,
 
+            [[Package alloc] initWithIdentifier:@"com.cyanide.disable-today-view"
+                                           name:@"Disable Today View"
+                               shortDescription:@"Remove the widgets page on the left"
+                                longDescription:@"Removes the page with widgets to the left of your first Home Screen page, so swiping right there does nothing. Your widgets are kept, and so are those on the Home Screen itself. The widgets page of the Lock Screen stays. Turn it off to bring the page back; a respring also does."
+                                        version:version
+                                         author:@"LoveRecompWithAI"
+                                       category:@"SpringBoard"
+                                     symbolName:@"sidebar.left"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsDSDisableTodayView
+                                          isNew:YES],
+
             [[Package alloc] initWithIdentifier:@"com.cyanide.disable-icon-flyin"
                                            name:@"Disable Icon Fly-In"
                                shortDescription:@"Skip the icon spring animation"
