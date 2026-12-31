@@ -5664,6 +5664,8 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
     }
     /* iPad Pro 11-inch (M5) (iPad17,1 / 24A437). Derived offline from the exact
      * kernelcache (sha256 65a477ef6fd8...) via OffsetFinder2, rcfinder and XPF allproc.
+     * The A20 thread fields below were corrected from the live jinsb offsets on
+     * iPad17,1 / 24A446 (issue #304) and match ios-offsets-db and the 24B156 row.
      * Unverified on hardware; Experimental mode opt-in only. rc_layout.m overlays the
      * live process/task/thread/IPC fields once the layout resolves.
      */
@@ -5699,11 +5701,11 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.pmap_min = 0x10;
             offsets.pmap_max = 0x18;
             offsets.pmap_pt_attr = 0x20;
-            offsets.thread_task_threads = 0x418;
+            offsets.thread_task_threads = 0x410;
             offsets.thread_t_tro = 0x420;
             offsets.thread_options = 0xc8;
             offsets.thread_machine_flags = 0x100;
-            offsets.thread_control_port = 0x460;
+            offsets.thread_control_port = 0x458;
             offsets.thread_machine_user_state = 0x110;
             offsets.thread_machine_kstackptr = 0x150;
             offsets.thread_machine_cpu_data = 0x1b8;
@@ -5711,19 +5713,19 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.thread_jop_pid = 0x1d8;
             offsets.thread_mutex_lck_mtx_data = 0x448;
             offsets.thread_ctid = 0x4f8;
-            offsets.thread_mach_exc_os_reason = 0x3c8;
-            offsets.thread_mach_exc_type = 0x3cc;
-            offsets.thread_mach_exc_code = 0x3d0;
-            offsets.thread_mach_exc_subcode = 0x3d8;
+            offsets.thread_mach_exc_os_reason = 0x3c0;
+            offsets.thread_mach_exc_type = 0x3c4;
+            offsets.thread_mach_exc_code = 0x3c8;
+            offsets.thread_mach_exc_subcode = 0x3d0;
             offsets.thread_ipc_active = 0x43b;
             offsets.thread_ast = 0x43c;
-            offsets.thread_size = 0x5e8;
+            offsets.thread_size = 0x5e0;
             offsets.cpu_active_thread = 0x30;
             offsets.cpu_pending_ast = 0x4c;
             offsets.uthread_siglist = 0xf4;
             offsets.uthread_sigmask = 0xfc;
             offsets.uthread_list = 0x118;
-            offsets.thread_zone_element_size = 0x7e8;
+            offsets.thread_zone_element_size = 0x7e0;
             offsets.thread_ro_owner = 0x0;
             offsets.thread_ro_task = 0x28;
             offsets.thread_ro_exc_actions = 0x30;
@@ -5746,6 +5748,8 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
     }
     /* iPad Pro 11-inch (M5) (iPad17,1 / 24A446). Derived offline from the exact
      * kernelcache (sha256 38e6d9fa5f78...) via OffsetFinder2, rcfinder and XPF allproc.
+     * The A20 thread fields below were corrected from the live jinsb offsets on
+     * iPad17,1 / 24A446 (issue #304) and match ios-offsets-db and the 24B156 row.
      * Unverified on hardware; Experimental mode opt-in only. rc_layout.m overlays the
      * live process/task/thread/IPC fields once the layout resolves.
      */
@@ -5781,11 +5785,11 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.pmap_min = 0x10;
             offsets.pmap_max = 0x18;
             offsets.pmap_pt_attr = 0x20;
-            offsets.thread_task_threads = 0x418;
+            offsets.thread_task_threads = 0x410;
             offsets.thread_t_tro = 0x420;
             offsets.thread_options = 0xc8;
             offsets.thread_machine_flags = 0x100;
-            offsets.thread_control_port = 0x460;
+            offsets.thread_control_port = 0x458;
             offsets.thread_machine_user_state = 0x110;
             offsets.thread_machine_kstackptr = 0x150;
             offsets.thread_machine_cpu_data = 0x1b8;
@@ -5793,19 +5797,19 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.thread_jop_pid = 0x1d8;
             offsets.thread_mutex_lck_mtx_data = 0x448;
             offsets.thread_ctid = 0x4f8;
-            offsets.thread_mach_exc_os_reason = 0x3c8;
-            offsets.thread_mach_exc_type = 0x3cc;
-            offsets.thread_mach_exc_code = 0x3d0;
-            offsets.thread_mach_exc_subcode = 0x3d8;
+            offsets.thread_mach_exc_os_reason = 0x3c0;
+            offsets.thread_mach_exc_type = 0x3c4;
+            offsets.thread_mach_exc_code = 0x3c8;
+            offsets.thread_mach_exc_subcode = 0x3d0;
             offsets.thread_ipc_active = 0x43b;
             offsets.thread_ast = 0x43c;
-            offsets.thread_size = 0x5e8;
+            offsets.thread_size = 0x5e0;
             offsets.cpu_active_thread = 0x30;
             offsets.cpu_pending_ast = 0x4c;
             offsets.uthread_siglist = 0xf4;
             offsets.uthread_sigmask = 0xfc;
             offsets.uthread_list = 0x118;
-            offsets.thread_zone_element_size = 0x7e8;
+            offsets.thread_zone_element_size = 0x7e0;
             offsets.thread_ro_owner = 0x0;
             offsets.thread_ro_task = 0x28;
             offsets.thread_ro_exc_actions = 0x30;
