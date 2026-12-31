@@ -70,6 +70,11 @@ static const char *kADTilesKey = "cyanideAppDrawerTiles";
 static const char *kADMarkersKey = "cyanideAppDrawerMarkers";
 static const char *kADActionTargetsKey = "cyanideAppDrawerActionTargets";
 static const char *kADDimmingKey = "cyanideAppDrawerDimmingWindow";
+static const char *kADWindowKey = "cyanideAppDrawerWindow";
+// v6: drawer's own UIWindow level. 1900 is the axonlite standalone
+// overlay level (taps verified there), below alert level (2000) and
+// far above the dimming window (-1) / home window Spotlight covers.
+#define AD_WINDOW_LEVEL 1900.0
 
 static bool gADApplied = false;
 static uint64_t gADHostObject = 0;
@@ -814,6 +819,70 @@ static uint64_t ad_find_dimming_window(uint64_t uiApp)
     return 0;
 }
 
+// v6 display layer: the drawer's own UIWindow. v2-v5 hosted the
+// drawer on the home screen view; v5 device evidence (2026-12-31
+// 23:55) showed detection flipping (dimmingHidden:false,
+// presented:true) while stock Spotlight still covered the screen --
+// Spotlight presents in a different window above the home view.
+// Creation follows nsbar/statbar: keyWindow's windowScene +
+// initWithWindowScene:, then frame/level/hidden. We never
+// makeKeyAndVisible: the script only toggles hidden, so key-window
+// and keyboard focus stay with Spotlight and dismissing it (dimming
+// signal flips back) hides the drawer again. Returns 0 on failure;
+// caller falls back to home-view hosting.
+static uint64_t ad_make_drawer_window(uint64_t uiApp, uint64_t hostView,
+                                      double screenW, double screenH)
+{
+    uint64_t scene = 0;
+    uint64_t keyWin = (r_is_objc_ptr(uiApp) &&
+                       r_responds(uiApp, "keyWindow"))
+        ? r_msg2_main(uiApp, "keyWindow", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(keyWin) && r_responds(keyWin, "windowScene")) {
+        scene = r_msg2_main(keyWin, "windowScene", 0, 0, 0, 0);
+    }
+    if (!r_is_objc_ptr(scene) && r_is_objc_ptr(hostView) &&
+        r_responds(hostView, "window")) {
+        uint64_t hostWin = r_msg2_main(hostView, "window", 0, 0, 0, 0);
+        if (r_is_objc_ptr(hostWin) && r_responds(hostWin, "windowScene")) {
+            scene = r_msg2_main(hostWin, "windowScene", 0, 0, 0, 0);
+        }
+    }
+    if (!r_is_objc_ptr(scene) && r_is_objc_ptr(uiApp) &&
+        r_responds(uiApp, "windows")) {
+        uint64_t windows = r_msg2_main(uiApp, "windows", 0, 0, 0, 0);
+        uint64_t count = r_is_objc_ptr(windows)
+            ? r_msg2_main(windows, "count", 0, 0, 0, 0) : 0;
+        if (count > 0 && count < 64) {
+            uint64_t first = r_msg2_main(windows, "objectAtIndex:",
+                                         0, 0, 0, 0);
+            if (r_is_objc_ptr(first) && r_responds(first, "windowScene")) {
+                scene = r_msg2_main(first, "windowScene", 0, 0, 0, 0);
+            }
+        }
+    }
+    if (!r_is_objc_ptr(scene)) {
+        printf("[AD] drawer window: no windowScene found\n");
+        return 0;
+    }
+    uint64_t UIWindow = ad_class_cached("UIWindow");
+    uint64_t alloc = r_is_objc_ptr(UIWindow)
+        ? r_msg2_main(UIWindow, "alloc", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(alloc)) return 0;
+    uint64_t win = r_msg2_main(alloc, "initWithWindowScene:",
+                               scene, 0, 0, 0);
+    if (!r_is_objc_ptr(win)) {
+        printf("[AD] drawer window: initWithWindowScene failed\n");
+        return 0;
+    }
+    ad_set_frame(win, (ADRect){0, 0, screenW, screenH});
+    ad_send_double(win, "setWindowLevel:", AD_WINDOW_LEVEL);
+    r_msg2_main(win, "setHidden:", 1, 0, 0, 0);
+    printf("[AD] drawer window=%#llx level=%.0f\n",
+           (unsigned long long)win, AD_WINDOW_LEVEL);
+    fflush(stdout);
+    return win;
+}
+
 static uint64_t ad_home_screen_view_controller(void)
 {
     uint64_t uiApp = r_msg2_main(r_class("UIApplication"),
@@ -1196,6 +1265,12 @@ static const char *kAppDrawerJS =
     "// r_msg bridge here, only the objects appdrawer.m exports via JSExport:\n"
     "//\n"
     "//   adDrawer        UIView   drawer container (hidden toggled here)\n"
+    "//   adDrawerWindow  UIWindow drawer's own window (level 1900); hidden\n"
+    "//                            toggled with the drawer. May be undefined\n"
+    "//                            if window creation failed at install, in\n"
+    "//                            which case the drawer falls back to the\n"
+    "//                            home view (v5 hosting, covered by\n"
+    "//                            Spotlight -- see below).\n"
     "//   adScroll        UIScrollView\n"
     "//   adTiles         NSArray of tile UIControls, index-aligned with adData\n"
     "//   adMarkers       NSArray of pin-marker UIViews, index-aligned\n"
@@ -1206,9 +1281,16 @@ static const char *kAppDrawerJS =
     "//                            hidden flag flips with pull-down search\n"
     "//                            (probe-verified 2026-12-31). May be\n"
     "//                            undefined if not found at install.\n"
-    "// The drawer itself is hosted on SBHomeScreenViewController's view\n"
-    "// (v2 fix: hosting inside the spotlight content view meant the drawer\n"
-    "// inherited that view's invisibility and never appeared on device).\n"
+    "// The drawer lives in its own UIWindow at level 1900 (v6 fix).\n"
+    "// v2-v5 hosted it on SBHomeScreenViewController's view: v5 device\n"
+    "// evidence (2026-12-31 23:55) showed detection finally flipping\n"
+    "// (dimmingHidden:false, presented:true) while the screen still showed\n"
+    "// stock Spotlight -- Spotlight presents in a different window above\n"
+    "// the home view, so a shown drawer there stays covered. Level 1900\n"
+    "// is the axonlite standalone-overlay level (taps verified there),\n"
+    "// below alert level (2000); we only toggle hidden, never\n"
+    "// makeKeyAndVisible, so keyboard/key-window focus is untouched and\n"
+    "// dismissing Spotlight (dimming signal flips back) hides us again.\n"
     "//   adSpotlightVC   SBSpotlightPresentableViewController (candidate\n"
     "//                   presented-state properties, only existing ones exported)\n"
     "//   adHomeVC        SBHomeScreenViewController (presentedViewController)\n"
@@ -1375,7 +1457,7 @@ static const char *kAppDrawerJS =
     "}\n"
     "\n"
     "// Spotlight-presented detection (v2 hosting fix, v4 crash fix, v5\n"
-    "// signal fix): the drawer is hosted on the home view (v1 hosted it\n"
+    "// signal fix, v6 window fix): the drawer has its own window (v1 hosted it\n"
     "// inside the spotlight content view and pull-down showed nothing).\n"
     "// v4 device evidence (2026-12-31 23:12): tick alive (tick=880) but\n"
     "// content/host alpha stayed 0 and out of window through pull-down --\n"
@@ -1477,6 +1559,21 @@ static const char *kAppDrawerJS =
     "  }\n"
     "  signals.front = adLastFrontBid;\n"
     "  signals.presented = presented;\n"
+    "  // v6 display-layer diagnostics (scalar reads only): whether the\n"
+    "  // drawer view and its window are actually unhidden. Read here, so\n"
+    "  // they reflect the state left by the previous tick.\n"
+    "  try { signals.drawerHidden = !!adDrawer.hidden; } catch (e) {\n"
+    "    signals.drawerHidden = null;\n"
+    "  }\n"
+    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
+    "    try { signals.windowHidden = !!adDrawerWindow.hidden; } catch (e) {\n"
+    "      signals.windowHidden = null;\n"
+    "    }\n"
+    "  } else {\n"
+    "    signals.windowHidden = null;\n"
+    "  }\n"
+    "  signals.drawerShown = signals.drawerHidden === false &&\n"
+    "    signals.windowHidden === false;\n"
     "  // v3 fix: v2 compared a JSON string that included the tick count,\n"
     "  // so it \"changed\" every tick and wrote + synchronize()d defaults\n"
     "  // 4x/second on SpringBoard's main thread. Compare without the tick,\n"
@@ -1530,6 +1627,20 @@ static const char *kAppDrawerJS =
     "  adLayoutTiles();\n"
     "}\n"
     "\n"
+    "function adHideDrawer() {\n"
+    "  try { adDrawer.hidden = true; } catch (e) {}\n"
+    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
+    "    try { adDrawerWindow.hidden = true; } catch (e) {}\n"
+    "  }\n"
+    "}\n"
+    "\n"
+    "function adShowDrawer() {\n"
+    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
+    "    try { adDrawerWindow.hidden = false; } catch (e) {}\n"
+    "  }\n"
+    "  try { adDrawer.alpha = 1; adDrawer.hidden = false; } catch (e) {}\n"
+    "}\n"
+    "\n"
     "function adHandleCommand() {\n"
     "  var cmd = AD_CMD_NONE;\n"
     "  try { cmd = adCmd.tag; } catch (e) {}\n"
@@ -1542,7 +1653,7 @@ static const char *kAppDrawerJS =
     "    // Stay hidden until Spotlight is dismissed and pulled down again;\n"
     "    // the app is coming to the foreground over us.\n"
     "    adSuppressed = true;\n"
-    "    try { adDrawer.hidden = true; } catch (e) {}\n"
+    "    adHideDrawer();\n"
     "  } else if (cmd === AD_CMD_PIN) {\n"
     "    // Long-press recognizers fire repeatedly (began/changed/ended);\n"
     "    // debounce so one press toggles once.\n"
@@ -1553,7 +1664,7 @@ static const char *kAppDrawerJS =
     "    if (bid) adTogglePin(bid);\n"
     "  } else if (cmd === AD_CMD_CLOSE) {\n"
     "    adSuppressed = true;\n"
-    "    try { adDrawer.hidden = true; } catch (e) {}\n"
+    "    adHideDrawer();\n"
     "  }\n"
     "}\n"
     "\n"
@@ -1583,23 +1694,19 @@ static const char *kAppDrawerJS =
     "    adSuppressed = false;\n"
     "    if (adWasPresented) {\n"
     "      adWasPresented = false;\n"
-    "      try { adDrawer.hidden = true; } catch (e) {}\n"
+    "      adHideDrawer();\n"
     "    }\n"
     "    return 'hidden';\n"
     "  }\n"
     "  if (adSuppressed) return 'suppressed';\n"
     "  if (!adWasPresented) {\n"
-    "    // Spotlight may bring its own view forward on presentation; raise\n"
-    "    // the drawer once on the transition, not every tick (v2 did it\n"
-    "    // 4x/second, forcing layout work on the main thread).\n"
-    "    try {\n"
-    "      var parent = adDrawer.superview;\n"
-    "      if (parent) parent.bringSubviewToFront(adDrawer);\n"
-    "    } catch (e) {}\n"
+    "    // v6: the drawer has its own window above Spotlight, so no\n"
+    "    // bringSubviewToFront dance -- just unhide window + drawer once\n"
+    "    // on the transition.\n"
     "    adWasPresented = true;\n"
     "    adLayoutTiles();\n"
     "    try { adScroll.contentOffset = { x: 0, y: 0 }; } catch (e) {}\n"
-    "    try { adDrawer.alpha = 1; adDrawer.hidden = false; } catch (e) {}\n"
+    "    adShowDrawer();\n"
     "    return 'shown';\n"
     "  }\n"
     "  return 'visible';\n"
@@ -1616,7 +1723,7 @@ static const char *kAppDrawerJS =
     "  }\n"
     "  adLoadState();\n"
     "  adLayoutTiles();\n"
-    "  try { adDrawer.hidden = true; } catch (e) {}\n"
+    "  adHideDrawer();\n"
     "})();\n";
 /*AD_JS_END*/
 
@@ -1638,7 +1745,8 @@ static const ADJSPropSpec kADViewProps[] = {
 
 static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t spotlightVC, uint64_t homeVC,
-                               uint64_t uiApp, uint64_t dimmingWindow)
+                               uint64_t uiApp, uint64_t dimmingWindow,
+                               uint64_t drawerWindow)
 {
     bool ok = true;
     // Export view properties on each concrete class the script touches;
@@ -1760,6 +1868,23 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                         cls, kDimmingProps, 2, NULL, 0);
         }
     }
+    // v6: drawer window hidden/alpha, scalar types only, exported on
+    // the concrete UIWindow class. The script toggles hidden; it
+    // never makes the window key.
+    if (r_is_objc_ptr(drawerWindow)) {
+        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                    drawerWindow,
+                                    0, 0, 0, 0, 0, 0, 0);
+        static const ADJSPropSpec kWindowProps[] = {
+            { "hidden", "B", "isHidden", "setHidden:" },
+            { "alpha", "d", NULL, "setAlpha:" },
+        };
+        if (r_is_objc_ptr(cls)) {
+            (void)ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSWindow3",
+                                        cls, kWindowProps, 2, NULL, 0);
+        }
+    }
     if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
         uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
                                     homeVC, 0, 0, 0, 0, 0, 0, 0);
@@ -1858,11 +1983,12 @@ bool appdrawer_apply_in_session(void)
     if (r_is_objc_ptr(spotlightVC) && r_responds(spotlightVC, "view")) {
         spotlightHostView = r_msg2_main(spotlightVC, "view", 0, 0, 0, 0);
     }
-    // v2: host the drawer on the home screen view itself. v1 hosted it
-    // inside the spotlight content view and pull-down showed nothing on
-    // device: that view's visibility signal never flipped (or the
-    // drawer inherited its invisibility). The spotlight views are now
-    // detection inputs only.
+    // v6: host the drawer in its own UIWindow (below, after UI build).
+    // v1 hosted it inside the spotlight content view (inherited its
+    // invisibility); v2-v5 hosted it on the home screen view, but
+    // Spotlight presents in a window above that, so even a shown
+    // drawer stayed covered (v5 device evidence). The spotlight
+    // views are detection inputs only.
     uint64_t hostView = r_responds(homeVC, "view")
         ? r_msg2_main(homeVC, "view", 0, 0, 0, 0) : 0;
     if (!r_is_objc_ptr(hostView)) {
@@ -1909,15 +2035,28 @@ bool appdrawer_apply_in_session(void)
         return false;
     }
     printf("[AD] phase: ui built\n");
-    r_msg2_main(hostView, "addSubview:", ui.drawer, 0, 0, 0);
-    if (r_responds(hostView, "bringSubviewToFront:")) {
-        r_msg2_main(hostView, "bringSubviewToFront:", ui.drawer, 0, 0, 0);
+    // v6: host the drawer in its own UIWindow above Spotlight.
+    // v2-v5 hosted it on the home view (zPosition 10000 +
+    // bringSubviewToFront); v5 detection flipped on device but
+    // Spotlight's window still covered it. Fall back to the home
+    // view only if window creation fails.
+    uint64_t uiAppEarly = r_msg2_main(r_class("UIApplication"),
+                                      "sharedApplication", 0, 0, 0, 0);
+    uint64_t drawerWindow = ad_make_drawer_window(uiAppEarly, hostView,
+                                                  screenW, screenH);
+    if (r_is_objc_ptr(drawerWindow)) {
+        r_msg2_main(drawerWindow, "addSubview:", ui.drawer, 0, 0, 0);
+        printf("[AD] phase: drawer window hosted\n");
+    } else {
+        printf("[AD] drawer window unavailable; "
+               "falling back to home view hosting\n");
+        r_msg2_main(hostView, "addSubview:", ui.drawer, 0, 0, 0);
+        if (r_responds(hostView, "bringSubviewToFront:")) {
+            r_msg2_main(hostView, "bringSubviewToFront:",
+                        ui.drawer, 0, 0, 0);
+        }
     }
-    uint64_t drawerLayer = r_msg2_main(ui.drawer, "layer", 0, 0, 0, 0);
-    if (r_is_objc_ptr(drawerLayer) &&
-        r_responds(drawerLayer, "setZPosition:")) {
-        ad_send_double(drawerLayer, "setZPosition:", 10000.0);
-    }
+    fflush(stdout);
 
     // JavaScriptCore may not be loaded into SpringBoard yet.
     uint64_t jscPath = r_alloc_str(
@@ -1945,7 +2084,7 @@ bool appdrawer_apply_in_session(void)
                                  "sharedApplication", 0, 0, 0, 0);
     uint64_t dimmingWindow = ad_find_dimming_window(uiApp);
     if (!ad_install_exports(jsExportProto, spotlightVC, homeVC, uiApp,
-                            dimmingWindow)) {
+                            dimmingWindow, drawerWindow)) {
         printf("[AD] JSExport installation incomplete\n");
     }
 
@@ -1976,6 +2115,7 @@ bool appdrawer_apply_in_session(void)
     free(apps);
 
     ad_js_set_global(ctx, "adDrawer", ui.drawer);
+    ad_js_set_global(ctx, "adDrawerWindow", drawerWindow);
     ad_js_set_global(ctx, "adScroll", ui.scroll);
     ad_js_set_global(ctx, "adTiles", ui.tiles);
     ad_js_set_global(ctx, "adMarkers", ui.markers);
@@ -2076,6 +2216,9 @@ bool appdrawer_apply_in_session(void)
     if (r_is_objc_ptr(dimmingWindow)) {
         ad_set_assoc_object(homeVC, kADDimmingKey, dimmingWindow);
     }
+    if (r_is_objc_ptr(drawerWindow)) {
+        ad_set_assoc_object(homeVC, kADWindowKey, drawerWindow);
+    }
     ad_release(tickInv);
     ad_release(ctx);
     ad_release(ui.drawer);
@@ -2084,6 +2227,7 @@ bool appdrawer_apply_in_session(void)
     ad_release(ui.markers);
     ad_release(ui.cmdPanel);
     ad_release(ui.pendingLabel);
+    ad_release(drawerWindow);
     printf("[AD] phase: associated objects set\n");
     fflush(stdout);
 
@@ -2115,12 +2259,17 @@ bool appdrawer_stop_in_session(void)
         r_msg2_main(drawer, "setHidden:", 1, 0, 0, 0);
         r_msg2_main(drawer, "removeFromSuperview", 0, 0, 0, 0);
     }
+    uint64_t drawerWindow = ad_assoc_object(homeVC, kADWindowKey);
+    if (r_is_objc_ptr(drawerWindow)) {
+        r_msg2_main(drawerWindow, "setHidden:", 1, 0, 0, 0);
+    }
     ad_set_assoc_object(homeVC, kADTimerKey, 0);
     ad_set_assoc_object(homeVC, kADTickInvKey, 0);
     ad_set_assoc_object(homeVC, kADDrawerKey, 0);
     ad_set_assoc_object(homeVC, kADTilesKey, 0);
     ad_set_assoc_object(homeVC, kADMarkersKey, 0);
     ad_set_assoc_object(homeVC, kADDimmingKey, 0);
+    ad_set_assoc_object(homeVC, kADWindowKey, 0);
     ad_set_assoc_object(homeVC, kADJSContextKey, 0);
     gADHostObject = 0;
     gADApplied = false;
