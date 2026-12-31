@@ -51,10 +51,6 @@ static int gAsserts, gBetween, gApp; static BOOL gLock;
 @implementation MedusaSettings @end
 @interface SBMedusaDomain : NSObject @end
 @implementation SBMedusaDomain + (id)rootSettings { static MedusaSettings *s; if (!s) { s = [MedusaSettings new]; s.numberOfRecents = 3; } return s; } @end
-typedef enum { UIUserInterfaceIdiomPhone, UIUserInterfaceIdiomPad } UIUserInterfaceIdiom;
-static UIUserInterfaceIdiom gIdiom;
-@interface UIDevice : NSObject @property (readonly) UIUserInterfaceIdiom userInterfaceIdiom; + (instancetype)currentDevice; @end
-@implementation UIDevice + (instancetype)currentDevice { return [self new]; } - (UIUserInterfaceIdiom)userInterfaceIdiom { return gIdiom; } @end
 
 static Model *gModel; static SugView *gView; static NSMutableArray *gKeep;
 static void between(void) {
@@ -151,7 +147,6 @@ int main(void) { @autoreleasepool {
     // No iPad-style Dock.
     make(3); dockrecents_apply_in_session(5, true, false); UIApplication.sharedApplication.connectedScenes = [NSSet setWithObject:[Thing new]];
     assert(!dockrecents_apply_in_session(5, true, true));
-    gIdiom = UIUserInterfaceIdiomPad; assert(!dockrecents_stop_in_session() && dockrecents_has_state());
-    gIdiom = UIUserInterfaceIdiomPhone; assert(dockrecents_stop_in_session() && !dockrecents_has_state());
+    assert(dockrecents_stop_in_session() && !dockrecents_has_state());
     puts("ok");
 } return 0; }

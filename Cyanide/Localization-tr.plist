@@ -363,22 +363,8 @@ Kaydetme, respring veya yeniden başlatmayla durur ve bir sonraki Cyanide çalı
 		<string>Son Geri Yüklemeyi Geri Al</string>
 		<key>Save Current Layout</key>
 		<string>Geçerli Düzeni Kaydet</string>
-		<key>Dock Recents</key>
-		<string>Dock’taki Son Uygulamalar</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>iPad Dock’unun kaç son uygulama göstereceğini seçin</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>Dock’un kaç son uygulama göstereceğini 1 ile 8 arasında ayarlar; istemiyorsanız son uygulamaları veya Uygulama Arşivi düğmesini kapatır.
-
-iPad’ler ve iPad Dock tweak’i açık olan iPhone’lar içindir. Normal iPhone Dock’unda bir etkisi yoktur.
-
-Tek seferlik bir değişikliktir: sonrasında çalışan bir şey kalmaz. Yeni yerler uygulama açtıkça dolar. Respring, bir sonraki Cyanide çalıştırmasına kadar normal sayıyı geri getirir.</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>Daha fazla son uygulama, Dock doluyken simgeleri küçültür. Yeni yerler uygulama açtıkça dolar. Respring, bir sonraki çalıştırmaya kadar normal sayıyı geri getirir; iki anahtar ise bu tweak’i kapatıp Cyanide’ı çalıştırana kadar olduğu gibi kalır.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>Daha fazla son uygulama, Dock doluyken simgeleri küçültür. Yeni yerler uygulama açtıkça dolar.</string>
 		<key>Recent apps</key>
 		<string>Son uygulamalar</string>
 		<key>Show recent apps</key>

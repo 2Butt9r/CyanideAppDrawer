@@ -363,22 +363,8 @@ Việc lưu dừng lại khi respring hoặc khởi động lại và bắt đ�
 		<string>Hoàn tác lần khôi phục trước</string>
 		<key>Save Current Layout</key>
 		<string>Lưu bố cục hiện tại</string>
-		<key>Dock Recents</key>
-		<string>Ứng dụng gần đây trên Dock</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>Chọn số ứng dụng gần đây mà Dock iPad hiển thị</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>Đặt số ứng dụng gần đây mà Dock hiển thị, từ 1 đến 8, và tắt các ứng dụng gần đây hoặc nút Thư viện ứng dụng nếu bạn không muốn.
-
-Dành cho iPad và iPhone đã bật tweak iPad Dock. Không có tác dụng với Dock iPhone thông thường.
-
-Đây là thay đổi một lần: sau đó không có gì tiếp tục chạy. Các chỗ mới sẽ được lấp đầy khi bạn mở ứng dụng. Respring sẽ khôi phục số lượng thông thường cho đến lần chạy Cyanide tiếp theo.</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>Nhiều ứng dụng gần đây hơn làm biểu tượng nhỏ lại khi Dock đầy. Các chỗ mới sẽ được lấp đầy khi bạn mở ứng dụng. Respring sẽ khôi phục số lượng thông thường cho đến lần chạy tiếp theo; hai công tắc giữ nguyên cho đến khi bạn tắt tweak này và chạy Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>Nhiều ứng dụng gần đây hơn làm biểu tượng nhỏ lại khi Dock đầy. Các chỗ mới sẽ được lấp đầy khi bạn mở ứng dụng.</string>
 		<key>Recent apps</key>
 		<string>Ứng dụng gần đây</string>
 		<key>Show recent apps</key>

@@ -363,22 +363,8 @@ respringや再起動の後にアイコンが動いていたら、ほかのもの
 		<string>前回の復元を取り消す</string>
 		<key>Save Current Layout</key>
 		<string>現在の配置を保存</string>
-		<key>Dock Recents</key>
-		<string>Dockの最近使ったアプリ</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>iPad Dockに表示する最近使ったアプリの数を選択</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>Dockに表示する最近使ったアプリの数を1〜8で設定します。不要な場合は、最近使ったアプリやアプリライブラリボタンをオフにできます。
-
-iPadと、iPad Dock TweakをオンにしたiPhoneが対象です。通常のiPhoneのDockには影響しません。
-
-一度だけの変更で、その後は何も動作し続けません。新しい枠はアプリを開くと埋まります。リスプリングすると、次にCyanideを実行するまで通常の数に戻ります。</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>最近使ったアプリを増やすと、Dockがいっぱいのときにアイコンが小さくなります。新しい枠はアプリを開くと埋まります。リスプリングすると次の実行まで通常の数に戻りますが、2つのスイッチは、このTweakをオフにしてCyanideを実行するまでそのままです。</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>最近使ったアプリを増やすと、Dockがいっぱいのときにアイコンが小さくなります。新しい枠はアプリを開くと埋まります。</string>
 		<key>Recent apps</key>
 		<string>最近使ったアプリ</string>
 		<key>Show recent apps</key>

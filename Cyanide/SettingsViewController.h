@@ -50,7 +50,7 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionCarrierAlias,
     SectionCylinder,
     SectionCircleIcons,
-    SectionDockRecents,
+    SectionFloatingDock,
     SectionCount,
 };
 
@@ -156,7 +156,6 @@ extern NSString * const kSettingsCarrierAliasRules;
 extern NSString * const kSettingsCylinderEnabled;
 extern NSString * const kSettingsCylinderEffect;
 extern NSString * const kSettingsCircleIconsEnabled;
-extern NSString * const kSettingsDockRecentsEnabled;
 extern NSString * const kSettingsDockRecentsCount;
 extern NSString * const kSettingsDockRecentsShowRecents;
 extern NSString * const kSettingsDockRecentsShowLibrary;

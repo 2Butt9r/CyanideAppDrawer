@@ -89,8 +89,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | --- | --- |
 | **App Switcher Grid** | Grid-style app switcher |
 | **Auto-Close Switcher Cards** | Remove an app's switcher card when it quits |
-| **iPad Dock** | iPad-style Dock with the App Library button |
-| **Dock Recents** | How many recent apps the iPad-style Dock shows (1 to 8), with switches for the recent apps and the App Library button |
+| **iPad Dock** | iPad-style Dock with the App Library button. Choose how many recent apps it shows (1 to 8), or turn them or the App Library button off |
 | **Locked App Previews** | Notification previews for apps locked with Face ID (iOS 18+) |
 | **CarPlay without Siri** | Lifts iOS 18's "To use CarPlay, enable Siri" lock-out while Siri stays off, per connection: Control Center button, Shortcuts action (for a "When CarPlay connects" automation), `cyanide://carplay` or Run |
 | **SpringBoard Tools** | Apply the dock, folder and Control Center look from Settings → Lara with the other tweaks |

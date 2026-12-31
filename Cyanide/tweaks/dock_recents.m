@@ -33,7 +33,7 @@
 #import "../LogTextView.h"
 #import "../TaskRop/RemoteCall.h"
 
-#import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 #import <stdio.h>
 
 // What the switches were before us: { "recentsEnabled": BOOL, "appLibraryEnabled": BOOL }.
@@ -280,7 +280,7 @@ static bool dr_restore_switch(const DRDock *dock, NSString *name, const char *se
     return true;
 }
 
-// The iPad Dock on an iPhone is gone and took its preferences object with it.
+// The iPad Dock is gone and took its preferences object with it.
 // The App Library one belongs to that tweak, which has turned it off itself.
 static bool dr_restore_without_dock(void)
 {
@@ -306,7 +306,7 @@ bool dockrecents_apply_in_session(long count, bool showRecents, bool showLibrary
     DRDock docks[DR_MAX_DOCKS];
     int found = dr_docks(docks);
     if (found == 0) {
-        log_user("[DOCK] There is no iPad-style Dock here. On an iPhone, turn on the iPad Dock tweak too.\n");
+        log_user("[DOCK] The iPad Dock is not there, so its options were not applied.\n");
         return false;
     }
     if (found < 0) {
@@ -330,10 +330,7 @@ bool dockrecents_stop_in_session(void)
     DRDock docks[DR_MAX_DOCKS];
     int found = dr_docks(docks);
     if (found < 0) return false;
-    if (found == 0) {
-        if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) return false;
-        return dr_restore_without_dock();
-    }
+    if (found == 0) return dr_restore_without_dock();
     long stock = dr_stock_count();
     bool ok = stock > 0;
     if (!ok) printf("[DOCK-RECENTS] SpringBoard's own number is unknown; a respring brings it back\n");

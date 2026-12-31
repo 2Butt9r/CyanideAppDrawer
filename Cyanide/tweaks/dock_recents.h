@@ -2,9 +2,9 @@
 //  dock_recents.h
 //  Cyanide
 //
-//  Dock Recents: how many recent apps an iPad-style Dock shows, and whether it
-//  shows them and the App Library button at all. Applied once; nothing runs
-//  afterwards.
+//  Options of the iPad Dock tweak (floatingdock.h): how many recent apps it
+//  shows, and whether it shows them and the App Library button at all. Applied
+//  once; nothing runs afterwards.
 //
 
 #ifndef dock_recents_h

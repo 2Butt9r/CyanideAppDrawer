@@ -363,22 +363,8 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>Отменить последнее восстановление</string>
 		<key>Save Current Layout</key>
 		<string>Сохранить текущее</string>
-		<key>Dock Recents</key>
-		<string>Недавние приложения в Dock</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>Выберите, сколько недавних приложений показывает Dock iPad</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>Задаёт, сколько недавних приложений показывает Dock, от 1 до 8, и отключает недавние приложения или кнопку библиотеки приложений, если они не нужны.
-
-Для iPad, а также для iPhone с включённым твиком iPad Dock. На обычный Dock iPhone не влияет.
-
-Это однократное изменение: после него ничего не продолжает работать. Новые места заполняются по мере открытия приложений. Респринг возвращает обычное количество до следующего запуска Cyanide.</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>Чем больше недавних приложений, тем меньше значки, когда Dock заполнен. Новые места заполняются по мере открытия приложений. Респринг возвращает обычное количество до следующего запуска; оба переключателя сохраняются, пока вы не выключите этот твик и не запустите Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>Чем больше недавних приложений, тем меньше значки, когда Dock заполнен. Новые места заполняются по мере открытия приложений.</string>
 		<key>Recent apps</key>
 		<string>Недавние приложения</string>
 		<key>Show recent apps</key>

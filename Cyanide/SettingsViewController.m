@@ -638,6 +638,11 @@ NSString * const kSettingsAxonLiteEnabled = @"AxonLiteEnabled";
 
 NSString * const kSettingsAppSwitcherGridEnabled = @"AppSwitcherGridEnabled";
 NSString * const kSettingsFloatingDockEnabled = @"FloatingDockEnabled";
+// Options of the iPad Dock.
+NSString * const kSettingsDockRecentsCount = @"DockRecentsCount";
+NSString * const kSettingsDockRecentsShowRecents = @"DockRecentsShowRecents";
+NSString * const kSettingsDockRecentsShowLibrary = @"DockRecentsShowLibrary";
+static NSString * const kSettingsDockRecentsTouched = @"DockRecentsTouched";
 NSString * const kSettingsLockedPreviewsEnabled = @"LockedPreviewsEnabled";
 NSString * const kSettingsSwitcherAutoCloseEnabled = @"SwitcherAutoCloseEnabled";
 NSString * const kSettingsCarrierAliasEnabled = @"CarrierAliasEnabled";
@@ -645,10 +650,6 @@ NSString * const kSettingsCarrierAliasRules = @"CarrierAliasRules";
 NSString * const kSettingsCylinderEnabled = @"CylinderEnabled";
 NSString * const kSettingsCylinderEffect = @"CylinderEffect";
 NSString * const kSettingsCircleIconsEnabled = @"CircleIconsEnabled";
-NSString * const kSettingsDockRecentsEnabled = @"DockRecentsEnabled";
-NSString * const kSettingsDockRecentsCount = @"DockRecentsCount";
-NSString * const kSettingsDockRecentsShowRecents = @"DockRecentsShowRecents";
-NSString * const kSettingsDockRecentsShowLibrary = @"DockRecentsShowLibrary";
 NSString * const kSettingsIconLayoutBackupEnabled = @"IconLayoutBackupEnabled";
 // What the files in SpringBoard's folder are known to hold (see icon_layout_backup.m).
 static NSString * const kSettingsIconLayoutSaved = @"IconLayoutBackupSaved";
@@ -1141,13 +1142,21 @@ static bool settings_stop_appswitchergrid_registered(BOOL springboardWillDie)
     return appswitchergrid_stop_in_session();
 }
 
+// The options first, while the Dock is still there to ask.
+static bool settings_stop_floatingdock(void)
+{
+    if (dockrecents_has_state() && !dockrecents_stop_in_session())
+        printf("[SETTINGS] iPad Dock options were not put back\n");
+    return !floatingdock_has_state() || floatingdock_stop_in_session();
+}
+
 static bool settings_stop_floatingdock_registered(BOOL springboardWillDie)
 {
     if (springboardWillDie) {
         floatingdock_forget_remote_state();
         return false;
     }
-    return floatingdock_stop_in_session();
+    return settings_stop_floatingdock();
 }
 
 static bool settings_stop_lockedpreviews_registered(BOOL springboardWillDie)
@@ -1189,11 +1198,6 @@ static bool settings_stop_cylinder_registered(BOOL springboardWillDie)
 static bool settings_stop_circleicons_registered(BOOL springboardWillDie)
 {
     return springboardWillDie ? false : circleicons_stop_in_session();
-}
-
-static bool settings_stop_dockrecents_registered(BOOL springboardWillDie)
-{
-    return springboardWillDie ? false : dockrecents_stop_in_session();
 }
 
 static bool settings_stop_iconlayout_registered(BOOL springboardWillDie)
@@ -1343,7 +1347,6 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         // BOTH NO: it runs in SpringBoard on its own.
         { kSettingsCylinderEnabled, "Cylinder", NULL, settings_stop_cylinder_registered, cylinder_forget_remote_state, NULL, NO, NO },
         { kSettingsCircleIconsEnabled, "Circle Icons", NULL, settings_stop_circleicons_registered, NULL, NULL, NO, NO },
-        { kSettingsDockRecentsEnabled, "Dock Recents", NULL, settings_stop_dockrecents_registered, NULL, NULL, NO, NO },
         // BOTH NO: an observer that lives in SpringBoard on its own.
         { kSettingsIconLayoutBackupEnabled, "Icon Layout Backup", NULL, settings_stop_iconlayout_registered, NULL, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
@@ -1679,7 +1682,6 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsCarrierAliasEnabled,
             kSettingsCylinderEnabled,
             kSettingsCircleIconsEnabled,
-            kSettingsDockRecentsEnabled,
             kSettingsIconLayoutBackupEnabled,
             kSettingsSnowBoardLiteEnabled,
             kSettingsDSDisableAppLibrary,
@@ -9499,16 +9501,22 @@ static bool settings_apply_circleicons(NSUserDefaults *d)
 
 static BOOL settings_key_is_dockrecents(NSString *key)
 {
-    return [key isEqualToString:kSettingsDockRecentsEnabled] || [key isEqualToString:kSettingsDockRecentsCount] ||
+    return [key isEqualToString:kSettingsDockRecentsCount] ||
            [key isEqualToString:kSettingsDockRecentsShowRecents] || [key isEqualToString:kSettingsDockRecentsShowLibrary];
 }
 
-static bool settings_apply_dockrecents(NSUserDefaults *d)
+// The iPad Dock with its options. Someone who never changed one gets
+// SpringBoard's own recent apps, untouched.
+static bool settings_apply_floatingdock(NSUserDefaults *d)
 {
-    bool ok = dockrecents_apply_in_session([d integerForKey:kSettingsDockRecentsCount],
-                                           [d boolForKey:kSettingsDockRecentsShowRecents],
-                                           [d boolForKey:kSettingsDockRecentsShowLibrary]);
-    settings_mark_tweak_applied(kSettingsDockRecentsEnabled, ok && [d boolForKey:kSettingsDockRecentsEnabled]);
+    bool ok = floatingdock_apply_in_session();
+    if (ok && [d boolForKey:kSettingsDockRecentsTouched]) {
+        ok = dockrecents_apply_in_session([d integerForKey:kSettingsDockRecentsCount],
+                                          [d boolForKey:kSettingsDockRecentsShowRecents],
+                                          [d boolForKey:kSettingsDockRecentsShowLibrary]);
+        printf("[SETTINGS] iPad Dock options result=%d\n", ok);
+    }
+    settings_mark_tweak_applied(kSettingsFloatingDockEnabled, ok && [d boolForKey:kSettingsFloatingDockEnabled]);
     return ok;
 }
 
@@ -10186,8 +10194,10 @@ static void settings_schedule_live_apply_for_key(NSString *key)
     }
 
     if (settings_key_is_dockrecents(key)) {
-        // Off, or changed: not what SpringBoard has now.
-        settings_mark_tweak_applied(kSettingsDockRecentsEnabled, NO);
+        [d setBool:YES forKey:kSettingsDockRecentsTouched];
+        if (![d boolForKey:kSettingsFloatingDockEnabled]) return;
+        // Changed: not what SpringBoard has now.
+        settings_mark_tweak_applied(kSettingsFloatingDockEnabled, NO);
         settings_notify_package_queue_changed_async();
         if (!g_springboard_rc_ready) return;
         // The stepper sends one change per tap; only the last one is applied.
@@ -10195,10 +10205,11 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         uint64_t mine = __sync_add_and_fetch(&generation, 1);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(400 * NSEC_PER_MSEC)), dispatch_get_global_queue(0, 0), ^{
             @synchronized (settings_rc_lock()) {
-                if (mine != generation || settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
-                const BOOL on = [d boolForKey:kSettingsDockRecentsEnabled];
-                bool ok = on ? settings_apply_dockrecents(d) : settings_stop_dockrecents_registered(NO);
-                printf("[SETTINGS] live Dock Recents %s result=%d\n", on ? "apply" : "stop", ok);
+                // Without the iPad Dock, the next run makes it with these options.
+                if (mine != generation || settings_cleanup_in_progress() || !g_springboard_rc_ready ||
+                    ![d boolForKey:kSettingsFloatingDockEnabled] || !floatingdock_has_state()) return;
+                bool ok = settings_apply_floatingdock(d);
+                printf("[SETTINGS] live iPad Dock options result=%d\n", ok);
             }
             settings_notify_package_queue_changed_async();
         });
@@ -10317,9 +10328,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                     if (settings_cleanup_in_progress() ||
                         ![d boolForKey:kSettingsFloatingDockEnabled] ||
                         !g_springboard_rc_ready) return;
-                    bool ok = floatingdock_apply_in_session();
-                    settings_mark_tweak_applied(kSettingsFloatingDockEnabled,
-                                                ok && [d boolForKey:kSettingsFloatingDockEnabled]);
+                    bool ok = settings_apply_floatingdock(d);
                     printf("[SETTINGS] live iPad Dock apply result=%d\n", ok);
                 }
                 settings_notify_package_queue_changed_async();
@@ -10330,7 +10339,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
             if (g_springboard_rc_ready) {
                 dispatch_async(dispatch_get_global_queue(0, 0), ^{
                     @synchronized (settings_rc_lock()) {
-                        if (g_springboard_rc_ready && floatingdock_has_state()) floatingdock_stop_in_session();
+                        if (g_springboard_rc_ready) settings_stop_floatingdock();
                     }
                 });
             } else {
@@ -10784,7 +10793,6 @@ void settings_register_defaults(void)
         kSettingsCarrierAliasRules: @[],
         kSettingsCylinderEnabled: @NO,
         kSettingsCircleIconsEnabled: @NO,
-        kSettingsDockRecentsEnabled: @NO,
         kSettingsDockRecentsCount: @(DOCK_RECENTS_DEFAULT),
         kSettingsDockRecentsShowRecents: @YES,
         kSettingsDockRecentsShowLibrary: @YES,
@@ -11049,10 +11057,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runCarrierAlias = settings_enabled_tweak_should_run(d, kSettingsCarrierAliasEnabled, springBoardPendingOnly);
             BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
             BOOL runCircleIcons = settings_enabled_tweak_should_run(d, kSettingsCircleIconsEnabled, springBoardPendingOnly);
-            BOOL runDockRecents = settings_enabled_tweak_should_run(d, kSettingsDockRecentsEnabled, springBoardPendingOnly);
-            // A new iPad Dock starts with SpringBoard's own number again.
-            if (runFloatingDock && [d boolForKey:kSettingsDockRecentsEnabled] && settings_tweak_is_applied(kSettingsDockRecentsEnabled)) runDockRecents = YES;
-            BOOL restoreDockRecents = ![d boolForKey:kSettingsDockRecentsEnabled] && dockrecents_has_state();
+            // Its switches outlive a respring, the iPad Dock doesn't.
+            BOOL restoreDockRecents = !floatingDockEnabled && dockrecents_has_state();
             BOOL runIconLayout = settings_enabled_tweak_should_run(d, kSettingsIconLayoutBackupEnabled, springBoardPendingOnly);
             SettingsIconLayoutMode iconLayoutMode = runIconLayout ? settings_icon_layout_mode(d) : SettingsIconLayoutUnanswered;
             BOOL restoreIconLayout = iconLayoutMode == SettingsIconLayoutRestore || iconLayoutMode == SettingsIconLayoutUndo;
@@ -11093,7 +11099,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || runDockRecents || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runCircleIcons || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
             if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
                 runPowercuff = NO;   // a full run; it's still in effect
@@ -11140,7 +11146,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCarrierAlias) total++;
             if (runCylinder) total++;
             if (runCircleIcons) total++;
-            if (runDockRecents || restoreDockRecents) total++;
             if (runIconLayout) total++;
             if (restoreIconLayout) total++;
             if (runStageStrip) total++;
@@ -11169,7 +11174,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCarrierAlias) [enabledTweaks addObject:@"carrier-alias"];
             if (runCylinder) [enabledTweaks addObject:@"cylinder"];
             if (runCircleIcons) [enabledTweaks addObject:@"circle icons"];
-            if (runDockRecents) [enabledTweaks addObject:[NSString stringWithFormat:@"dock-recents(%ld)", (long)[d integerForKey:kSettingsDockRecentsCount]]];
             if (runIconLayout) [enabledTweaks addObject:restoreIconLayout ? @"icon-layout-restore" : @"icon-layout-backup"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
@@ -12052,32 +12056,14 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     }
                     if (runFloatingDock) {
                         settings_progress(&step, total, "Creating iPad Dock");
-                        bool ok = floatingdock_apply_in_session();
-                        settings_mark_tweak_applied(kSettingsFloatingDockEnabled,
-                                                    ok && [d boolForKey:kSettingsFloatingDockEnabled]);
+                        bool ok = settings_apply_floatingdock(d);
                         printf("[SETTINGS] iPad Dock result=%d\n", ok);
                         log_user("%s iPad Dock %s.\n",
                                  ok ? "[OK]" : "[WARN]",
-                                 ok ? "created" : "did not apply");
+                                 ok ? "created" : "did not apply cleanly");
                         if (!ok) [runWarnings addObject:@"iPad Dock"];
-                    } else if (!floatingDockEnabled && floatingdock_has_state()) {
-                        floatingdock_stop_in_session();
-                    }
-
-                    if ((sessionLost = settings_run_session_lost_locked())) {
-                        runCompletionMessage = sessionLost;
-                        return;
-                    }
-                    // After the iPad Dock, which it may be about.
-                    if (runDockRecents) {
-                        settings_progress(&step, total, "Setting up the Dock's recent apps");
-                        bool ok = settings_apply_dockrecents(d);
-                        printf("[SETTINGS] Dock Recents result=%d\n", ok);
-                        if (!ok) [runWarnings addObject:@"Dock Recents"];
-                    } else if (restoreDockRecents) {
-                        settings_progress(&step, total, "Putting the Dock's recent apps back");
-                        if (!dockrecents_stop_in_session()) [runWarnings addObject:@"Dock Recents"];
-                        settings_mark_tweak_applied(kSettingsDockRecentsEnabled, NO);
+                    } else if (!floatingDockEnabled && (floatingdock_has_state() || restoreDockRecents)) {
+                        settings_stop_floatingdock();
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -18329,7 +18315,7 @@ static const NSInteger kPasscodePreviewRow = 1;
     ];
 }
 
-- (NSArray<NSDictionary *> *)dockRecentsRows
+- (NSArray<NSDictionary *> *)floatingDockRows
 {
     return @[
         @{ @"kind": @"stepper", @"key": kSettingsDockRecentsCount, @"title": @"Recent apps",
@@ -18521,7 +18507,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         [out addObject:@{@"title": @"Target", @"value": settings_location_sim_target_summary(d)}];
     } else if (section == SectionCircleIcons) {
         [out addObject:@{@"title": @"Roundness", @"value": [NSString stringWithFormat:@"%ld%%", (long)[d integerForKey:kSettingsCircleIconsRoundness]]}];
-    } else if (section == SectionDockRecents) {
+    } else if (section == SectionFloatingDock) {
         BOOL shown = [d boolForKey:kSettingsDockRecentsShowRecents];
         [out addObject:@{@"title": @"Recent apps", @"value": shown ? [NSString stringWithFormat:@"%ld", (long)[d integerForKey:kSettingsDockRecentsCount]] : @"Off"}];
         [out addObject:@{@"title": @"App Library button", @"value": [d boolForKey:kSettingsDockRecentsShowLibrary] ? @"On" : @"Off"}];
@@ -18572,7 +18558,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionCarrierAlias: return self.carrierAliasRows;
         case SectionCylinder: return self.cylinderRows;
         case SectionCircleIcons: return self.circleIconsRows;
-        case SectionDockRecents: return self.dockRecentsRows;
+        case SectionFloatingDock: return self.floatingDockRows;
         case SectionLiveWP: return self.liveWPRows;
         case SectionQuickLoader: return self.quickLoaderRows;
         case SectionRepoTweaks: return self.repoTweaksRows;
@@ -18600,11 +18586,11 @@ static const NSInteger kPasscodePreviewRow = 1;
 #endif
         @{ @"title": @"Gravity Lite",       @"icon": @"arrow.down.circle.fill",              @"color": [UIColor systemGreenColor],  @"section": @(SectionGravityLite) },
         @{ @"title": @"App Switcher Grid",  @"icon": @"square.grid.2x2.fill",                @"color": [UIColor systemOrangeColor], @"section": @(SectionAppSwitcherGrid) },
+        @{ @"title": @"iPad Dock",          @"icon": @"dock.rectangle",                      @"color": [UIColor systemBlueColor],   @"section": @(SectionFloatingDock) },
         @{ @"title": @"Auto-Close Switcher Cards", @"icon": @"rectangle.stack.badge.minus",  @"color": [UIColor systemRedColor],    @"section": @(SectionSwitcherAutoClose) },
         @{ @"title": @"Carrier Alias",      @"icon": @"simcard.2",                           @"color": [UIColor systemGreenColor],  @"section": @(SectionCarrierAlias) },
         @{ @"title": @"Cylinder",           @"icon": @"cube.transparent",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionCylinder) },
         @{ @"title": @"Circle Icons",       @"icon": @"circle.grid.3x3.fill",                @"color": [UIColor systemTealColor],   @"section": @(SectionCircleIcons) },
-        @{ @"title": @"Dock Recents",       @"icon": @"dock.arrow.down.rectangle",           @"color": [UIColor systemBlueColor],   @"section": @(SectionDockRecents) },
         @{ @"title": @"Location Simulator", @"icon": @"location.fill",                       @"color": [UIColor systemGreenColor],  @"section": @(SectionLocationSim) },
         @{ @"title": @"SnowBoard Lite",     @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowBoardLite) },
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
@@ -18943,8 +18929,8 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     if (s == SectionCircleIcons) {
         return CyanideLocalized(@"At the highest value icons are circles. Lower values keep more of their usual shape; icons can't be squarer than usual. Run Cyanide after changing it.");
     }
-    if (s == SectionDockRecents) {
-        return CyanideLocalized(@"More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.");
+    if (s == SectionFloatingDock) {
+        return CyanideLocalized(@"More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.");
     }
     if (s == SectionCarrierAlias) {
         return @"Shows your own names for your carriers. A name follows the carrier, not the SIM slot, so it stays right when eSIMs trade places. "

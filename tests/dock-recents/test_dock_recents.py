@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Dock Recents: never leaves SpringBoard with more apps than its maximum, and
-puts everything back."""
+"""The iPad Dock's options: never leave SpringBoard with more apps than its maximum, and
+put everything back."""
 import plistlib
 import re
 import subprocess
@@ -28,26 +28,42 @@ class DockTests(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stdout[-1500:] + done.stderr[-3000:])
 
 
-class AppTests(unittest.TestCase):
-    def test_runs_after_the_ipad_dock(self):
-        run = SETTINGS[SETTINGS.index("static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *requestedKeys, BOOL freshRequest)\n{"):]
-        self.assertLess(run.index("floatingdock_apply_in_session()"), run.index("settings_apply_dockrecents(d)"))
-        self.assertIn("if (runFloatingDock && [d boolForKey:kSettingsDockRecentsEnabled]", run)
+def body(start):
+    code = SETTINGS[SETTINGS.index(start):]
+    return code[:code.index("\n}\n")]
 
-    def test_registered(self):
-        keys = SETTINGS[SETTINGS.index("static NSSet<NSString *> *settings_springboard_oneshot_keys(void)"):]
-        self.assertIn("kSettingsDockRecentsEnabled", keys[:keys.index("return keys;")])
-        self.assertIn('{ kSettingsDockRecentsEnabled, "Dock Recents", NULL, settings_stop_dockrecents_registered, NULL, NULL, NO, NO }', SETTINGS)
-        for default in ("Enabled: @NO", "Count: @(DOCK_RECENTS_DEFAULT)", "ShowRecents: @YES", "ShowLibrary: @YES"):
+
+class AppTests(unittest.TestCase):
+    def test_applied_with_the_ipad_dock(self):
+        apply = body("static bool settings_apply_floatingdock(NSUserDefaults *d)\n{")
+        # Never changed: the iPad Dock is made as before, and nothing else happens.
+        self.assertLess(apply.index("floatingdock_apply_in_session()"),
+                        apply.index("if (ok && [d boolForKey:kSettingsDockRecentsTouched])"))
+        self.assertEqual(SETTINGS.count("= floatingdock_apply_in_session()"), 1)
+        self.assertEqual(SETTINGS.count("= dockrecents_apply_in_session("), 1)
+        self.assertEqual(SETTINGS.count("settings_apply_floatingdock(d)"), 3)       # run, switch, options
+        change = SETTINGS[SETTINGS.index("    if (settings_key_is_dockrecents(key)) {"):]
+        change = change[:change.index("\n    }\n")]
+        self.assertLess(change.index("setBool:YES forKey:kSettingsDockRecentsTouched"),
+                        change.index("if (![d boolForKey:kSettingsFloatingDockEnabled]) return;"))
+        self.assertIn("settings_mark_tweak_applied(kSettingsFloatingDockEnabled, NO)", change)
+
+    def test_put_back_before_the_ipad_dock_goes(self):
+        stop = body("static bool settings_stop_floatingdock(void)\n{")
+        self.assertLess(stop.index("dockrecents_stop_in_session()"), stop.index("floatingdock_stop_in_session()"))
+        self.assertEqual(SETTINGS.count("floatingdock_stop_in_session()"), 1)
+        self.assertIn("restoreDockRecents = !floatingDockEnabled && dockrecents_has_state();", SETTINGS)
+
+    def test_no_package_of_its_own(self):
+        self.assertNotIn("kSettingsDockRecentsEnabled", SETTINGS + CATALOG)
+        self.assertNotIn("dock-recents", CATALOG)
+        self.assertIn("floatingDock.settingsSection = kSecFloatingDock;", CATALOG)
+        for default in ("Count: @(DOCK_RECENTS_DEFAULT)", "ShowRecents: @YES", "ShowLibrary: @YES"):
             self.assertIn("kSettingsDockRecents" + default, SETTINGS)
-        self.assertIn("dockRecents.settingsSection = kSecDockRecents;", CATALOG)
 
     def test_translated(self):
-        package = CATALOG[CATALOG.index("com.cyanide.dock-recents"):]
-        texts = [re.search(k + r':@"((?:[^"\\]|\\.)*)"', package)[1].replace("\\n", "\n")
-                 for k in ("name", "shortDescription", "longDescription")]
-        texts.append(re.search(r'SectionDockRecents\) \{\n\s+return CyanideLocalized\(@"([^"]*)"', SETTINGS)[1])
-        texts += ["Recent apps", "Show recent apps", "App Library button"]
+        texts = [re.search(r'SectionFloatingDock\) \{\n\s+return CyanideLocalized\(@"([^"]*)"', SETTINGS)[1],
+                 "Recent apps", "Show recent apps", "App Library button"]
         files = sorted(ROOT.glob("Localization-*.plist"))
         self.assertEqual(len(files), 15)
         for path in files:
@@ -55,6 +71,10 @@ class AppTests(unittest.TestCase):
             plistlib.loads(flat.encode())
             for text in texts:
                 self.assertIn("<key>%s</key>" % text.replace("&", "&amp;"), flat, path.name)
+        package = CATALOG[CATALOG.index("com.cyanide.floatingdock"):]
+        text = re.search(r'longDescription:@"((?:[^"\\]|\\.)*)"', package)[1].replace("\\n", "\n")
+        chinese = (ROOT / "Localization-zh-Hans.plist").read_text(encoding="utf-8")
+        self.assertIn("<key>%s</key>" % text, chinese)
 
 
 if __name__ == "__main__":

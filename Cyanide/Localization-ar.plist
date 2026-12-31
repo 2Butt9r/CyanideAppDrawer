@@ -363,22 +363,8 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>التراجع عن آخر استعادة</string>
 		<key>Save Current Layout</key>
 		<string>حفظ الحالي</string>
-		<key>Dock Recents</key>
-		<string>التطبيقات الأخيرة في Dock</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>اختر عدد التطبيقات الأخيرة التي يعرضها Dock الخاص بـ iPad</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>يحدد عدد التطبيقات الأخيرة التي يعرضها Dock، من 1 إلى 8، ويوقف التطبيقات الأخيرة أو زر مكتبة التطبيقات إذا كنت لا تريدهما.
-
-لأجهزة iPad، ولأجهزة iPhone التي فُعّلت فيها أداة iPad Dock. لا تأثير له على Dock المعتاد في iPhone.
-
-إنه تغيير واحد: لا يبقى شيء يعمل بعده. تمتلئ الأماكن الجديدة كلما فتحت تطبيقات. تعيد إعادة تشغيل الواجهة (respring) العدد المعتاد حتى التشغيل التالي لـ Cyanide.</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>زيادة التطبيقات الأخيرة تصغّر الأيقونات عندما يمتلئ Dock. تمتلئ الأماكن الجديدة كلما فتحت تطبيقات. تعيد إعادة تشغيل الواجهة (respring) العدد المعتاد حتى التشغيل التالي؛ ويبقى المفتاحان كما هما حتى توقف هذه الأداة وتشغّل Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>زيادة التطبيقات الأخيرة تصغّر الأيقونات عندما يمتلئ Dock. تمتلئ الأماكن الجديدة كلما فتحت تطبيقات.</string>
 		<key>Recent apps</key>
 		<string>التطبيقات الأخيرة</string>
 		<key>Show recent apps</key>

@@ -363,22 +363,8 @@ O salvamento para com um respring ou reinício e recomeça na próxima execuçã
 		<string>Desfazer a última restauração</string>
 		<key>Save Current Layout</key>
 		<string>Salvar o atual</string>
-		<key>Dock Recents</key>
-		<string>Apps recentes no Dock</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>Escolha quantos apps recentes o Dock do iPad mostra</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>Define quantos apps recentes o Dock mostra, de 1 a 8, e desativa os apps recentes ou o botão da Biblioteca de Apps se você não quiser.
-
-Para iPads, e para iPhones com o tweak iPad Dock ativado. Não faz nada com o Dock comum do iPhone.
-
-É uma única alteração: nada continua em execução depois. Os novos lugares são preenchidos conforme você abre apps. Um respring traz de volta o número normal até a próxima execução do Cyanide.</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>Mais apps recentes deixam os ícones menores quando o Dock está cheio. Os novos lugares são preenchidos conforme você abre apps. Um respring traz de volta o número normal até a próxima execução; as duas opções permanecem até você desativar este tweak e executar o Cyanide.</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>Mais apps recentes deixam os ícones menores quando o Dock está cheio. Os novos lugares são preenchidos conforme você abre apps.</string>
 		<key>Recent apps</key>
 		<string>Apps recentes</string>
 		<key>Show recent apps</key>

@@ -1989,22 +1989,8 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>撤销上次恢复</string>
 		<key>Save Current Layout</key>
 		<string>保存当前布局</string>
-		<key>Dock Recents</key>
-		<string>Dock 最近使用的 App</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>选择 iPad 程序坞显示多少个最近使用的 App</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>设置程序坞显示多少个最近使用的 App（1 到 8 个），不需要时可关闭最近使用的 App 或 App 资源库按钮。
-
-适用于 iPad，以及已开启 iPad Dock 插件的 iPhone。对普通的 iPhone 程序坞没有作用。
-
-这是一次性更改：之后不会有任何内容持续运行。打开 App 后，新位置会逐渐填满。注销（respring）后会恢复默认数量，直到下次运行 Cyanide。</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>程序坞已满时，最近使用的 App 越多，图标越小。打开 App 后，新位置会逐渐填满。注销（respring）后会恢复默认数量，直到下次运行；两个开关会保持不变，直到你关闭此插件并运行 Cyanide。</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>程序坞已满时，最近使用的 App 越多，图标越小。打开 App 后，新位置会逐渐填满。</string>
 		<key>Recent apps</key>
 		<string>最近使用的 App</string>
 		<key>Show recent apps</key>
@@ -4082,10 +4068,14 @@ Ported from d1y/cyanide-ios.</key>
 		<string>带 App 资源库的 iPad 样式程序坞</string>
 		<key>Turns the Dock into SpringBoard's own iPad-style Dock, including the App Library button, for the current SpringBoard session.
 
+In its options you can choose how many recent apps it shows, from 1 to 8, and turn off the recent apps or the App Library button.
+
 Writes no system files. Turning it off brings the stock Dock back; so does a respring. Works together with Disable App Library: the App Library is then only in the Dock.
 
 Ported from hxhlb/cyanide.</key>
 		<string>在当前 SpringBoard 会话中，将程序坞变为 SpringBoard 自带的 iPad 样式程序坞，包含 App 资源库按钮。
+
+可在选项中设置显示多少个最近使用的 App（1 到 8 个），也可关闭最近使用的 App 或 App 资源库按钮。
 
 不写入系统文件。关闭后恢复系统自带的程序坞，注销同样会恢复。可与“停用 App 资源库”配合使用：这样 App 资源库就只出现在程序坞中。
 

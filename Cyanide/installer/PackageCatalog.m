@@ -137,7 +137,7 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 static const NSInteger kSecCylinder         = SectionCylinder;
 static const NSInteger kSecCircleIcons      = SectionCircleIcons;
-static const NSInteger kSecDockRecents      = SectionDockRecents;
+static const NSInteger kSecFloatingDock     = SectionFloatingDock;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -367,7 +367,7 @@ static const NSInteger kSecDockRecents      = SectionDockRecents;
         Package *floatingDock = [[Package alloc] initWithIdentifier:@"com.cyanide.floatingdock"
                                            name:@"iPad Dock"
                                shortDescription:@"iPad-style Dock with App Library"
-                                longDescription:@"Turns the Dock into SpringBoard's own iPad-style Dock, including the App Library button, for the current SpringBoard session.\n\nWrites no system files. Turning it off brings the stock Dock back; so does a respring. Works together with Disable App Library: the App Library is then only in the Dock.\n\nPorted from hxhlb/cyanide."
+                                longDescription:@"Turns the Dock into SpringBoard's own iPad-style Dock, including the App Library button, for the current SpringBoard session.\n\nIn its options you can choose how many recent apps it shows, from 1 to 8, and turn off the recent apps or the App Library button.\n\nWrites no system files. Turning it off brings the stock Dock back; so does a respring. Works together with Disable App Library: the App Library is then only in the Dock.\n\nPorted from hxhlb/cyanide."
                                         version:version
                                          author:@"Banana"
                                        category:@"SpringBoard"
@@ -375,6 +375,7 @@ static const NSInteger kSecDockRecents      = SectionDockRecents;
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsFloatingDockEnabled
                                           isNew:YES];
+        floatingDock.settingsSection = kSecFloatingDock;
         floatingDock.unstableWarning = @"Uses SpringBoard's private Dock controllers in memory. If the Dock looks wrong, turn it off or respring.";
 
         Package *lockedPreviews = [[Package alloc] initWithIdentifier:@"com.cyanide.locked-previews"
@@ -441,19 +442,6 @@ static const NSInteger kSecDockRecents      = SectionDockRecents;
                                      enabledKey:kSettingsCircleIconsEnabled
                                           isNew:YES];
         circleIcons.settingsSection = kSecCircleIcons;
-
-        Package *dockRecents = [[Package alloc] initWithIdentifier:@"com.cyanide.dock-recents"
-                                           name:@"Dock Recents"
-                               shortDescription:@"Choose how many recent apps the iPad Dock shows"
-                                longDescription:@"Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.\n\nFor iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.\n\nIt is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run."
-                                        version:@"1.0"
-                                         author:@"kolbicz"
-                                       category:@"SpringBoard"
-                                     symbolName:@"dock.arrow.down.rectangle"
-                                           kind:PackageInstallKindToggle
-                                     enabledKey:kSettingsDockRecentsEnabled
-                                          isNew:YES];
-        dockRecents.settingsSection = kSecDockRecents;
 
         Package *iconLayoutBackup = [[Package alloc] initWithIdentifier:@"com.cyanide.icon-layout-backup"
                                            name:@"Icon Layout Backup"
@@ -653,7 +641,6 @@ static const NSInteger kSecDockRecents      = SectionDockRecents;
             liveWP,
             appSwitcherGrid,
             floatingDock,
-            dockRecents,
             lockedPreviews,
             carrierAlias,
             cylinder,

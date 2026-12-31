@@ -363,22 +363,8 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>เลิกทำการกู้คืนล่าสุด</string>
 		<key>Save Current Layout</key>
 		<string>บันทึกแบบปัจจุบัน</string>
-		<key>Dock Recents</key>
-		<string>แอปล่าสุดใน Dock</string>
-		<key>Choose how many recent apps the iPad Dock shows</key>
-		<string>เลือกจำนวนแอปล่าสุดที่ Dock แบบ iPad แสดง</string>
-		<key>Sets how many recent apps the Dock shows, from 1 to 8, and turns the recent apps or the App Library button off if you don't want them.
-
-For iPads, and for iPhones with the iPad Dock tweak turned on. It does nothing with the usual iPhone Dock.
-
-It is a single change: nothing keeps running afterwards. New places fill as you open apps. A respring brings the usual number back until the next Cyanide run.</key>
-		<string>กำหนดจำนวนแอปล่าสุดที่ Dock แสดง ตั้งแต่ 1 ถึง 8 และปิดแอปล่าสุดหรือปุ่มคลังแอปได้หากไม่ต้องการ
-
-สำหรับ iPad และ iPhone ที่เปิดทวีค iPad Dock ไม่มีผลกับ Dock ปกติของ iPhone
-
-เป็นการเปลี่ยนครั้งเดียว ไม่มีอะไรทำงานต่อหลังจากนั้น ช่องใหม่จะเต็มเมื่อคุณเปิดแอป การ respring จะคืนจำนวนปกติจนกว่าจะเรียกใช้ Cyanide ครั้งถัดไป</string>
-		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps. A respring brings the usual number back until the next run; the two switches stay as they are until you turn Dock Recents off and run Cyanide.</key>
-		<string>แอปล่าสุดที่มากขึ้นทำให้ไอคอนเล็กลงเมื่อ Dock เต็ม ช่องใหม่จะเต็มเมื่อคุณเปิดแอป การ respring จะคืนจำนวนปกติจนกว่าจะเรียกใช้ครั้งถัดไป ส่วนสวิตช์ทั้งสองจะคงเดิมจนกว่าคุณจะปิดทวีคนี้แล้วเรียกใช้ Cyanide</string>
+		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
+		<string>แอปล่าสุดที่มากขึ้นทำให้ไอคอนเล็กลงเมื่อ Dock เต็ม ช่องใหม่จะเต็มเมื่อคุณเปิดแอป</string>
 		<key>Recent apps</key>
 		<string>แอปล่าสุด</string>
 		<key>Show recent apps</key>
