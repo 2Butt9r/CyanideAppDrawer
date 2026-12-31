@@ -4723,6 +4723,17 @@ static BOOL settings_enabled_tweak_should_run(NSUserDefaults *d, NSString *key, 
     return !pendingOnly || settings_tweak_needs_apply(key);
 }
 
+// On the one-connection iOS 27 path, Powercuff and CarPlay need another
+// process as the RemoteCall target. A run already scoped to one of them must
+// not pull enabled SpringBoard tweaks in merely because they are active.
+static BOOL settings_run_is_process_only(BOOL oneConnection, BOOL runCarPlaySiri,
+                                         NSSet<NSString *> *onlyKeys)
+{
+    return oneConnection &&
+           (runCarPlaySiri ||
+            [onlyKeys isEqualToSet:[NSSet setWithObject:kSettingsPowercuffEnabled]]);
+}
+
 // Icon labels belong to the Home Screen layout. A run limited to other tweaks
 // sets them only when that layout is already applied (its own relayout can
 // bring them back), not because the switches happen to be on.
@@ -10946,8 +10957,16 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             NSSet<NSString *> *carPlayOnlyKeys = pendingOnly ? settings_run_only_keys() : nil;
             BOOL runCarPlaySiri = [carPlayOnlyKeys containsObject:kSettingsCarPlayWithoutSiriEnabled] &&
                                   !ios27_unavailable_key(kSettingsCarPlayWithoutSiriEnabled);
+            // iOS 27: one connection per launch, to one process. A run for
+            // CarPlay or Powercuff alone leaves SpringBoard's leftovers for
+            // later, even if a SpringBoard live tweak is still enabled.
+            BOOL oneConnection = TerminusDuoRemoteCallSupported() || TerminusA13LegacyDevice();
+            BOOL processOnlyRun = settings_run_is_process_only(oneConnection,
+                                                               runCarPlaySiri,
+                                                               carPlayOnlyKeys);
             BOOL forceSpringBoardRefresh = (runPowercuff || runCarPlaySiri) &&
-                                           settings_has_persistent_springboard_remote_call_user();
+                                           settings_has_persistent_springboard_remote_call_user() &&
+                                           !processOnlyRun;
             BOOL springBoardPendingOnly = pendingOnly && !forceSpringBoardRefresh;
             BOOL statBarEnabled = [d boolForKey:kSettingsStatBarEnabled];
             BOOL nsBarEnabled = [d boolForKey:kSettingsNSBarEnabled];
@@ -11005,12 +11024,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL cleanupDisabledSpringBoardTweaks = settings_disabled_applied_springboard_cleanup_needed(d);
             NSSet<NSString *> *scopedKeys = pendingOnly ? settings_run_only_keys() : nil;
             BOOL undoDarkTweaks = settings_dark_tweaks_undo_needed(d, scopedKeys);
-            // iOS 27: one connection per launch, to one process. A run for
-            // CarPlay or Powercuff alone leaves SpringBoard's leftovers for later.
-            BOOL oneConnection = TerminusDuoRemoteCallSupported() || TerminusA13LegacyDevice();
-            if (oneConnection &&
-                (runCarPlaySiri ||
-                 [scopedKeys isEqualToSet:[NSSet setWithObject:kSettingsPowercuffEnabled]])) {
+            if (processOnlyRun) {
                 relockPreviews = NO;
                 restoreLayoutExtras = NO;
                 cleanupDisabledSpringBoardTweaks = NO;
