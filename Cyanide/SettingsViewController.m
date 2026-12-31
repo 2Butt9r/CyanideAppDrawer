@@ -675,7 +675,9 @@ static NSString * const kSettingsRunBuildNotReadyMessage =
 static NSString *settings_springboard_unsupported_message(void)
 {
     if (terminus_backend_file_tools_only())
-        return @"Tweaks don't work on iOS betas yet. File Browser, System Cleanup and other tools that change files do. Nothing was changed.";
+        return terminus_backend_is_ios_beta_build() ?
+            @"Tweaks don't work on iOS betas yet. File Browser, System Cleanup and other tools that change files do. Nothing was changed." :
+            @"Tweaks aren't enabled on this unverified device and iOS build yet. File Browser, System Cleanup and other tools that change files do. Nothing was changed.";
     return @"This isn't supported on the iPhone 11 family and iPhone SE (2nd generation) on iOS 27 yet. Nothing was changed.";
 }
 // Duo's general SpringBoard session is not supported on A13. Beta 5 has its own
@@ -686,6 +688,16 @@ static BOOL settings_springboard_session_blocked(void)
     if (!file_access_applies()) return NO;
     if (terminus_backend_springboard_session_supported()) return NO;
     return !TerminusA13LegacyDevice();
+}
+// The diagnostic Force Dynamic build must be able to reach its read-only live
+// proof before the beta file-tools gate can reject a SpringBoard-only run.
+// Normal builds keep the early gate, so they never run the chain just to fail
+// it again.
+static BOOL settings_beta_live_proof_pending(void)
+{
+    return terminus_backend_force_dynamic_offsets() &&
+           terminus_backend_is_ios_beta_build() &&
+           terminus_backend_file_tools_only();
 }
 NSString * const kSettingsRunNeedsRestartMessage =
     @"Restart your device, then run again.";
@@ -3194,9 +3206,15 @@ BOOL settings_device_supported(void)
 NSString *settings_ios_beta_notice(void)
 {
     if (!terminus_backend_file_tools_only()) return nil;
-    return @"This iPhone runs a beta of iOS 27. Cyanide hasn't been tested on it, and a run can restart the phone.\n\n"
+    if (terminus_backend_is_ios_beta_build()) {
+        return @"This device runs a beta of iOS 27. Cyanide hasn't been tested on it, and a run can restart the phone.\n\n"
+                "Kernel access and tools that change files are available, such as File Browser and System Cleanup. "
+                "Tweaks don't work on this build yet.\n\n"
+                "Whether it works or not, please send the log.";
+    }
+    return @"Cyanide hasn't verified this device and iOS build combination yet. A run can restart the phone.\n\n"
             "Kernel access and tools that change files are available, such as File Browser and System Cleanup. "
-            "Tweaks don't work on betas yet.\n\n"
+            "Tweaks aren't enabled on unverified combinations yet.\n\n"
             "Whether it works or not, please send the log.";
 }
 
@@ -11140,6 +11158,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
 
                 !runPowercuff && !resetPowercuff && !runCarPlaySiri && !runHotspotTTL63;
             BOOL needsKernelPrimitiveStage = hasRunWork && !skipKernelForVPhoneSpringBoardOnly;
+            const BOOL betaLiveProofPending =
+                needsKernelPrimitiveStage && settings_beta_live_proof_pending();
             NSUInteger total = needsKernelPrimitiveStage ? 1 : 0;
 
             if (runPowercuff || resetPowercuff) total++;
@@ -11236,12 +11256,14 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 return;
             }
 
-            if (needsSpringBoard && settings_springboard_session_blocked()) {
+            if (needsSpringBoard && settings_springboard_session_blocked() &&
+                !betaLiveProofPending) {
                 runCompletionMessage = settings_springboard_unsupported_message();
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
             }
-            if ((runCarPlaySiri || runPowercuff || resetPowercuff) && settings_springboard_session_blocked()) {
+            if ((runCarPlaySiri || runPowercuff || resetPowercuff) &&
+                settings_springboard_session_blocked() && !betaLiveProofPending) {
                 runCompletionMessage = settings_springboard_unsupported_message();
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
@@ -11286,6 +11308,16 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 }
             } else if (skipKernelForVPhoneSpringBoardOnly) {
                 log_user("[VPHONE] SpringBoard-only run — using the vphone bridge without app-side kernel primitives.\n");
+            }
+
+            // If the forced proof did not unlock this build, fail before any
+            // SpringBoard work. The early gate above deliberately deferred
+            // this check for betaLiveProofPending so the proof could run.
+            if ((needsSpringBoard || runCarPlaySiri || runPowercuff ||
+                 resetPowercuff) && settings_springboard_session_blocked()) {
+                runCompletionMessage = settings_springboard_unsupported_message();
+                log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
+                return;
             }
 
             if (terminusSelfTest) {

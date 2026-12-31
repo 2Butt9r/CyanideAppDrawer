@@ -92,14 +92,16 @@ def load():
 
 def build_harness(tmp):
     src = (KEX / "terminus_backend.m").read_text()
-    helpers = re.search(r"static bool TerminusIsA13Machine\(.*?\n}\n", src, re.S)
-    gate = re.search(r"static bool TerminusCyanideOffsetsSupported\(.*?\n}\n", src, re.S)
-    if not helpers or not gate:
+    start = src.find("static bool TerminusIsA13Machine(")
+    gate = src.find("static bool TerminusCyanideOffsetsSupported(")
+    if start < 0 or gate < start:
         sys.exit("terminus_backend.m: allowlist functions not found")
-    pathlib.Path(tmp, "approval.inc").write_text(helpers[0] + gate[0])
+    end = src.find("\n}\n", gate)
+    pathlib.Path(tmp, "approval.inc").write_text(src[start:end + 3])
     exe = f"{tmp}/layouts"
     subprocess.run(["clang", "-w", "-fobjc-arc", "-framework", "Foundation",
                     "-I", str(LAYOUTS / "stub"), "-I", tmp, "-I", str(KEX),
+                    "-I", str(KEX.parent / "terminus/sources/krw"),
                     str(LAYOUTS / "layouts.m"), "-o", exe], check=True)
     return exe
 
@@ -122,7 +124,7 @@ def admitted(exe, r):
 def classify(exe, r):
     ok, files_only = admitted(exe, r)
     if ok and files_only:
-        return "Beta: file tools"
+        return "Beta: file tools" if r["beta"] else "Dynamic: file tools"
     if ok:
         return "Supported"
     if re.search(r"[a-z]$", r["build"]) and r["build"][:5] in ("24A53", "24B50"):
@@ -148,7 +150,8 @@ def render(rows, exe):
     for r in rows:
         r["state"] = classify(exe, r)
     by_sha = groups(rows)
-    order = {"Supported": 0, "Experimental": 1, "Beta: file tools": 2}
+    order = {"Supported": 0, "Experimental": 1, "Beta: file tools": 2,
+             "Dynamic: file tools": 3}
     final = [r for r in rows if not r["beta"] and r["in_range"]]
     betas = [r for r in rows if r["beta"] and r["in_range"]]
     out = [BEGIN, "",
@@ -166,13 +169,15 @@ def render(rows, exe):
     out.append("| --- | ---: | ---: |")
     for state in sorted(counts, key=lambda s: (order.get(s, 9), s)):
         out.append(f"| {state} | {counts[state]} | {len(devs[state])} |")
-    out += ["",
-            "Supported means the allowlist admits the pair; check the Tested "
-            "column for on-device confirmation. Experimental pairs need the "
-            "opt-in from the \"Not Supported\" alert and may fail; please "
-            "send the log. A kernel group is one kernel shared by several "
-            "models, so a fix for one member of a group covers all of them.",
-            ""]
+    legend = ("Supported means the allowlist admits the pair; check the Tested "
+              "column for on-device confirmation. Experimental pairs need the "
+              "opt-in from the \"Not Supported\" alert and may fail; please "
+              "send the log. A kernel group is one kernel shared by several "
+              "models, so a fix for one member of a group covers all of them.")
+    if counts.get("Dynamic: file tools"):
+        legend += (" Dynamic: file tools pairs run kernel access and file "
+                   "tools from runtime-derived layout with tweaks off.")
+    out += ["", legend, ""]
     # Final builds.
     for build in sorted({r["build"] for r in final}, key=lambda b: (VERSION.get(b, "9"), b)):
         out.append(f"### iOS {VERSION.get(build, '?')} (`{build}`)")

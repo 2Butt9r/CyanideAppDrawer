@@ -74,6 +74,13 @@ typedef struct {
 /// active. The stable socket carrier is used when available.
 FOUNDATION_EXPORT BOOL RCDemoResolveTarget(
     NSString * _Nullable * _Nullable error);
+// True when the user enabled Force Dynamic Offsets in System Info (live-only
+// struct instead of the static base; never bypasses the structural proofs).
+FOUNDATION_EXPORT BOOL KRWDuoRemoteCallForceLiveOffsetsEnabled(void);
+// Read-only report comparing the live-only proven offsets with the static row
+// (or listing them when no static row exists). Safe to call any time; only
+// reads kernel memory when KRW is already active.
+FOUNDATION_EXPORT NSString *KRWDuoRemoteCallLiveOffsetReport(void);
 FOUNDATION_EXPORT RCDemoTarget RCDemoCurrentTarget(void);
 FOUNDATION_EXPORT const RCDemoLayout * _Nullable RCDemoCurrentLayout(void);
 

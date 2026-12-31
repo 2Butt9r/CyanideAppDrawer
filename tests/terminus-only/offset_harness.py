@@ -33,6 +33,7 @@ static int fake_sysctl(const char *name, void *out, size_t *size, void *in, size
 uint64_t TerminusResolvedAllproc, TerminusResolvedPidHashDescriptor, TerminusResolvedPlatformTaskPolicy;
 uint32_t TerminusResolvedProcTaskOffset, TerminusResolvedThreadTROOffset, TerminusResolvedThreadROTaskOffset, TerminusResolvedTaskSharedSlideOffset;
 #include "offsets_24a94425.h"
+const KRWDuoRemoteCallOffsets *KRWDuoRemoteCallOffsetsEffective(void) { return KRWDuoRemoteCallOffsetsForCurrentTarget(); }
 static bool terminus_backend_target_supported(void) { return true; }
 static bool terminus_backend_file_tools_only(void) { return beta; }
 static bool CyanideOSAllowed(void) { return true; }
