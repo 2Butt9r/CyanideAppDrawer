@@ -27,4 +27,7 @@ CYL = (Path(__file__).resolve().parents[2] / "Cyanide/tweaks/cylinder.m").read_t
 assert 'cyl_add_if(b, over, layer, onPage, "cylStop");' in CYL and CYL.count('"cylStop");') == 1
 assert "cyl_add(b, settle, cyl_later(b, *finish, CYL_SETTLE_DELAY));" in CYL
 assert "waiting[] = { item[S_FINISH], item[S_TIDY] }" in CYL
+# The pages' clock and the animations are both a screen ahead of the scroll offset.
+assert '@"bounds.origin.x + %.6f"' in CYL and "cyl_ahead(layout->step, layout->visible)]" in CYL
+assert "(page - visible) * w + cyl_ahead(w, visible) + 0.001" in CYL
 print("PASS: Cylinder is applied after the layout, and fitted again when only the layout changes")

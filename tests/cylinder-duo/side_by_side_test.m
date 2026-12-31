@@ -15,10 +15,11 @@ static CAKeyframeAnimation *keys(NSArray *values, NSArray *times)
 }
 
 // The value at a scroll offset, as Core Animation would blend it.
+static int gVisible = 1;
 static double at(CAAnimation *animation, double offset)
 {
     CAKeyframeAnimation *a = (id)animation;
-    const double t = (offset - (a.beginTime - 0.001)) / a.duration;
+    const double t = (offset + cyl_ahead(a.duration / (gVisible + 1), gVisible) - (a.beginTime - 0.001)) / a.duration;
     if (t < 0 || t > 1) return -1;
     for (NSUInteger i = 1; i < a.keyTimes.count; i++) {
         const double t0 = a.keyTimes[i - 1].doubleValue, t1 = a.keyTimes[i].doubleValue;
@@ -81,6 +82,14 @@ int main(void)
         CHECK([track.fade.values isEqual:values] && [track.fade.keyTimes isEqual:times], "one page to a screen: nothing changes");
         CAAnimation *a = cyl_animation(track, 3, 400, 1);
         CHECK(near(at(a, 800), 0) && near(at(a, 1200), 1) && near(at(a, 1600), 0), "in place once");
+        // Core Animation draws nothing in a layer whose time is negative, and the
+        // left end can be pulled aside by up to a page.
+        for (int visible = 1; visible <= 2; visible++) {
+            CAAnimation *first = cyl_animation(track, 0, 400, visible);
+            CHECK(-399 + cyl_ahead(400, visible) > 0 && first.beginTime != 0, "the first page is still drawn while it is pulled aside");
+        }
+        CHECK(near(at(cyl_animation(track, 0, 400, 1), -200), .5), "and moves then");
+        gVisible = 2;
 
         for (int cut = 0; cut < 3; cut++) {
             track.fade = cut == 0 ? keys(values, times)

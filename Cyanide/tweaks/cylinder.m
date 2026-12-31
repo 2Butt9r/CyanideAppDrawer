@@ -11,14 +11,16 @@
 //  Reed Weichler and Ryan Nair, whose scripts cylinder_recorder.m runs. This is
 //  a separate implementation.
 //
-//  Time is measured in points of scrolling. A page whose left edge is at P has
-//  animations that begin at P - W and last 2W "seconds". iPhone Duo's inner
+//  Time is measured in points of scrolling, and is a screen (W) ahead of it. A page
+//  whose left edge is at P has animations that begin at P and last 2W "seconds". iPhone Duo's inner
 //  screen shows two pages and turns one at a time: there W is the distance
 //  between pages, and a page rests in each half, so its animation has one more W
 //  in the middle, for the turn that takes it across (cyl_cross). While the user swipes,
 //  the page layers are stopped (speed 0) and their timeOffset is the scroll
-//  view's bounds.origin.x, as is. So a frame costs one key path read and one
-//  setValue:forKey: on the page layers, with nothing to calculate:
+//  view's bounds.origin.x + W. So a frame costs one small sum and one
+//  setValue:forKey: on the page layers. Without the W, time would be negative while
+//  the first page is pulled aside at the left end, and Core Animation doesn't draw
+//  what is in a layer then: the page was empty until it sprang back.
 //
 //    tick    every frame of a swipe, from a UIUpdateLink, after the scroll view
 //            moved and before the frame is committed, so it is never late
@@ -305,6 +307,9 @@ static void cyl_cross(CAKeyframeAnimation *part, int visible, CylCrossing how)
     part.keyTimes = times;
 }
 
+// How far the pages' time is ahead of the scroll offset.
+static double cyl_ahead(double w, int visible) { return visible * w; }
+
 // One layer's animation, for the page number it is on.
 static CAAnimation *cyl_animation(CylTrack *track, long page, double w, int visible)
 {
@@ -328,7 +333,7 @@ static CAAnimation *cyl_animation(CylTrack *track, long page, double w, int visi
         animation = group;
     }
     // Never exactly 0: Core Animation takes that for "now".
-    animation.beginTime = (page - visible) * w + 0.001;
+    animation.beginTime = (page - visible) * w + cyl_ahead(w, visible) + 0.001;
     animation.removedOnCompletion = NO;
     return animation;
 }
@@ -1268,9 +1273,10 @@ static bool cyl_install(const CylHome *home, NSArray<NSString *> *effects, NSDic
     b->none = cyl_keep(b, cyl_send(r_class("NSArray"), "array", 0, 0));
     uint64_t remoteTable = cyl_send_table(b, table);
 
-    // --- tick: timeOffset of the pages = the scroll offset ---
+    // --- tick: timeOffset of the pages = the scroll offset, and a screen ---
     uint64_t tickList = cyl_list(b);
-    uint64_t offset = cyl_inv(b, home->layer, "valueForKeyPath:", "@@:@", cyl_string(b, "bounds.origin.x"), 0);
+    uint64_t offset = cyl_eval(b, [NSString stringWithFormat:@"bounds.origin.x + %.6f",
+                                   cyl_ahead(layout->step, layout->visible)], home->layer);
     uint64_t tickSet = cyl_inv(b, 0, "setValue:forKey:", "v@:@@", 0, cyl_string(b, "timeOffset"));
     cyl_add_result(b, tickList, offset, C_X);
     cyl_add_load(b, tickList, tickSet, 2, C_X);

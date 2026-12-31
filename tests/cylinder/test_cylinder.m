@@ -153,7 +153,7 @@ static void test_changes(SBIconListView *p0)
     begin(); post(@"_UIScrollViewDidEndDraggingNotification", gScroll);
     CHECK(p0.layer.speed == 0, "a quick flick keeps the effect");
     gScroll.contentOffset = CGPointMake(1.5 * W, 0); spin(.2);
-    CHECK(p0.layer.speed == 0 && fabs(p0.layer.timeOffset - 1.5 * W) < .01, "while its page turns");
+    CHECK(p0.layer.speed == 0 && fabs(p0.layer.timeOffset - 2.5 * W) < .01, "while its page turns");
     gScroll.contentOffset = CGPointMake(W, 0); settle();
     CHECK(p0.layer.speed == 1, "and is released after it");
 
