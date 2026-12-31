@@ -12,6 +12,7 @@ macOS by gen_allowed_pairs.py from the exact terminus_backend.m allowlist gates)
 """
 import argparse
 import ast
+import hashlib
 import json
 import pathlib
 import sys
@@ -75,6 +76,12 @@ def load_overrides(repo_root, override_path=''):
         'confirm': set(x for x in d.get('confirm', []) if isinstance(x, str)),
         'hide': set(x for x in d.get('hide', []) if isinstance(x, str)),
     }
+
+
+def pair_fingerprint(machine, build):
+    """16-hex fingerprint matching ObjC and worker.js exactly."""
+    raw = f'cyanide-compat-fp-v1:{machine}|{build}'.encode('utf-8')
+    return hashlib.sha256(raw).hexdigest()[:16]
 
 
 def natural_machine_key(m):
@@ -238,6 +245,11 @@ def render(summary_doc, repo_root, generated_at, allowlist_path='', overrides_pa
     body_md = '\n'.join(lines)
     issue_lines = [l for l in lines if not l.startswith('<!--') and l != '# Cyanide Terminus — Verified Compatibility Table']
     issue_md = '## Verified compatibility (from on-device opt-in reports)\n\n' + '\n'.join(issue_lines)
+    json_rows = []
+    for r in rows:
+        jr = dict(r)
+        jr['fingerprint'] = pair_fingerprint(r['machine'], r['build'])
+        json_rows.append(jr)
     data_doc = {
         'schema': 2,
         'generated_at': generated_at,
@@ -250,7 +262,7 @@ def render(summary_doc, repo_root, generated_at, allowlist_path='', overrides_pa
             'unmatched_pairs_filtered': stats['unmatched_pairs'],
             'hidden_pairs': stats['hidden_pairs'],
         },
-        'rows': rows,
+        'rows': json_rows,
     }
     return body_md, issue_md, data_doc
 

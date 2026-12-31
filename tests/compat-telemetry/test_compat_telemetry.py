@@ -158,7 +158,37 @@ int main(int argc, char **argv) {
         NSData *ah = CyanideCompatTelemetryAppAttestClientDataHash(nonce);
         assert(ah.length == 32);
 
-        NSDictionary *out = @{ @"report": payload, @"nonce": nonce, @"pubkey": pub1, @"sig": sig1 };
+        // Fingerprint format + confirmed-table matching + local cache suppression.
+        NSString *fp = CyanideCompatTelemetryPairFingerprint(@"iPad12,1", @"24A446");
+        assert(fp.length == 16);
+        assert([fp isEqualToString:CyanideCompatTelemetryPairFingerprint(@"iPad12,1", @"24A446")]);
+        assert(![fp isEqualToString:CyanideCompatTelemetryPairFingerprint(@"iPhone12,1", @"24A446")]);
+
+        NSDictionary *table = @{ @"rows": @[
+            @{ @"fingerprint": fp, @"machine": @"iPad12,1", @"build": @"24A446", @"tier": @"supported" },
+            @{ @"fingerprint": CyanideCompatTelemetryPairFingerprint(@"iPhone12,1", @"24B119"), @"machine": @"iPhone12,1", @"build": @"24B119", @"tier": @"beta_files" },
+        ] };
+        assert(CyanideCompatTelemetryTableConfirmsPair(@"iPad12,1", @"24A446", table));
+        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPhone12,1", @"24B119", table)); // beta_files only
+        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPhone12,1", @"24A446", table)); // different model
+        assert(!CyanideCompatTelemetryTableConfirmsPair(@"iPad12,1", @"24B119", table));  // unlisted build
+        // Legacy row without fingerprint field still matches.
+        NSDictionary *legacy = @{ @"rows": @[@{ @"machine": @"iPad12,1", @"build": @"24A446", @"tier": @"experimental" }] };
+        assert(CyanideCompatTelemetryTableConfirmsPair(@"iPad12,1", @"24A446", legacy));
+
+        // Local confirmed cache works offline and suppresses prompts once marked reported.
+        assert(!CyanideCompatTelemetryIsLocallyConfirmed(@"iPad12,1", @"24A446", gTestDefaults));
+        CyanideCompatTelemetryStoreConfirmedTable(table, gTestDefaults);
+        assert(CyanideCompatTelemetryIsLocallyConfirmed(@"iPad12,1", @"24A446", gTestDefaults));
+        assert(CyanideCompatTelemetryShouldAct(gTestDefaults)); // not auto-suppressed until marked handled
+        if (CyanideCompatTelemetryIsLocallyConfirmed(@"iPad12,1", @"24A446", gTestDefaults)) {
+            CyanideCompatTelemetryMarkPairReported(@"iPad12,1", @"24A446", gTestDefaults);
+        }
+        assert(!CyanideCompatTelemetryShouldAct(gTestDefaults));
+        [gTestDefaults removeObjectForKey:@"CyanideCompatReportedPairs"];
+        assert(CyanideCompatTelemetryShouldAct(gTestDefaults)); // other test unaffected
+
+        NSDictionary *out = @{ @"report": payload, @"nonce": nonce, @"pubkey": pub1, @"sig": sig1, @"fp": fp };
         NSData *json = [NSJSONSerialization dataWithJSONObject:out options:0 error:nil];
         assert([json writeToFile:@(argv[1]) atomically:YES]);
         puts("objc core checks passed");
@@ -250,6 +280,19 @@ console.log('cross-language ObjC->Worker signature & HTTP flow verified');
 '''
             out = run_node(node_script, WORKER, cross_out, ALLOWLIST_JSON)
             self.assertIn('cross-language ObjC->Worker signature & HTTP flow verified', out)
+
+            # 3-way fingerprint parity: ObjC == Worker JS == Python generator, and /summary emits it.
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('gen_table', GEN)
+            gt = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gt)
+            cross_doc = json.loads(cross_out.read_text())
+            self.assertEqual(cross_doc['fp'], gt.pair_fingerprint(cross_doc['report']['machine'], cross_doc['report']['build']))
+            js_fp_out = run_node(
+                'const w = await import(process.argv[1]); console.log(await w.pairFingerprint("iPad12,1", "24A446"));',
+                WORKER,
+            ).strip()
+            self.assertEqual(js_fp_out, cross_doc['fp'])
 
     def test_worker_app_attest_real_fixtures_and_attested_reports(self):
         self.run_attested_flow_node()

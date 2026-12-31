@@ -103,6 +103,11 @@ function concatBytes(a, b) {
   return out;
 }
 
+export async function pairFingerprint(machine, build) {
+  const h = await sha256Bytes(enc.encode(`cyanide-compat-fp-v1:${machine}|${build}`));
+  return bytesToHex(h.subarray(0, 8));
+}
+
 function jsonResponse(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
@@ -688,7 +693,10 @@ export async function handleFetch(request, env) {
       for (const k of page.keys) {
         if (!k.name.startsWith(AGG_PREFIX)) continue;
         const val = await kv.get(k.name, { type: 'json' });
-        if (val && val.machine && val.build) entries.push(val);
+        if (val && val.machine && val.build) {
+          val.fingerprint = await pairFingerprint(val.machine, val.build);
+          entries.push(val);
+        }
       }
       cursor = page.list_complete ? undefined : page.cursor;
       pages++;

@@ -8,6 +8,14 @@ is verified on device** (kernel Mach-O header magic `0x100000cfeedfacf` read bac
 1. `CyanideCompatTelemetryOnKernelRWVerified()` runs from `kernel_session.m` after
    verified kernel mapping. Skips helper processes, disallowed OS versions, and
    any model+build already reported or opted out on this device.
+   - **Already-confirmed check (no dialog):** before any prompt or auto-send it
+     checks the public table (`compat-data.json` from GitHub `main`, fallback
+     `beta-10-changes`) using a 16-hex pair fingerprint `SHA256("cyanide-compat-fp-v1:<machine>|<build>")[:16]`
+     (checking both raw build and canonical `KRWOffsetsBuild` alias). If the pair
+     is already confirmed there, it marks the pair reported locally and exits
+     with **no dialog and no report**. Working pairs from each fetched table are
+     cached in `NSUserDefaults` (`CyanideCompatConfirmedFingerprintsCache`) so
+     offline launches also stay silent for known-confirmed combinations.
 2. Fetches `compat-telemetry.json` from GitHub (`main`, fallback `beta-10-changes`)
    at most every 12 hours: `{"enabled": bool, "endpoint": "https://<worker-base-url>"}`.
    - `enabled: false` is a global kill switch for all clients without shipping an IPA.
