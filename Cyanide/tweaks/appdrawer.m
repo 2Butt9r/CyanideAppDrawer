@@ -69,6 +69,7 @@ static const char *kADDrawerKey = "cyanideAppDrawerView";
 static const char *kADTilesKey = "cyanideAppDrawerTiles";
 static const char *kADMarkersKey = "cyanideAppDrawerMarkers";
 static const char *kADActionTargetsKey = "cyanideAppDrawerActionTargets";
+static const char *kADDimmingKey = "cyanideAppDrawerDimmingWindow";
 
 static bool gADApplied = false;
 static uint64_t gADHostObject = 0;
@@ -738,6 +739,81 @@ static bool ad_class_name_is(uint64_t obj, const char *name)
            strcmp(buf, name) == 0;
 }
 
+static bool ad_class_name(uint64_t obj, char *buf, size_t maxLen)
+{
+    if (!r_is_objc_ptr(obj) || !buf || maxLen == 0) return false;
+    buf[0] = '\0';
+    uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                obj, 0, 0, 0, 0, 0, 0, 0);
+    if (!cls) return false;
+    uint64_t namePtr = r_dlsym_call(R_TIMEOUT, "class_getName",
+                                    cls, 0, 0, 0, 0, 0, 0, 0);
+    if (!namePtr) return false;
+    return ad_read_cstr(namePtr, buf, maxLen);
+}
+
+// v5 primary detection target: the HomeScreenDimming window
+// (SBWindow, level -1). The QuickLoader probes (v0/v2/v4,
+// 2026-12-31) watched its hidden flag flip with pull-down search,
+// while the v4 resident heartbeat proved the spotlight content/host
+// view alpha never moves on iOS 27 (tick=880, alpha stayed 0).
+// Identify by description label first, then exact SBWindow class,
+// then windowLevel == -1; log every window so a wrong pick is
+// diagnosable from the next Run log. Returns 0 if not found; the
+// script then falls back to the auxiliary signals.
+static uint64_t ad_find_dimming_window(uint64_t uiApp)
+{
+    if (!r_is_objc_ptr(uiApp) || !r_responds(uiApp, "windows")) return 0;
+    uint64_t windows = r_msg2_main(uiApp, "windows", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(windows)) return 0;
+    uint64_t count = r_msg2_main(windows, "count", 0, 0, 0, 0);
+    uint64_t best = 0;
+    int bestScore = 0;
+    for (uint64_t i = 0; i < count && i < 32; i++) {
+        uint64_t win = r_msg2_main(windows, "objectAtIndex:", i, 0, 0, 0);
+        if (!r_is_objc_ptr(win)) continue;
+        char clsBuf[96] = {0};
+        ad_class_name(win, clsBuf, sizeof(clsBuf));
+        uint64_t hidden = r_responds(win, "isHidden")
+            ? r_msg2_main(win, "isHidden", 0, 0, 0, 0) : 0;
+        char descBuf[256] = {0};
+        if (r_responds(win, "description")) {
+            uint64_t desc = r_msg2_main(win, "description", 0, 0, 0, 0);
+            ad_read_nsstring(desc, descBuf, sizeof(descBuf));
+        }
+        double level = 0;
+        if (r_responds(win, "windowLevel")) {
+            uint64_t bits = r_msg2_main(win, "windowLevel", 0, 0, 0, 0);
+            memcpy(&level, &bits, sizeof(level));
+        }
+        printf("[AD] window[%llu] class=%s hidden=%llu level=%.1f "
+               "desc=%.120s\n",
+               (unsigned long long)i, clsBuf[0] ? clsBuf : "?",
+               (unsigned long long)(hidden & 1), level, descBuf);
+        int score = 0;
+        if (strstr(descBuf, "HomeScreenDimming")) score += 4;
+        else if (strstr(descBuf, "Dimming")) score += 2;
+        if (strcmp(clsBuf, "SBWindow") == 0) score += 2;
+        if (level == -1.0) score += 1;
+        if (score > bestScore) {
+            bestScore = score;
+            best = win;
+        }
+    }
+    fflush(stdout);
+    if (bestScore >= 2 && r_is_objc_ptr(best)) {
+        printf("[AD] dimming window=%#llx score=%d\n",
+               (unsigned long long)best, bestScore);
+        log_user("[AD] App Drawer dimming-window signal found.\n");
+        return best;
+    }
+    printf("[AD] dimming window not found (best score=%d); "
+           "falling back to view signals\n", bestScore);
+    log_user("[AD] App Drawer dimming window not found; "
+             "using fallback detection.\n");
+    return 0;
+}
+
 static uint64_t ad_home_screen_view_controller(void)
 {
     uint64_t uiApp = r_msg2_main(r_class("UIApplication"),
@@ -1126,6 +1202,10 @@ static const char *kAppDrawerJS =
     "//   adSpotlightView UIView   SBHomeScreenSpotlightViewController's view\n"
     "//   adSpotlightHostView UIView SBSpotlightPresentableViewController's view\n"
     "//                            (may be undefined)\n"
+    "//   adDimmingWindow UIWindow HomeScreenDimming window (level -1); its\n"
+    "//                            hidden flag flips with pull-down search\n"
+    "//                            (probe-verified 2026-12-31). May be\n"
+    "//                            undefined if not found at install.\n"
     "// The drawer itself is hosted on SBHomeScreenViewController's view\n"
     "// (v2 fix: hosting inside the spotlight content view meant the drawer\n"
     "// inherited that view's invisibility and never appeared on device).\n"
@@ -1294,9 +1374,16 @@ static const char *kAppDrawerJS =
     "  } catch (e) {}\n"
     "}\n"
     "\n"
-    "// Spotlight-presented detection (v2 hosting fix, v4 crash fix): the\n"
-    "// drawer is hosted on the home view (v1 hosted it inside the spotlight\n"
-    "// content view and pull-down showed nothing). Detection accepts any of:\n"
+    "// Spotlight-presented detection (v2 hosting fix, v4 crash fix, v5\n"
+    "// signal fix): the drawer is hosted on the home view (v1 hosted it\n"
+    "// inside the spotlight content view and pull-down showed nothing).\n"
+    "// v4 device evidence (2026-12-31 23:12): tick alive (tick=880) but\n"
+    "// content/host alpha stayed 0 and out of window through pull-down --\n"
+    "// those views are simply the wrong detection target on iOS 27. The\n"
+    "// primary signal is now the HomeScreenDimming window (level -1),\n"
+    "// whose hidden flag the QuickLoader probes watched flip with\n"
+    "// pull-down search (probe v0/v2/v4). Detection accepts any of:\n"
+    "//   0. dimming window not hidden with alpha > 0.05 (primary),\n"
     "//   1. candidate presented-state properties on the presentable VC,\n"
     "//   2. homeVC.presentedViewController,\n"
     "//   3. effective visibility of the spotlight content/host view: walk\n"
@@ -1370,6 +1457,23 @@ static const char *kAppDrawerJS =
     "    signals[views[j][0] + 'Alpha'] = Math.round(eff.alpha * 100) / 100;\n"
     "    signals[views[j][0] + 'InWindow'] = eff.inWindow;\n"
     "    if (eff.visible) presented = true;\n"
+    "  }\n"
+    "  if (typeof adDimmingWindow !== 'undefined' && adDimmingWindow) {\n"
+    "    try {\n"
+    "      var dimHidden = !!adDimmingWindow.hidden;\n"
+    "      var dimAlpha = adDimmingWindow.alpha;\n"
+    "      signals.dimmingHidden = dimHidden;\n"
+    "      signals.dimmingAlpha = (typeof dimAlpha === 'number')\n"
+    "        ? Math.round(dimAlpha * 100) / 100 : -1;\n"
+    "      if (!dimHidden && typeof dimAlpha === 'number' &&\n"
+    "          dimAlpha > 0.05) {\n"
+    "        presented = true;\n"
+    "      }\n"
+    "    } catch (e) {\n"
+    "      signals.dimmingError = true;\n"
+    "    }\n"
+    "  } else {\n"
+    "    signals.dimmingHidden = null;\n"
     "  }\n"
     "  signals.front = adLastFrontBid;\n"
     "  signals.presented = presented;\n"
@@ -1534,7 +1638,7 @@ static const ADJSPropSpec kADViewProps[] = {
 
 static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t spotlightVC, uint64_t homeVC,
-                               uint64_t uiApp)
+                               uint64_t uiApp, uint64_t dimmingWindow)
 {
     bool ok = true;
     // Export view properties on each concrete class the script touches;
@@ -1636,6 +1740,24 @@ static bool ad_install_exports(uint64_t jsExportProto,
         } else {
             printf("[AD] no spotlight presented-state candidate found; "
                    "falling back to view signals\n");
+        }
+    }
+    // v5: dimming window hidden/alpha, scalar types only (BOOL /
+    // double). No struct-returning export anywhere (v4 lesson).
+    // Exported on the concrete SBWindow class; JSExport inheritance
+    // through UIWindow/UIView is not assumed.
+    if (r_is_objc_ptr(dimmingWindow)) {
+        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                    dimmingWindow,
+                                    0, 0, 0, 0, 0, 0, 0);
+        static const ADJSPropSpec kDimmingProps[] = {
+            { "hidden", "B", "isHidden", NULL },
+            { "alpha", "d", NULL, NULL },
+        };
+        if (r_is_objc_ptr(cls)) {
+            (void)ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSDimming3",
+                                        cls, kDimmingProps, 2, NULL, 0);
         }
     }
     if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
@@ -1821,7 +1943,9 @@ bool appdrawer_apply_in_session(void)
 
     uint64_t uiApp = r_msg2_main(r_class("UIApplication"),
                                  "sharedApplication", 0, 0, 0, 0);
-    if (!ad_install_exports(jsExportProto, spotlightVC, homeVC, uiApp)) {
+    uint64_t dimmingWindow = ad_find_dimming_window(uiApp);
+    if (!ad_install_exports(jsExportProto, spotlightVC, homeVC, uiApp,
+                            dimmingWindow)) {
         printf("[AD] JSExport installation incomplete\n");
     }
 
@@ -1861,6 +1985,7 @@ bool appdrawer_apply_in_session(void)
     ad_js_set_global(ctx, "adHomeVC", homeVC);
     ad_js_set_global(ctx, "adDefaults", defaults);
     ad_js_set_global(ctx, "adApp", uiApp);
+    ad_js_set_global(ctx, "adDimmingWindow", dimmingWindow);
     ad_js_set_global(ctx, "adCmd", ui.cmdPanel);
     ad_js_set_global(ctx, "adPending", ui.pendingLabel);
     ad_js_set_global(ctx, "adData", dataStr);
@@ -1948,6 +2073,9 @@ bool appdrawer_apply_in_session(void)
     ad_set_assoc_object(homeVC, kADDrawerKey, ui.drawer);
     ad_set_assoc_object(homeVC, kADTilesKey, ui.tiles);
     ad_set_assoc_object(homeVC, kADMarkersKey, ui.markers);
+    if (r_is_objc_ptr(dimmingWindow)) {
+        ad_set_assoc_object(homeVC, kADDimmingKey, dimmingWindow);
+    }
     ad_release(tickInv);
     ad_release(ctx);
     ad_release(ui.drawer);
@@ -1992,6 +2120,7 @@ bool appdrawer_stop_in_session(void)
     ad_set_assoc_object(homeVC, kADDrawerKey, 0);
     ad_set_assoc_object(homeVC, kADTilesKey, 0);
     ad_set_assoc_object(homeVC, kADMarkersKey, 0);
+    ad_set_assoc_object(homeVC, kADDimmingKey, 0);
     ad_set_assoc_object(homeVC, kADJSContextKey, 0);
     gADHostObject = 0;
     gADApplied = false;
