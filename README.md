@@ -80,7 +80,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 
 | Tweak | What it does |
 | --- | --- |
-| **SBCustomizer** | Custom dock, grid, app placement, and page counts |
+| **SBCustomizer** | Custom dock, grid, and app placement |
 | **Home Layout Extras** | Extra home/dock padding and per-icon scaling |
 
 ### SpringBoard

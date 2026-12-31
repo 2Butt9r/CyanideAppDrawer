@@ -261,10 +261,6 @@
 		<string>Použít styl nyní</string>
 		<key>Apps in use are left alone.</key>
 		<string>Aktuálně používané aplikace se vynechají.</string>
-		<key>Arrange icons by page</key>
-		<string>Uspořádat ikony po stránkách</string>
-		<key>Arrange pages</key>
-		<string>Uspořádat stránky</string>
 		<key>Auto Refresh</key>
 		<string>Automatické obnovování</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Ukládání končí respringem nebo restartem a znovu začne při dalším spuš
 		<string>Filtrovat tuto složku</string>
 		<key>Finding Apps</key>
 		<string>Hledání aplikací</string>
-		<key>First page icons</key>
-		<string>Ikony na první stránce</string>
 		<key>Folder Size</key>
 		<string>Velikost složky</string>
 		<key>Folders to Clean</key>
@@ -797,14 +791,10 @@ Ukládání končí respringem nebo restartem a znovu začne při dalším spuš
 		<string>Původní záloha</string>
 		<key>Originals</key>
 		<string>Originály</string>
-		<key>Other page icons</key>
-		<string>Ikony na ostatních stránkách</string>
 		<key>Overwrite</key>
 		<string>Přepsat</string>
 		<key>Packages</key>
 		<string>Balíčky</string>
-		<key>Page icon counts</key>
-		<string>Počet ikon na stránku</string>
 		<key>Passcode Style</key>
 		<string>Styl kódu zámku</string>
 		<key>Performance HUD</key>

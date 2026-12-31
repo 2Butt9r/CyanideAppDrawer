@@ -449,9 +449,9 @@ $3</string>
 		</dict>
 		<dict>
 			<key>pattern</key>
-			<string>^Stock iOS defaults: dock (-?[0-9][0-9.,]*), columns (-?[0-9][0-9.,]*), rows (-?[0-9][0-9.,]*)\. The optional Dock app move runs after Dock expansion and before page arrangement; the Watusi WhatsApp duplicate is the initial selection\. Page defaults are (-?[0-9][0-9.,]*) icons on page one and (-?[0-9][0-9.,]*) on later pages\.$</string>
+			<string>^Stock iOS defaults: dock (-?[0-9][0-9.,]*), columns (-?[0-9][0-9.,]*), rows (-?[0-9][0-9.,]*)\. The optional Dock app move runs after Dock expansion; the Watusi WhatsApp duplicate is the initial selection\.$</string>
 			<key>template</key>
-			<string>iOS 默认值：程序坞 $1 个图标，主屏幕 $2 列、$3 行。可选的“自动将所选 App 添加到程序坞”会在程序坞扩展之后、页面排列之前执行，初始选择为 Watusi 的 WhatsApp 分身。页面默认值：第一页 $4 个图标，之后每页 $5 个。</string>
+			<string>iOS 默认值：程序坞 $1 个图标，主屏幕 $2 列、$3 行。可选的“自动将所选 App 添加到程序坞”会在程序坞扩展之后执行，初始选择为 Watusi 的 WhatsApp 分身。</string>
 		</dict>
 		<dict>
 			<key>pattern</key>
@@ -1889,10 +1889,6 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 		<string>立即应用样式</string>
 		<key>Apps in use are left alone.</key>
 		<string>正在使用的 App 会跳过。</string>
-		<key>Arrange icons by page</key>
-		<string>按页排列图标</string>
-		<key>Arrange pages</key>
-		<string>整理页面</string>
 		<key>Auto Refresh</key>
 		<string>自动刷新</string>
 		<key>Auto-add Dock app</key>
@@ -2183,8 +2179,6 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>筛选此文件夹</string>
 		<key>Finding Apps</key>
 		<string>正在查找 App</string>
-		<key>First page icons</key>
-		<string>首页图标数</string>
 		<key>Folder Size</key>
 		<string>文件夹大小</string>
 		<key>Folders to Clean</key>
@@ -2423,14 +2417,10 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>原始备份</string>
 		<key>Originals</key>
 		<string>原始文件</string>
-		<key>Other page icons</key>
-		<string>其他页面图标数</string>
 		<key>Overwrite</key>
 		<string>覆盖</string>
 		<key>Packages</key>
 		<string>软件包</string>
-		<key>Page icon counts</key>
-		<string>页面图标数量</string>
 		<key>Passcode Style</key>
 		<string>密码键盘样式</string>
 		<key>Performance HUD</key>
@@ -3884,12 +3874,12 @@ Ported from d1y/cyanide-ios.</key>
 		<string>在状态栏周围添加可配置的文本标签。各位置可显示自定义文本、日期/时间格式，以及电池、内存、网速、运行时间、IP 地址、磁盘空间、发热状态和流量统计等系统数值。
 
 移植自 d1y/cyanide-ios。</string>
-		<key>Custom dock, grid, app placement, and page counts</key>
-		<string>自定义程序坞、网格、App 位置和每页图标数</string>
-		<key>Customizes the dock icon count and the home screen icon grid (columns and rows). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.
+		<key>Custom dock, grid, and app placement</key>
+		<string>自定义程序坞、网格和 App 位置</string>
+		<key>Customizes the dock icon count and the home screen icon grid (columns and rows). It can move a selected app into a newly available Dock slot and optionally hide icon labels. To bring icons back to their places after a respring, use Icon Layout Backup.
 
 The Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it.</key>
-		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数）。还可以将所选 App 移到程序坞新增的位置、隐藏图标名称，并为主屏幕第一页和其余页面分别设置图标容量。
+		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数）。还可以将所选 App 移到程序坞新增的位置，并隐藏图标名称。如需在注销后让图标回到原位，请使用“图标布局备份”。
 
 可选的“自动将所选 App 添加到程序坞”默认选择 Watusi 的 WhatsApp 分身；要更改，请在“设置”中输入其他 App 的 Bundle ID。</string>
 		<key>Home Screen</key>
@@ -7392,8 +7382,8 @@ Cyanide 即将关闭。请重新打开以开始使用。你可以在“设置”
 		<string>自定义运营商名称</string>
 		<key>iOS Beta</key>
 		<string>iOS 测试版</string>
-		<key>A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself. Page defaults are %ld icons on page one and %ld on later pages.</key>
-		<string>每页可容纳的图标数量由竖屏网格决定。如果横屏网格能放下的图标较少，排满一页时，最后几个图标只能在竖屏下看到。iPad 会自动调整程序坞大小。默认情况下，第一页可放 %ld 个图标，后续每页可放 %ld 个。</string>
+		<key>A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself.</key>
+		<string>每页可容纳的图标数量由竖屏网格决定。如果横屏网格能放下的图标较少，排满一页时，最后几个图标只能在竖屏下看到。iPad 会自动调整程序坞大小。</string>
 		<key>Add Carrier</key>
 		<string>添加运营商</string>
 		<key>Show this carrier as:</key>
@@ -7518,10 +7508,10 @@ Run Cyanide after changing a name, and keep it open with the screen on until the
 		<string>正在更改 Bundle ID</string>
 		<key>The IPA is saved. This takes a few seconds.</key>
 		<string>IPA 已保存。还需要几秒钟。</string>
-		<key>Customizes the dock icon count and the home screen icon grid (columns and rows; on iPad also separately for landscape). It can move a selected app into a newly available Dock slot, optionally hide icon labels, and apply separate icon capacities to the first and remaining Home Screen pages.
+		<key>Customizes the dock icon count and the home screen icon grid (columns and rows; on iPad also separately for landscape). It can move a selected app into a newly available Dock slot and optionally hide icon labels. To bring icons back to their places after a respring, use Icon Layout Backup.
 
 The Watusi WhatsApp duplicate is selected by default for the optional Dock move; enter another app's bundle identifier in Settings to change it.</key>
-		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数；在 iPad 上还可单独设置横屏）。还可以将所选 App 移到程序坞新增的位置、隐藏图标名称，并为主屏幕第一页和其余页面分别设置图标容量。
+		<string>自定义程序坞图标数量和主屏幕图标网格（列数和行数；在 iPad 上还可单独设置横屏）。还可以将所选 App 移到程序坞新增的位置，并隐藏图标名称。如需在注销后让图标回到原位，请使用“图标布局备份”。
 
 可选的“自动将所选 App 添加到程序坞”默认选择 Watusi 的 WhatsApp 分身；要更改，请在“设置”中输入其他 App 的 Bundle ID。</string>
 		<key>Not Tested Yet</key>

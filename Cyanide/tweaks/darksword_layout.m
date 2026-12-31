@@ -649,7 +649,7 @@ bool darksword_layout_home_scale_in_session(double scale)
 
     // Set the size on the root layout config (async, for persistence + future
     // relayouts), then eagerly resize the live icon views so the change shows
-    // during the run. Right after the SBCustomizer arrange, the first
+    // during the run. Right after SBCustomizer, the first
     // main-thread hop below waits for SpringBoard to finish its grid relayout
     // and the icon re-render this triggers.
     // Review F-29: the setter's dispatch status decides whether the new size

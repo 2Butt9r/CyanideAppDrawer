@@ -261,10 +261,6 @@
 		<string>Применить стиль сейчас</string>
 		<key>Apps in use are left alone.</key>
 		<string>Используемые приложения пропускаются.</string>
-		<key>Arrange icons by page</key>
-		<string>Разместить значки по страницам</string>
-		<key>Arrange pages</key>
-		<string>Упорядочить страницы</string>
 		<key>Auto Refresh</key>
 		<string>Автообновление</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>Фильтр содержимого папки</string>
 		<key>Finding Apps</key>
 		<string>Поиск приложений…</string>
-		<key>First page icons</key>
-		<string>Значки первой страницы</string>
 		<key>Folder Size</key>
 		<string>Размер папки</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>Оригиналы</string>
 		<key>OTA Updates</key>
 		<string>Обновления OTA</string>
-		<key>Other page icons</key>
-		<string>Значки других страниц</string>
 		<key>Overwrite</key>
 		<string>Перезаписать</string>
 		<key>Packages</key>
 		<string>Пакеты</string>
-		<key>Page icon counts</key>
-		<string>Число значков на страницах</string>
 		<key>Passcode Style</key>
 		<string>Стиль код-пароля</string>
 		<key>Performance HUD</key>

@@ -261,10 +261,6 @@
 		<string>Áp dụng kiểu ngay</string>
 		<key>Apps in use are left alone.</key>
 		<string>Bỏ qua ứng dụng đang được sử dụng.</string>
-		<key>Arrange icons by page</key>
-		<string>Sắp xếp biểu tượng theo trang</string>
-		<key>Arrange pages</key>
-		<string>Sắp xếp các trang</string>
 		<key>Auto Refresh</key>
 		<string>Tự động làm mới</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Việc lưu dừng lại khi respring hoặc khởi động lại và bắt đ�
 		<string>Lọc thư mục này</string>
 		<key>Finding Apps</key>
 		<string>Đang tìm ứng dụng…</string>
-		<key>First page icons</key>
-		<string>Biểu tượng trang đầu tiên</string>
 		<key>Folder Size</key>
 		<string>Kích thước thư mục</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ Việc lưu dừng lại khi respring hoặc khởi động lại và bắt đ�
 		<string>Bản gốc</string>
 		<key>OTA Updates</key>
 		<string>Cập nhật OTA</string>
-		<key>Other page icons</key>
-		<string>Biểu tượng các trang khác</string>
 		<key>Overwrite</key>
 		<string>Ghi đè</string>
 		<key>Packages</key>
 		<string>Gói</string>
-		<key>Page icon counts</key>
-		<string>Số biểu tượng mỗi trang</string>
 		<key>Passcode Style</key>
 		<string>Kiểu mật mã</string>
 		<key>Performance HUD</key>

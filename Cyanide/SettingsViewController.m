@@ -480,9 +480,6 @@ NSString * const kSettingsSBCLandscapeCols = @"SBCLandscapeCols";
 NSString * const kSettingsSBCLandscapeRows = @"SBCLandscapeRows";
 NSString * const kSettingsSBCHideLabels = @"SBCHideLabels";
 NSString * const kSettingsSBCDockLabels = @"SBCDockLabels";
-NSString * const kSettingsSBCArrangePages = @"SBCArrangePages";
-NSString * const kSettingsSBCFirstPageIcons = @"SBCFirstPageIcons";
-NSString * const kSettingsSBCOtherPageIcons = @"SBCOtherPageIcons";
 NSString * const kSettingsSBCAutoDockApp = @"SBCAutoDockApp";
 NSString * const kSettingsSBCDockAppBundleID = @"SBCDockAppBundleID";
 
@@ -1514,9 +1511,6 @@ static BOOL settings_home_screen_rotates(void)
 static const BOOL kSBCDefaultHideLabels = NO;
 // Stock iOS draws no dock labels, so off matches the system.
 static const BOOL kSBCDefaultDockLabels = NO;
-static const BOOL kSBCDefaultArrangePages = NO;
-static const NSInteger kSBCDefaultFirstPageIcons = 20;
-static const NSInteger kSBCDefaultOtherPageIcons = 25;
 static const BOOL kSBCDefaultAutoDockApp = YES;
 static NSString * const kSBCDefaultDockAppBundleID = @"com.fouadraheb.watusi";
 // Conservative seed values for the NanoRegistry editor. These represent the
@@ -3329,7 +3323,7 @@ static void settings_progress(NSUInteger *step, NSUInteger total, const char *me
 // A main-queue heartbeat for long, blocking apply steps. Some steps park the
 // background actions thread inside a single synchronous RemoteCall for several
 // seconds — most notably HSSCALE, whose first -setIconImageInfo: waits ~5s behind
-// SpringBoard's post-arrange grid relayout. During that call the actions thread
+// SpringBoard's grid relayout. During that call the actions thread
 // can't emit anything, so the log screen looks frozen. This timer runs on the
 // main thread (which stays free — the blocked thread is SpringBoard's, in another
 // process) and logs an elapsed-time line every second so the user sees progress.
@@ -4521,9 +4515,6 @@ static bool settings_apply_sbc_locked(NSUserDefaults *d, BOOL moveIcons)
                                          landscape ? (int)[d integerForKey:kSettingsSBCLandscapeCols] : 0,
                                          landscape ? (int)[d integerForKey:kSettingsSBCLandscapeRows] : 0,
                                          [d boolForKey:kSettingsSBCHideLabels],
-                                         moveIcons && [d boolForKey:kSettingsSBCArrangePages],
-                                         (int)[d integerForKey:kSettingsSBCFirstPageIcons],
-                                         (int)[d integerForKey:kSettingsSBCOtherPageIcons],
                                          moveIcons && [d boolForKey:kSettingsSBCAutoDockApp],
                                          [d stringForKey:kSettingsSBCDockAppBundleID].UTF8String);
 }
@@ -6188,9 +6179,6 @@ static void settings_reset_sbc_defaults(void)
     [d setInteger:kSBCDefaultLandscapeRows forKey:kSettingsSBCLandscapeRows];
     [d setBool:kSBCDefaultHideLabels forKey:kSettingsSBCHideLabels];
     [d setBool:kSBCDefaultDockLabels forKey:kSettingsSBCDockLabels];
-    [d setBool:kSBCDefaultArrangePages forKey:kSettingsSBCArrangePages];
-    [d setInteger:kSBCDefaultFirstPageIcons forKey:kSettingsSBCFirstPageIcons];
-    [d setInteger:kSBCDefaultOtherPageIcons forKey:kSettingsSBCOtherPageIcons];
     [d setBool:kSBCDefaultAutoDockApp forKey:kSettingsSBCAutoDockApp];
     [d setObject:kSBCDefaultDockAppBundleID forKey:kSettingsSBCDockAppBundleID];
     [d synchronize];
@@ -9340,9 +9328,6 @@ static BOOL settings_key_is_sbc(NSString *key)
            [key isEqualToString:kSettingsSBCLandscapeRows] ||
            [key isEqualToString:kSettingsSBCHideLabels] ||
            [key isEqualToString:kSettingsSBCDockLabels] ||
-           [key isEqualToString:kSettingsSBCArrangePages] ||
-           [key isEqualToString:kSettingsSBCFirstPageIcons] ||
-           [key isEqualToString:kSettingsSBCOtherPageIcons] ||
            [key isEqualToString:kSettingsSBCAutoDockApp] ||
            [key isEqualToString:kSettingsSBCDockAppBundleID];
 }
@@ -9357,9 +9342,6 @@ static BOOL settings_key_is_sbc_configuration(NSString *key)
            [key isEqualToString:kSettingsSBCLandscapeRows] ||
            [key isEqualToString:kSettingsSBCHideLabels] ||
            [key isEqualToString:kSettingsSBCDockLabels] ||
-           [key isEqualToString:kSettingsSBCArrangePages] ||
-           [key isEqualToString:kSettingsSBCFirstPageIcons] ||
-           [key isEqualToString:kSettingsSBCOtherPageIcons] ||
            [key isEqualToString:kSettingsSBCAutoDockApp] ||
            [key isEqualToString:kSettingsSBCDockAppBundleID];
 }
@@ -10593,6 +10575,9 @@ static NSString * const kSettingsVerboseLoggingEnabled = @"VerboseLoggingEnabled
 void settings_register_defaults(void)
 {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    // Of SBCustomizer's Arrange Pages, up to 2.0.12.
+    for (NSString *key in @[ @"SBCArrangePages", @"SBCFirstPageIcons", @"SBCOtherPageIcons", @"SBCArrangeRememberedPages" ])
+        [defaults removeObjectForKey:key];
     [defaults registerDefaults:@{
         kSettingsRemoteSettleMode:   @2,
 
@@ -10607,9 +10592,6 @@ void settings_register_defaults(void)
         kSettingsSBCLandscapeRows: @(kSBCDefaultLandscapeRows),
         kSettingsSBCHideLabels: @(kSBCDefaultHideLabels),
         kSettingsSBCDockLabels: @(kSBCDefaultDockLabels),
-        kSettingsSBCArrangePages: @(kSBCDefaultArrangePages),
-        kSettingsSBCFirstPageIcons: @(kSBCDefaultFirstPageIcons),
-        kSettingsSBCOtherPageIcons: @(kSBCDefaultOtherPageIcons),
         kSettingsSBCAutoDockApp: @(kSBCDefaultAutoDockApp),
         kSettingsSBCDockAppBundleID: kSBCDefaultDockAppBundleID,
 
@@ -17399,9 +17381,6 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
         @{ @"kind": @"toggle",  @"key": kSettingsSBCDockLabels, @"title": @"Show dock labels",
            @"disabled": @(hidingLabels),
            @"subtitle": @"Draws app names under the dock icons, which stock iOS leaves off. Unavailable while Hide icon labels is on \u2014 the dock follows the home screen." },
-        @{ @"kind": @"toggle",  @"key": kSettingsSBCArrangePages, @"title": @"Arrange icons by page" },
-        @{ @"kind": @"stepper", @"key": kSettingsSBCFirstPageIcons, @"title": @"First page icons", @"min": @12, @"max": @49, @"default": @(kSBCDefaultFirstPageIcons) },
-        @{ @"kind": @"stepper", @"key": kSettingsSBCOtherPageIcons, @"title": @"Other page icons", @"min": @12, @"max": @49, @"default": @(kSBCDefaultOtherPageIcons) },
         @{ @"kind": @"button",  @"title": @"Reset to Defaults", @"action": @"sbc-reset" },
     ]];
     return rows;
@@ -18246,13 +18225,6 @@ static const NSInteger kPasscodePreviewRow = 1;
             [out addObject:@{@"title": @"Landscape rows",    @"value": [@([d integerForKey:kSettingsSBCLandscapeRows]) stringValue]}];
         }
         [out addObject:@{@"title": @"Hide icon labels", @"value": [d boolForKey:kSettingsSBCHideLabels] ? @"On" : @"Off"}];
-        [out addObject:@{@"title": @"Arrange pages", @"value": [d boolForKey:kSettingsSBCArrangePages] ? @"On" : @"Off"}];
-        if ([d boolForKey:kSettingsSBCArrangePages]) {
-            [out addObject:@{@"title": @"Page icon counts",
-                             @"value": [NSString stringWithFormat:@"%ld / %ld",
-                                        (long)[d integerForKey:kSettingsSBCFirstPageIcons],
-                                        (long)[d integerForKey:kSettingsSBCOtherPageIcons]]}];
-        }
     } else if (section == SectionLayoutExtras) {
         [out addObject:@{@"title": @"Home extra L/R",   @"value": [NSString stringWithFormat:@"%ld/%ld",
                                                                     (long)[d integerForKey:kSettingsLayoutHomeExtraLeft],
@@ -18710,13 +18682,11 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return CyanideLocalized(@"Terminus kernel access starts when you choose Run. Keep Alive applies only while Cyanide is minimized; an App Switcher kill still terminates the process.");
     }
     if (s == SectionSBC && settings_home_screen_rotates()) {
-        return [NSString stringWithFormat:CyanideLocalized(@"A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself. Page defaults are %ld icons on page one and %ld on later pages."),
-                (long)kSBCDefaultFirstPageIcons, (long)kSBCDefaultOtherPageIcons];
+        return CyanideLocalized(@"A page holds as many icons as the portrait grid. If the landscape grid has fewer places, the last icons on a full page only appear in portrait. The iPad's Dock sizes itself.");
     }
     if (s == SectionSBC) {
-        return CyanideLocalized([NSString stringWithFormat:@"Stock iOS defaults: dock %ld, columns %ld, rows %ld. The optional Dock app move runs after Dock expansion and before page arrangement; the Watusi WhatsApp duplicate is the initial selection. Page defaults are %ld icons on page one and %ld on later pages.",
-                (long)kSBCDefaultDockIcons, (long)kSBCDefaultCols, (long)kSBCDefaultRows,
-                (long)kSBCDefaultFirstPageIcons, (long)kSBCDefaultOtherPageIcons]);
+        return CyanideLocalized([NSString stringWithFormat:@"Stock iOS defaults: dock %ld, columns %ld, rows %ld. The optional Dock app move runs after Dock expansion; the Watusi WhatsApp duplicate is the initial selection.",
+                (long)kSBCDefaultDockIcons, (long)kSBCDefaultCols, (long)kSBCDefaultRows]);
     }
     if (s == SectionDarkSwordTweaks) {
         return CyanideLocalized(@"SpringBoard Tweaks (originally from the DarkSword-Tweaks set). These are SpringBoard memory patches: one you turn off stays active until the next respring.");

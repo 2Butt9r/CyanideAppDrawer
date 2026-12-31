@@ -261,10 +261,6 @@
 		<string>Aplicar estilo ahora</string>
 		<key>Apps in use are left alone.</key>
 		<string>Se omiten las apps en uso.</string>
-		<key>Arrange icons by page</key>
-		<string>Organizar iconos por página</string>
-		<key>Arrange pages</key>
-		<string>Organizar páginas</string>
 		<key>Auto Refresh</key>
 		<string>Actualización automática</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ El guardado se detiene con un respring o un reinicio y vuelve a empezar con la s
 		<string>Filtrar esta carpeta</string>
 		<key>Finding Apps</key>
 		<string>Buscando apps…</string>
-		<key>First page icons</key>
-		<string>Iconos de la primera página</string>
 		<key>Folder Size</key>
 		<string>Tamaño de la carpeta</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ El guardado se detiene con un respring o un reinicio y vuelve a empezar con la s
 		<string>Originales</string>
 		<key>OTA Updates</key>
 		<string>Actualizaciones OTA</string>
-		<key>Other page icons</key>
-		<string>Iconos de las demás páginas</string>
 		<key>Overwrite</key>
 		<string>Sobrescribir</string>
 		<key>Packages</key>
 		<string>Paquetes</string>
-		<key>Page icon counts</key>
-		<string>Número de iconos por página</string>
 		<key>Passcode Style</key>
 		<string>Estilo del código</string>
 		<key>Performance HUD</key>

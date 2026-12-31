@@ -261,10 +261,6 @@
 		<string>تطبيق النمط الآن</string>
 		<key>Apps in use are left alone.</key>
 		<string>يتم تخطّي التطبيقات قيد الاستخدام.</string>
-		<key>Arrange icons by page</key>
-		<string>ترتيب الأيقونات حسب الصفحة</string>
-		<key>Arrange pages</key>
-		<string>ترتيب الصفحات</string>
 		<key>Auto Refresh</key>
 		<string>التحديث التلقائي</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>تصفية هذا المجلد</string>
 		<key>Finding Apps</key>
 		<string>جارٍ البحث عن التطبيقات…</string>
-		<key>First page icons</key>
-		<string>أيقونات الصفحة الأولى</string>
 		<key>Folder Size</key>
 		<string>حجم المجلد</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>النسخ الأصلية</string>
 		<key>OTA Updates</key>
 		<string>تحديثات OTA</string>
-		<key>Other page icons</key>
-		<string>أيقونات الصفحات الأخرى</string>
 		<key>Overwrite</key>
 		<string>استبدال</string>
 		<key>Packages</key>
 		<string>الحزم</string>
-		<key>Page icon counts</key>
-		<string>عدد الأيقونات في كل صفحة</string>
 		<key>Passcode Style</key>
 		<string>نمط رمز الدخول</string>
 		<key>Performance HUD</key>

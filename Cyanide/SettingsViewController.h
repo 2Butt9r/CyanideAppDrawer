@@ -96,9 +96,6 @@ extern NSString * const kSettingsSBCLandscapeCols;
 extern NSString * const kSettingsSBCLandscapeRows;
 extern NSString * const kSettingsSBCHideLabels;
 extern NSString * const kSettingsSBCDockLabels;
-extern NSString * const kSettingsSBCArrangePages;
-extern NSString * const kSettingsSBCFirstPageIcons;
-extern NSString * const kSettingsSBCOtherPageIcons;
 extern NSString * const kSettingsSBCAutoDockApp;
 extern NSString * const kSettingsSBCDockAppBundleID;
 

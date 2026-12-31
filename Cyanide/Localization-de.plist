@@ -261,10 +261,6 @@
 		<string>Stil jetzt anwenden</string>
 		<key>Apps in use are left alone.</key>
 		<string>Aktive Apps werden übersprungen.</string>
-		<key>Arrange icons by page</key>
-		<string>Symbole nach Seite anordnen</string>
-		<key>Arrange pages</key>
-		<string>Seiten anordnen</string>
 		<key>Auto Refresh</key>
 		<string>Automatisch aktualisieren</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Das Sichern endet mit einem Respring oder Neustart und beginnt mit dem nächsten
 		<string>Diesen Ordner filtern</string>
 		<key>Finding Apps</key>
 		<string>Apps werden gesucht …</string>
-		<key>First page icons</key>
-		<string>Symbole auf der ersten Seite</string>
 		<key>Folder Size</key>
 		<string>Ordnergröße</string>
 		<key>Folders to Clean</key>
@@ -797,14 +791,10 @@ Das Sichern endet mit einem Respring oder Neustart und beginnt mit dem nächsten
 		<string>Original-Backup</string>
 		<key>Originals</key>
 		<string>Originale</string>
-		<key>Other page icons</key>
-		<string>Symbole auf anderen Seiten</string>
 		<key>Overwrite</key>
 		<string>Überschreiben</string>
 		<key>Packages</key>
 		<string>Pakete</string>
-		<key>Page icon counts</key>
-		<string>Symbolanzahl pro Seite</string>
 		<key>Passcode Style</key>
 		<string>Code-Stil</string>
 		<key>Performance HUD</key>

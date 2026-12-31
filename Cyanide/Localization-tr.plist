@@ -261,10 +261,6 @@
 		<string>Stili şimdi uygula</string>
 		<key>Apps in use are left alone.</key>
 		<string>Kullanılan uygulamalar atlanır.</string>
-		<key>Arrange icons by page</key>
-		<string>Simgeleri sayfaya göre düzenle</string>
-		<key>Arrange pages</key>
-		<string>Sayfaları düzenle</string>
 		<key>Auto Refresh</key>
 		<string>Otomatik yenileme</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Kaydetme, respring veya yeniden başlatmayla durur ve bir sonraki Cyanide çalı
 		<string>Bu klasörü filtrele</string>
 		<key>Finding Apps</key>
 		<string>Uygulamalar aranıyor…</string>
-		<key>First page icons</key>
-		<string>İlk sayfa simgeleri</string>
 		<key>Folder Size</key>
 		<string>Klasör boyutu</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ Kaydetme, respring veya yeniden başlatmayla durur ve bir sonraki Cyanide çalı
 		<string>Özgünler</string>
 		<key>OTA Updates</key>
 		<string>OTA güncellemeleri</string>
-		<key>Other page icons</key>
-		<string>Diğer sayfaların simgeleri</string>
 		<key>Overwrite</key>
 		<string>Üzerine yaz</string>
 		<key>Packages</key>
 		<string>Paketler</string>
-		<key>Page icon counts</key>
-		<string>Sayfa başına simge sayısı</string>
 		<key>Passcode Style</key>
 		<string>Parola stili</string>
 		<key>Performance HUD</key>

@@ -261,10 +261,6 @@
 		<string>Appliquer le style maintenant</string>
 		<key>Apps in use are left alone.</key>
 		<string>Les apps utilisées sont ignorées.</string>
-		<key>Arrange icons by page</key>
-		<string>Organiser les icônes par page</string>
-		<key>Arrange pages</key>
-		<string>Organiser les pages</string>
 		<key>Auto Refresh</key>
 		<string>Actualisation automatique</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ L’enregistrement s’arrête avec un respring ou un redémarrage et reprend à
 		<string>Filtrer ce dossier</string>
 		<key>Finding Apps</key>
 		<string>Recherche d’applications…</string>
-		<key>First page icons</key>
-		<string>Icônes de la première page</string>
 		<key>Folder Size</key>
 		<string>Taille du dossier</string>
 		<key>Folders to Clean</key>
@@ -797,14 +791,10 @@ L’enregistrement s’arrête avec un respring ou un redémarrage et reprend à
 		<string>Sauvegarde d’origine</string>
 		<key>Originals</key>
 		<string>Originaux</string>
-		<key>Other page icons</key>
-		<string>Icônes des autres pages</string>
 		<key>Overwrite</key>
 		<string>Écraser</string>
 		<key>Packages</key>
 		<string>Paquets</string>
-		<key>Page icon counts</key>
-		<string>Nombre d’icônes par page</string>
 		<key>Passcode Style</key>
 		<string>Style du code</string>
 		<key>Performance HUD</key>

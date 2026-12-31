@@ -261,10 +261,6 @@
 		<string>ใช้สไตล์ตอนนี้</string>
 		<key>Apps in use are left alone.</key>
 		<string>ข้ามแอปที่ใช้งานอยู่</string>
-		<key>Arrange icons by page</key>
-		<string>จัดเรียงไอคอนตามหน้า</string>
-		<key>Arrange pages</key>
-		<string>จัดเรียงหน้า</string>
 		<key>Auto Refresh</key>
 		<string>รีเฟรชอัตโนมัติ</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>กรองโฟลเดอร์นี้</string>
 		<key>Finding Apps</key>
 		<string>กำลังค้นหาแอป…</string>
-		<key>First page icons</key>
-		<string>ไอคอนหน้าแรก</string>
 		<key>Folder Size</key>
 		<string>ขนาดโฟลเดอร์</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>ต้นฉบับ</string>
 		<key>OTA Updates</key>
 		<string>การอัปเดต OTA</string>
-		<key>Other page icons</key>
-		<string>ไอคอนหน้าอื่น</string>
 		<key>Overwrite</key>
 		<string>เขียนทับ</string>
 		<key>Packages</key>
 		<string>แพ็กเกจ</string>
-		<key>Page icon counts</key>
-		<string>จำนวนไอคอนต่อหน้า</string>
 		<key>Passcode Style</key>
 		<string>สไตล์รหัส</string>
 		<key>Performance HUD</key>

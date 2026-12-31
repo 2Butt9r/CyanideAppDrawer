@@ -261,10 +261,6 @@
 		<string>Zastosuj styl teraz</string>
 		<key>Apps in use are left alone.</key>
 		<string>Używane aplikacje są pomijane.</string>
-		<key>Arrange icons by page</key>
-		<string>Rozmieść ikony według stron</string>
-		<key>Arrange pages</key>
-		<string>Uporządkuj strony</string>
 		<key>Auto Refresh</key>
 		<string>Automatyczne odświeżanie</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ Zapisywanie kończy się wraz z respringiem lub ponownym uruchomieniem i zaczyna
 		<string>Filtruj ten folder</string>
 		<key>Finding Apps</key>
 		<string>Wyszukiwanie aplikacji…</string>
-		<key>First page icons</key>
-		<string>Ikony pierwszej strony</string>
 		<key>Folder Size</key>
 		<string>Rozmiar folderu</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ Zapisywanie kończy się wraz z respringiem lub ponownym uruchomieniem i zaczyna
 		<string>Oryginały</string>
 		<key>OTA Updates</key>
 		<string>Aktualizacje OTA</string>
-		<key>Other page icons</key>
-		<string>Ikony pozostałych stron</string>
 		<key>Overwrite</key>
 		<string>Zastąp</string>
 		<key>Packages</key>
 		<string>Pakiety</string>
-		<key>Page icon counts</key>
-		<string>Liczba ikon na stronach</string>
 		<key>Passcode Style</key>
 		<string>Styl kodu dostępu</string>
 		<key>Performance HUD</key>

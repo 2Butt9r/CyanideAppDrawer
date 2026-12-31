@@ -261,10 +261,6 @@
 		<string>지금 스타일 적용</string>
 		<key>Apps in use are left alone.</key>
 		<string>사용 중인 앱은 건너뜁니다.</string>
-		<key>Arrange icons by page</key>
-		<string>페이지별로 아이콘 정렬</string>
-		<key>Arrange pages</key>
-		<string>페이지 정렬</string>
 		<key>Auto Refresh</key>
 		<string>자동 새로 고침</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ respring이나 재시동 후 아이콘이 옮겨졌다면 다른 것을 적용�
 		<string>이 폴더 필터링</string>
 		<key>Finding Apps</key>
 		<string>앱 찾는 중…</string>
-		<key>First page icons</key>
-		<string>첫 페이지 아이콘</string>
 		<key>Folder Size</key>
 		<string>폴더 크기</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ respring이나 재시동 후 아이콘이 옮겨졌다면 다른 것을 적용�
 		<string>원본</string>
 		<key>OTA Updates</key>
 		<string>OTA 업데이트</string>
-		<key>Other page icons</key>
-		<string>다른 페이지 아이콘</string>
 		<key>Overwrite</key>
 		<string>덮어쓰기</string>
 		<key>Packages</key>
 		<string>패키지</string>
-		<key>Page icon counts</key>
-		<string>페이지별 아이콘 수</string>
 		<key>Passcode Style</key>
 		<string>암호 스타일</string>
 		<key>Performance HUD</key>

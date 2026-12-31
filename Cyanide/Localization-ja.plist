@@ -261,10 +261,6 @@
 		<string>今すぐスタイルを適用</string>
 		<key>Apps in use are left alone.</key>
 		<string>使用中のアプリはスキップします。</string>
-		<key>Arrange icons by page</key>
-		<string>ページごとにアイコンを配置</string>
-		<key>Arrange pages</key>
-		<string>ページを並べ替える</string>
 		<key>Auto Refresh</key>
 		<string>自動更新</string>
 		<key>Auto-add Dock app</key>
@@ -557,8 +553,6 @@ respringや再起動の後にアイコンが動いていたら、ほかのもの
 		<string>このフォルダ内を絞り込む</string>
 		<key>Finding Apps</key>
 		<string>アプリを検索中…</string>
-		<key>First page icons</key>
-		<string>最初のページのアイコン</string>
 		<key>Folder Size</key>
 		<string>フォルダサイズ</string>
 		<key>Folders to Clean</key>
@@ -799,14 +793,10 @@ respringや再起動の後にアイコンが動いていたら、ほかのもの
 		<string>オリジナル</string>
 		<key>OTA Updates</key>
 		<string>OTAアップデート</string>
-		<key>Other page icons</key>
-		<string>ほかのページのアイコン</string>
 		<key>Overwrite</key>
 		<string>上書き</string>
 		<key>Packages</key>
 		<string>パッケージ</string>
-		<key>Page icon counts</key>
-		<string>ページごとのアイコン数</string>
 		<key>Passcode Style</key>
 		<string>パスコードのスタイル</string>
 		<key>Performance HUD</key>
