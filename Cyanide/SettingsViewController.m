@@ -3816,6 +3816,23 @@ static NSString *settings_pre_existing_exception_actions_message(void)
            @"SpringBoard exception handlers behind.";
 }
 
+// Opening the session has no time limit of its own. If it never comes back, the log
+// says so and what helps, instead of standing still at "Opening" (#399). It only
+// tells: a slow start that still gets there is left alone.
+#define SETTINGS_SESSION_OPENING_SLOW_SECONDS 180
+static volatile int g_springboard_session_attempt = 0;
+
+static void settings_watch_session_opening(BOOL again)
+{
+    const int attempt = __sync_add_and_fetch(&g_springboard_session_attempt, 1);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTINGS_SESSION_OPENING_SLOW_SECONDS * NSEC_PER_SEC),
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (!g_springboard_session_opening || g_springboard_session_attempt != attempt) return;
+        log_user("[SESSION] Still not connected to SpringBoard after %d minutes%s. Close Cyanide, open it again and run your tweaks once more.\n",
+                 SETTINGS_SESSION_OPENING_SLOW_SECONDS / 60, again ? " (not the first connection since Cyanide was opened)" : "");
+    });
+}
+
 static BOOL settings_ensure_springboard_remote_call_locked(void)
 {
     r_settle_set_mode((int)[[NSUserDefaults standardUserDefaults] integerForKey:kSettingsRemoteSettleMode]);
@@ -3907,6 +3924,7 @@ static BOOL settings_ensure_springboard_remote_call_locked(void)
                                  boolForKey:kSettingsVerboseLoggingEnabled];
         BOOL started = NO;
         __sync_lock_test_and_set(&g_springboard_session_opening, 1);
+        settings_watch_session_opening(g_springboard_session_seen != 0);
         if (verboseDuo) {
             started = TerminusDuoGeneralSessionStartWithLogger(
                 ^(NSString *line) {
