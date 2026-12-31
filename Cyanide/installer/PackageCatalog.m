@@ -138,6 +138,7 @@ static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 static const NSInteger kSecCylinder         = SectionCylinder;
 static const NSInteger kSecCircleIcons      = SectionCircleIcons;
 static const NSInteger kSecFloatingDock     = SectionFloatingDock;
+static const NSInteger kSecFoldFX           = SectionFoldFX;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -443,6 +444,19 @@ static const NSInteger kSecFloatingDock     = SectionFloatingDock;
                                           isNew:YES];
         circleIcons.settingsSection = kSecCircleIcons;
 
+        Package *foldFX = [[Package alloc] initWithIdentifier:@"com.cyanide.plsdontcrack"
+                                           name:@"PlsDontCrack"
+                               shortDescription:@"Icons that move as you fold the iPhone Duo"
+                                longDescription:@"The icons on your home screens follow the hinge while you fold or open the phone: lift off like wings, crease like origami, slip into the fold or are dealt out like cards. Eight effects, made for folding. See each one before you apply it.\n\nThey can replace iOS's own fold effect, or be seen together with it. When the phone rests half open every icon goes back to its place.\n\nSpringBoard plays the effect itself, and only while the hinge moves. Keep Cyanide open and the screen on until the run finishes. Applied in memory: a respring undoes it until the next Cyanide run.\n\nPlsDontCrack and its effects are by ossieandco."
+                                        version:@"1.0"
+                                         author:@"ossieandco"
+                                       category:@"SpringBoard"
+                                     symbolName:@"book"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsFoldFXEnabled
+                                          isNew:YES];
+        foldFX.settingsSection = kSecFoldFX;
+
         Package *iconLayoutBackup = [[Package alloc] initWithIdentifier:@"com.cyanide.icon-layout-backup"
                                            name:@"Icon Layout Backup"
                                shortDescription:@"Bring your icons back after a respring or restart"
@@ -658,6 +672,7 @@ static const NSInteger kSecFloatingDock     = SectionFloatingDock;
             cylinder,
             circleIcons,
             iconLayoutBackup,
+            foldFX,
             autoClose,
             carPlayWithoutSiri,
             quickLoader,

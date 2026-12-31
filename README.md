@@ -99,6 +99,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | **Disable Icon Fly-In** | Skip the icon spring animation |
 | **Carrier Alias** | Your own names for your carriers, on one or two lines; only the label changes |
 | **Cylinder** | All 62 of Cylinder's page effects and nine more, played as you swipe between home screen pages |
+| **PlsDontCrack** | iPhone Duo: icons follow the hinge while the phone is folded or opened, with eight effects that replace iOS's own or combine with it |
 | **Circle Icons** | Round app and folder icons on the home screen and in the Dock, from slightly rounder to a full circle |
 | **Icon Layout Backup** | Save where your icons are each time you open an app or lock the device, and bring them back after a respring or restart |
 | **Hide New App Dots** | No blue dot next to new or updated apps |
@@ -431,6 +432,7 @@ iOS/iPadOS 18.7.2 and 26.1. Later builds are outside this kernel exploit window.
 - [hotd0g](https://github.com/lostfnm/hotd0g) by Simon Münch (`lostfnm`): file access on iOS 27 without the exploit, taken from [WQ Files](https://github.com/kolbicz/WQFiles) (GPL-3.0-or-later).
 - [Cylinder](https://github.com/rweichler/cylinder) by Reed Weichler and [Cylinder-Reborn](https://github.com/ryannair05/Cylinder-Reborn) by Ryan Nair (MIT): the effect scripts Cylinder plays, by Beta382, cylgom, gertab, JGTweaks, KnifeOfPi, Qaanol, r_idn, rweichler, supermamon and ViktorX11.
 - [Cylinder Live](https://github.com/Ping-2o/lara-f2/pull/238) by [`ossieandco`](https://github.com/ossieandco) (lara-f2, AGPL-3.0): the approach of baking the effects to keyframes and playing them inside SpringBoard with no injected code, and the SpringBoard side of Cylinder (`cylinder.m`), which is adapted from it.
+- [`ossieandco`](https://github.com/ossieandco): PlsDontCrack and its fold effects, and the iPhone Duo support in Cylinder and the Home Screen grid.
 - [Lua](https://www.lua.org) 5.5.1 by Lua.org, PUC-Rio (MIT): runs those scripts.
 - [Stasis](https://github.com/forcequitOS/Stasis) by `forcequitOS` (MIT, © 2025 Taj • forcequitOS), based on OTADisabler by `ichitaso`: the settings Block Updates uses on iOS 27.
 - [Facet](https://github.com/huami1314/Facet) by `huamidev`, which credits [Nugget](https://github.com/leminlimez/Nugget) by `leminlimez`: the setting names for Parallax and AirDrop for Everyone.
@@ -513,6 +515,10 @@ under Settings → About → Licenses.
 [WQ Files](https://github.com/kolbicz/WQFiles) and
 [hotd0g](https://github.com/lostfnm/hotd0g) and remain under
 **GPL-3.0-or-later**.
+
+PlsDontCrack is Copyright (C) 2026 George Barnes
+([`ossieandco`](https://github.com/ossieandco)), under AGPL-3.0. See the
+[notice](Cyanide/NOTICE-PlsDontCrack.txt).
 
 Cylinder's effect scripts and Lua are under the **MIT License**:
 [Cylinder](Cyanide/LICENSE-Cylinder), [Lua](Cyanide/LICENSE-Lua).
