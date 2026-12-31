@@ -407,6 +407,21 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
                 redirectGeometry ? @"redirect" :
                 hybridGeometry ? @"hybrid" : @"legacy"]);
     }
+    // iOS 27.0 beta 4 (24A5390f) rejects the two-map zero_h18 carrier at
+    // program load (ANE code 6, 0x10004) across devices, not only iPad17,3
+    // (PR #357 iPad17,3; issue #371 iPhone14,6; issue #409 iPhone17,1).
+    // Switch any remaining two-map zero plan on this exact build to the
+    // generic one-map zero carrier and accept completed loads.
+    if (configured.zeroMapCount == 2) {
+        char osBuild[32] = {0};
+        size_t osBuildSize = sizeof(osBuild);
+        if (sysctlbyname("kern.osversion", osBuild, &osBuildSize, NULL, 0) == 0 &&
+            strcmp(osBuild, "24A5390f") == 0) {
+            configured.zeroMapCount = 1;
+            configured.acceptsCompletedLoad = YES;
+            zero = &kZeroGeneric;
+        }
+    }
     // Legacy subtype 5 keeps the two-map zero carrier but saves the exact
     // caller procedure at plane 165. Other two-map callers use plane 163.
     configured.exactCallerProcedureLowPlane =
