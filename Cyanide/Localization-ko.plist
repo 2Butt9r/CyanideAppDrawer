@@ -379,6 +379,14 @@ respring이나 재시동 후 아이콘이 옮겨졌다면 다른 것을 적용�
 		<string>현재 배치 저장</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>최근 앱이 많아지면 Dock이 가득 찼을 때 아이콘이 작아집니다. 새 자리는 앱을 열면 채워집니다.</string>
+		<key>Home Screen</key>
+		<string>홈 화면</string>
+		<key>Open folders</key>
+		<string>열린 폴더</string>
+		<key>App Library</key>
+		<string>앱 보관함</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>아이콘을 둥글게 할 위치를 선택하세요. 닫힌 폴더와 앱 보관함 그룹의 작은 아이콘은 원래 모양을 유지합니다.</string>
 		<key>Recent apps</key>
 		<string>최근 앱</string>
 		<key>Show recent apps</key>

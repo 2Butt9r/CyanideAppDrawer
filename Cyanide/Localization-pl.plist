@@ -379,6 +379,14 @@ Zapisywanie kończy się wraz z respringiem lub ponownym uruchomieniem i zaczyna
 		<string>Zapisz bieżący</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>Więcej ostatnich aplikacji zmniejsza ikony, gdy Dock jest pełny. Nowe miejsca zapełniają się, gdy otwierasz aplikacje.</string>
+		<key>Home Screen</key>
+		<string>Ekran początkowy</string>
+		<key>Open folders</key>
+		<string>Otwarte foldery</string>
+		<key>App Library</key>
+		<string>Biblioteka aplikacji</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>Wybierz, gdzie ikony mają być okrągłe. Małe ikony na zamkniętych folderach i w grupach biblioteki aplikacji zachowują zwykły kształt.</string>
 		<key>Recent apps</key>
 		<string>Ostatnie aplikacje</string>
 		<key>Show recent apps</key>

@@ -379,6 +379,14 @@ Il salvataggio si interrompe con un respring o un riavvio e riprende con la succ
 		<string>Salva quella attuale</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>Più app recenti rendono le icone più piccole quando il Dock è pieno. I nuovi posti si riempiono quando apri le app.</string>
+		<key>Home Screen</key>
+		<string>Schermata Home</string>
+		<key>Open folders</key>
+		<string>Cartelle aperte</string>
+		<key>App Library</key>
+		<string>Libreria app</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>Scegli dove le icone sono rotonde. Le icone piccole sulle cartelle chiuse e nei gruppi della Libreria app mantengono la forma abituale.</string>
 		<key>Recent apps</key>
 		<string>App recenti</string>
 		<key>Show recent apps</key>

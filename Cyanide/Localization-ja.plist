@@ -379,6 +379,14 @@ respringや再起動の後にアイコンが動いていたら、ほかのもの
 		<string>現在の配置を保存</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>最近使ったアプリを増やすと、Dockがいっぱいのときにアイコンが小さくなります。新しい枠はアプリを開くと埋まります。</string>
+		<key>Home Screen</key>
+		<string>ホーム画面</string>
+		<key>Open folders</key>
+		<string>開いたフォルダ</string>
+		<key>App Library</key>
+		<string>アプリライブラリ</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>アイコンを丸くする場所を選べます。閉じたフォルダやアプリライブラリのグループ内の小さなアイコンは通常の形のままです。</string>
 		<key>Recent apps</key>
 		<string>最近使ったアプリ</string>
 		<key>Show recent apps</key>

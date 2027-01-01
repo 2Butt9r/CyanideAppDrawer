@@ -379,6 +379,14 @@ Ukládání končí respringem nebo restartem a znovu začne při dalším spuš
 		<string>Uložit aktuální</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>Více nedávných aplikací zmenší ikony, když je Dock plný. Nová místa se zaplní, když otevíráte aplikace.</string>
+		<key>Home Screen</key>
+		<string>Plocha</string>
+		<key>Open folders</key>
+		<string>Otevřené složky</string>
+		<key>App Library</key>
+		<string>Knihovna aplikací</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>Vyberte, kde budou ikony kulaté. Malé ikony na zavřených složkách a ve skupinách Knihovny aplikací si zachovají obvyklý tvar.</string>
 		<key>Recent apps</key>
 		<string>Nedávné aplikace</string>
 		<key>Show recent apps</key>

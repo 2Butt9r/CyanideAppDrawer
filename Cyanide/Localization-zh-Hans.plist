@@ -2021,6 +2021,12 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>保存当前布局</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>程序坞已满时，最近使用的 App 越多，图标越小。打开 App 后，新位置会逐渐填满。</string>
+		<key>Open folders</key>
+		<string>打开的文件夹</string>
+		<key>App Library</key>
+		<string>App 资源库</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>选择哪些位置的图标变为圆形。关闭的文件夹上和 App 资源库分组中的小图标保持原本的形状。</string>
 		<key>Recent apps</key>
 		<string>最近使用的 App</string>
 		<key>Show recent apps</key>
@@ -7486,18 +7492,18 @@ Set the names in the tweak's settings. The first run finds your carriers, or typ
 		<string>选择效果…</string>
 		<key>Circle Icons</key>
 		<string>圆形图标</string>
-		<key>Round icons on the home screen and in the Dock</key>
-		<string>将主屏幕和程序坞中的图标变为圆形</string>
-		<key>Makes the app and folder icons on your home screen pages and in the Dock round. Works with SnowBoard Lite themes and Cylinder.
+		<key>Round icons, where you want them</key>
+		<string>将图标变为圆形，位置由你选择</string>
+		<key>Makes app and folder icons round, or just rounder than usual: choose how much in the tweak's settings, and where: on the home screen, in the Dock, in open folders and in the App Library. The Dock includes the iPad Dock with its recent apps. Works with SnowBoard Lite themes and Cylinder.
 
-It is a single change: nothing keeps running afterwards. Icons you add or move later keep the usual shape until you run Cyanide again. Widgets, the App Library, search, icons inside open folders and suggested apps in an iPad's Dock don't change.
+It is a single change: nothing keeps running afterwards. Icons that appear later are round as well. Widgets, search and the small icons on closed folders and in App Library groups don't change.
 
 Applied in memory: a respring undoes it until the next Cyanide run.</key>
-		<string>将主屏幕各页面和程序坞中的 App 与文件夹图标变为圆形。可与 SnowBoard Lite 主题和 Cylinder 一起使用。
+		<string>将 App 和文件夹图标变为圆形，或只是比平时更圆：在插件设置中选择圆度和位置：主屏幕、程序坞、打开的文件夹和 App 资源库。程序坞包括 iPad 程序坞及其最近使用的 App。可与 SnowBoard Lite 主题和 Cylinder 一起使用。
 
-这是一次性更改，之后不会有任何内容持续运行。之后添加或移动的图标会保持原来的形状，直到再次运行 Cyanide。小组件、App 资源库、搜索、打开的文件夹内的图标以及 iPad 程序坞中的建议 App 不会改变。
+这是一次性更改：之后不会有任何内容持续运行。之后出现的图标也会是圆形。小组件、搜索以及关闭的文件夹上和 App 资源库分组中的小图标不会改变。
 
-仅在内存中生效：注销后会恢复原状，直到下次运行 Cyanide。</string>
+仅在内存中生效：注销后会还原，直到下次运行 Cyanide。</string>
 		<key>Cylinder</key>
 		<string>Cylinder</string>
 		<key>Live tweaks aren't available on this device yet.</key>

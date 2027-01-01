@@ -379,6 +379,14 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>บันทึกแบบปัจจุบัน</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>แอปล่าสุดที่มากขึ้นทำให้ไอคอนเล็กลงเมื่อ Dock เต็ม ช่องใหม่จะเต็มเมื่อคุณเปิดแอป</string>
+		<key>Home Screen</key>
+		<string>หน้าจอโฮม</string>
+		<key>Open folders</key>
+		<string>โฟลเดอร์ที่เปิดอยู่</string>
+		<key>App Library</key>
+		<string>คลังแอป</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>เลือกตำแหน่งที่จะให้ไอคอนเป็นวงกลม ไอคอนขนาดเล็กบนโฟลเดอร์ที่ปิดอยู่และในกลุ่มของคลังแอปจะคงรูปทรงปกติไว้</string>
 		<key>Recent apps</key>
 		<string>แอปล่าสุด</string>
 		<key>Show recent apps</key>

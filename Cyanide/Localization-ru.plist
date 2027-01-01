@@ -379,6 +379,14 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>Сохранить текущее</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>Чем больше недавних приложений, тем меньше значки, когда Dock заполнен. Новые места заполняются по мере открытия приложений.</string>
+		<key>Home Screen</key>
+		<string>Экран «Домой»</string>
+		<key>Open folders</key>
+		<string>Открытые папки</string>
+		<key>App Library</key>
+		<string>Библиотека приложений</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>Выберите, где значки будут круглыми. Маленькие значки на закрытых папках и в группах библиотеки приложений сохраняют обычную форму.</string>
 		<key>Recent apps</key>
 		<string>Недавние приложения</string>
 		<key>Show recent apps</key>

@@ -168,6 +168,10 @@ extern NSString * const kSettingsDockRecentsShowRecents;
 extern NSString * const kSettingsDockRecentsShowLibrary;
 extern NSString * const kSettingsIconLayoutBackupEnabled;
 extern NSString * const kSettingsCircleIconsRoundness;
+extern NSString * const kSettingsCircleIconsHome;
+extern NSString * const kSettingsCircleIconsDock;
+extern NSString * const kSettingsCircleIconsFolders;
+extern NSString * const kSettingsCircleIconsLibrary;
 extern NSString * const kSettingsSwitcherAutoCloseBundles;
 // Launch Options: Installer toggles apply at once when kernel access is saved.
 extern NSString * const kSettingsInstallRightAway;

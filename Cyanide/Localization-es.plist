@@ -379,6 +379,14 @@ El guardado se detiene con un respring o un reinicio y vuelve a empezar con la s
 		<string>Guardar la actual</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>Más apps recientes hacen más pequeños los iconos cuando el Dock está lleno. Los nuevos huecos se llenan al abrir apps.</string>
+		<key>Home Screen</key>
+		<string>Pantalla de inicio</string>
+		<key>Open folders</key>
+		<string>Carpetas abiertas</string>
+		<key>App Library</key>
+		<string>Biblioteca de apps</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>Elige dónde son redondos los iconos. Los iconos pequeños de las carpetas cerradas y de los grupos de la biblioteca de apps conservan su forma habitual.</string>
 		<key>Recent apps</key>
 		<string>Apps recientes</string>
 		<key>Show recent apps</key>

@@ -379,6 +379,14 @@ Das Sichern endet mit einem Respring oder Neustart und beginnt mit dem nächsten
 		<string>Aktuelle sichern</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>Mehr letzte Apps machen die Symbole im vollen Dock kleiner. Neue Plätze füllen sich, wenn du Apps öffnest.</string>
+		<key>Home Screen</key>
+		<string>Home-Bildschirm</string>
+		<key>Open folders</key>
+		<string>Geöffnete Ordner</string>
+		<key>App Library</key>
+		<string>App-Mediathek</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>Wähle, wo Symbole rund sind. Die kleinen Symbole auf geschlossenen Ordnern und in den Gruppen der App-Mediathek behalten ihre übliche Form.</string>
 		<key>Recent apps</key>
 		<string>Letzte Apps</string>
 		<key>Show recent apps</key>

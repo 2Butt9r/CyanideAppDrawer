@@ -433,8 +433,8 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
 
         Package *circleIcons = [[Package alloc] initWithIdentifier:@"com.cyanide.circleicons"
                                            name:@"Circle Icons"
-                               shortDescription:@"Round icons on the home screen and in the Dock"
-                                longDescription:@"Makes the app and folder icons on your home screen pages and in the Dock round, or just rounder than usual: choose how much in the tweak's settings. Works with SnowBoard Lite themes and Cylinder.\n\nIt is a single change: nothing keeps running afterwards. Icons you add or move later keep the usual shape until you run Cyanide again. Widgets, the App Library, search, icons inside open folders and suggested apps in an iPad's Dock don't change.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
+                               shortDescription:@"Round icons, where you want them"
+                                longDescription:@"Makes app and folder icons round, or just rounder than usual: choose how much in the tweak's settings, and where: on the home screen, in the Dock, in open folders and in the App Library. The Dock includes the iPad Dock with its recent apps. Works with SnowBoard Lite themes and Cylinder.\n\nIt is a single change: nothing keeps running afterwards. Icons that appear later are round as well. Widgets, search and the small icons on closed folders and in App Library groups don't change.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
                                         version:@"1.0"
                                          author:@"kolbicz"
                                        category:@"SpringBoard"

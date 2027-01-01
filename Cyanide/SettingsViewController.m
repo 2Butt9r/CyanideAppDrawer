@@ -662,6 +662,11 @@ NSString * const kSettingsIconLayoutBackupEnabled = @"IconLayoutBackupEnabled";
 static NSString * const kSettingsIconLayoutSaved = @"IconLayoutBackupSaved";
 static NSString * const kSettingsIconLayoutCanUndo = @"IconLayoutBackupCanUndo";
 NSString * const kSettingsCircleIconsRoundness = @"CircleIconsRoundness";
+// Where they are round.
+NSString * const kSettingsCircleIconsHome = @"CircleIconsHome";
+NSString * const kSettingsCircleIconsDock = @"CircleIconsDock";
+NSString * const kSettingsCircleIconsFolders = @"CircleIconsFolders";
+NSString * const kSettingsCircleIconsLibrary = @"CircleIconsLibrary";
 NSString * const kSettingsSwitcherAutoCloseBundles = @"SwitcherAutoCloseBundles";
 NSString * const kSettingsInstallRightAway = @"InstallRightAway";
 NSString * const kSettingsHotspotTTL63Enabled = @"HotspotTTL63Enabled";
@@ -9478,6 +9483,10 @@ static NSString *settings_tweak_key_for_option(NSString *key)
             kSettingsFoldFXEffect:           kSettingsFoldFXEnabled,
             kSettingsFoldFXKeepSystem:       kSettingsFoldFXEnabled,
             kSettingsCircleIconsRoundness:   kSettingsCircleIconsEnabled,
+            kSettingsCircleIconsHome:        kSettingsCircleIconsEnabled,
+            kSettingsCircleIconsDock:        kSettingsCircleIconsEnabled,
+            kSettingsCircleIconsFolders:     kSettingsCircleIconsEnabled,
+            kSettingsCircleIconsLibrary:     kSettingsCircleIconsEnabled,
             kSettingsDockRecentsCount:       kSettingsFloatingDockEnabled,
             kSettingsDockRecentsShowRecents: kSettingsFloatingDockEnabled,
             kSettingsDockRecentsShowLibrary: kSettingsFloatingDockEnabled,
@@ -9599,9 +9608,20 @@ static bool settings_apply_foldfx(NSUserDefaults *d)
     return ok;
 }
 
+static BOOL settings_key_is_circleicons_option(NSString *key)
+{
+    return [key isEqualToString:kSettingsCircleIconsRoundness] || [key isEqualToString:kSettingsCircleIconsHome] ||
+           [key isEqualToString:kSettingsCircleIconsDock] || [key isEqualToString:kSettingsCircleIconsFolders] ||
+           [key isEqualToString:kSettingsCircleIconsLibrary];
+}
+
 static bool settings_apply_circleicons(NSUserDefaults *d)
 {
-    bool ok = circleicons_apply_in_session([d integerForKey:kSettingsCircleIconsRoundness]);
+    unsigned places = ([d boolForKey:kSettingsCircleIconsHome] ? CIRCLE_ICONS_HOME : 0) |
+                      ([d boolForKey:kSettingsCircleIconsDock] ? CIRCLE_ICONS_DOCK : 0) |
+                      ([d boolForKey:kSettingsCircleIconsFolders] ? CIRCLE_ICONS_FOLDERS : 0) |
+                      ([d boolForKey:kSettingsCircleIconsLibrary] ? CIRCLE_ICONS_LIBRARY : 0);
+    bool ok = circleicons_apply_in_session([d integerForKey:kSettingsCircleIconsRoundness], places);
     settings_mark_tweak_applied(kSettingsCircleIconsEnabled, ok && [d boolForKey:kSettingsCircleIconsEnabled]);
     return ok;
 }
@@ -10309,13 +10329,16 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
-    if ([key isEqualToString:kSettingsCircleIconsEnabled] || [key isEqualToString:kSettingsCircleIconsRoundness]) {
+    if ([key isEqualToString:kSettingsCircleIconsEnabled] || settings_key_is_circleicons_option(key)) {
         if ([key isEqualToString:kSettingsCircleIconsEnabled]) settings_mark_tweak_applied(kSettingsCircleIconsEnabled, NO);
         settings_notify_package_queue_changed_async();
         if (!g_springboard_rc_ready) return;
-        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        // Several switches in a row are one change.
+        static uint64_t generation;
+        uint64_t mine = __sync_add_and_fetch(&generation, 1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(400 * NSEC_PER_MSEC)), dispatch_get_global_queue(0, 0), ^{
             @synchronized (settings_rc_lock()) {
-                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                if (mine != generation || settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
                 const BOOL on = [d boolForKey:kSettingsCircleIconsEnabled];
                 bool ok = on ? settings_apply_circleicons(d) : settings_stop_circleicons_registered(NO);
                 printf("[SETTINGS] live Circle Icons %s result=%d\n", on ? "apply" : "stop", ok);
@@ -10932,6 +10955,10 @@ void settings_register_defaults(void)
         kSettingsDockRecentsShowLibrary: @YES,
         kSettingsIconLayoutBackupEnabled: @NO,
         kSettingsCircleIconsRoundness: @(CIRCLE_ICONS_ROUNDNESS_MAX),
+        kSettingsCircleIconsHome: @YES,
+        kSettingsCircleIconsDock: @YES,
+        kSettingsCircleIconsFolders: @YES,
+        kSettingsCircleIconsLibrary: @YES,
         kSettingsCylinderEffect: @"Cube",
         kSettingsFoldFXEnabled: @NO,
         kSettingsFoldFXEffect: @"Wings",
@@ -18487,6 +18514,10 @@ static const NSInteger kPasscodePreviewRow = 1;
            @"step": @5,
            @"unit": @"%",
            @"default": @(CIRCLE_ICONS_ROUNDNESS_MAX) },
+        @{ @"kind": @"toggle", @"key": kSettingsCircleIconsHome, @"title": @"Home Screen" },
+        @{ @"kind": @"toggle", @"key": kSettingsCircleIconsDock, @"title": @"Dock" },
+        @{ @"kind": @"toggle", @"key": kSettingsCircleIconsFolders, @"title": @"Open folders" },
+        @{ @"kind": @"toggle", @"key": kSettingsCircleIconsLibrary, @"title": @"App Library" },
     ];
 }
 
@@ -18682,6 +18713,10 @@ static const NSInteger kPasscodePreviewRow = 1;
         [out addObject:@{@"title": @"Target", @"value": settings_location_sim_target_summary(d)}];
     } else if (section == SectionCircleIcons) {
         [out addObject:@{@"title": @"Roundness", @"value": [NSString stringWithFormat:@"%ld%%", (long)[d integerForKey:kSettingsCircleIconsRoundness]]}];
+        [out addObject:@{@"title": @"Home Screen", @"value": [d boolForKey:kSettingsCircleIconsHome] ? @"On" : @"Off"}];
+        [out addObject:@{@"title": @"Dock", @"value": [d boolForKey:kSettingsCircleIconsDock] ? @"On" : @"Off"}];
+        [out addObject:@{@"title": @"Open folders", @"value": [d boolForKey:kSettingsCircleIconsFolders] ? @"On" : @"Off"}];
+        [out addObject:@{@"title": @"App Library", @"value": [d boolForKey:kSettingsCircleIconsLibrary] ? @"On" : @"Off"}];
     } else if (section == SectionFloatingDock) {
         BOOL shown = [d boolForKey:kSettingsDockRecentsShowRecents];
         [out addObject:@{@"title": @"Recent apps", @"value": shown ? [NSString stringWithFormat:@"%ld", (long)[d integerForKey:kSettingsDockRecentsCount]] : @"Off"}];
@@ -19109,7 +19144,8 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
                @"Credits: ossieandco.";
     }
     if (s == SectionCircleIcons) {
-        return CyanideLocalized(@"At the highest value icons are circles. Lower values keep more of their usual shape; icons can't be squarer than usual. Run Cyanide after changing it.");
+        return [CyanideLocalized(@"At the highest value icons are circles. Lower values keep more of their usual shape; icons can't be squarer than usual. Run Cyanide after changing it.")
+                stringByAppendingFormat:@"\n\n%@", CyanideLocalized(@"Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.")];
     }
     if (s == SectionFloatingDock) {
         return CyanideLocalized(@"More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.");

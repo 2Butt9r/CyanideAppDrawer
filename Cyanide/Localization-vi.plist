@@ -379,6 +379,14 @@ Việc lưu dừng lại khi respring hoặc khởi động lại và bắt đ�
 		<string>Lưu bố cục hiện tại</string>
 		<key>More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.</key>
 		<string>Nhiều ứng dụng gần đây hơn làm biểu tượng nhỏ lại khi Dock đầy. Các chỗ mới sẽ được lấp đầy khi bạn mở ứng dụng.</string>
+		<key>Home Screen</key>
+		<string>Màn hình chính</string>
+		<key>Open folders</key>
+		<string>Thư mục đang mở</string>
+		<key>App Library</key>
+		<string>Thư viện ứng dụng</string>
+		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
+		<string>Chọn nơi biểu tượng có hình tròn. Các biểu tượng nhỏ trên thư mục đóng và trong các nhóm của Thư viện ứng dụng giữ hình dạng thường.</string>
 		<key>Recent apps</key>
 		<string>Ứng dụng gần đây</string>
 		<key>Show recent apps</key>
