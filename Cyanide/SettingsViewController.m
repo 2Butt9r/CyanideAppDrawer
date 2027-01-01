@@ -1248,6 +1248,8 @@ static bool settings_stop_appdrawer_registered(BOOL springboardWillDie)
         return false;
     }
     return appdrawer_stop_in_session();
+}
+
 static bool settings_stop_foldfx_registered(BOOL springboardWillDie)
 {
     if (springboardWillDie) {
