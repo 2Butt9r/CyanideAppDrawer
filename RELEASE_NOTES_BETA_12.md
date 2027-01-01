@@ -16,7 +16,7 @@ The app shows this beta as version 2.0.14. Beta 11 was 2.0.13.
 
 ## New
 
-- **CC Toggles:** three Control Center buttons that turn Location Services on or off, respring, or reboot. They work at once, even with Cyanide closed. Respring and reboot don't ask first. After each respring or restart, run Cyanide once before you use them again. Location and respring are confirmed on the iPhone 17 Pro Max with 27.0.1; reboot isn't yet.
+- **CC Toggles:** three Control Center buttons that turn Location Services on or off, respring, or reboot. They work at once, even with Cyanide closed. Respring and reboot don't ask first. After each respring or restart, run Cyanide once before you use them again. All three are confirmed on the iPhone 17 Pro Max with 27.0.1.
 - **Force 120 Hz:** asks for 120 Hz whenever something moves, in apps and, if you turn it on, on the Home Screen. Close open apps once, because apps only get it when they start. iOS can still choose a lower rate, for example in Low Power Mode or when the iPhone is hot. It uses more battery; we haven't measured how much. Only offered on devices with a 120 Hz screen. Confirmed on the iPhone 17 Pro Max with 27.0.1.
 - **Clear Backgrounds:** removes the glass behind closed folders, open folders or both. It replaces SpringBoard Tools. Tested in the iOS 26 simulator, not confirmed on iOS 27 yet.
 - **Spotlight Dismiss:** when you open something from Spotlight and go home within a few seconds, you land on the Home Screen instead of the search. iPhone only. Confirmed on the iPhone 17 Pro Max with 27.0.1.
@@ -80,7 +80,7 @@ Both the model and the exact iOS build must match, except where Cyanide can work
 
 ## Help us confirm this beta
 
-These need testing most: Clear Backgrounds, the Dock color, Landscape Lock, importing an icon layout, badges with a size of their own, CC Reboot, CarPlay without Siri in a car, Powercuff, the new Circle Icons and iPad Dock options, Locked App Previews, Tendies Wallpapers, and Cylinder and PlsDontCrack on the iPhone Duo. Reports from the newly supported devices, from iOS 27 betas and from iPads in Experimental mode still help a lot; start there with a single tweak from SBCustomizer. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
+These need testing most: Clear Backgrounds, the Dock color, Landscape Lock, importing an icon layout, badges with a size of their own, CarPlay without Siri in a car, Powercuff, the new Circle Icons and iPad Dock options, Locked App Previews, Tendies Wallpapers, and Cylinder and PlsDontCrack on the iPhone Duo. Reports from the newly supported devices, from iOS 27 betas and from iPads in Experimental mode still help a lot; start there with a single tweak from SBCustomizer. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
 
 ## Credits
 
