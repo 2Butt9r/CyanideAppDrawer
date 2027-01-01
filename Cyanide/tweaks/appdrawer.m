@@ -1245,6 +1245,7 @@ typedef struct {
     uint64_t blur;      // UIVisualEffectView frost (v14 re-framed)
     uint64_t tint;
     uint64_t scroll;
+    uint64_t sheetScroll;  // v27 outer paging scroll carrying sheet
     uint64_t tiles;     // NSMutableArray, index-aligned with apps
     uint64_t markers;   // NSMutableArray, index-aligned
     uint64_t cmdPanel;
@@ -1715,6 +1716,17 @@ static const char *kAppDrawerJS =
     "// FBSSystemService openApplication:options:withResult: (async,\n"
     "// result block nil), workspace only as fallback; crumbs carry\n"
     "// dt ms from tap-pre so the next log times each step.\n"
+    "// v27: Butter: v26 functional, still 60 Hz (log panFps=60,\n"
+    "// animFps=62, animator idle) -- finger events cap scrub.\n"
+    "// Sheet now lives in an outer paging UIScrollView content\n"
+    "// (adSheetScroll, native): closed offset 0, open offset =\n"
+    "// screen height, sheet content y = height+topInset. Release\n"
+    "// converts the exact finger position to a scroll offset with\n"
+    "// no jump, then setContentOffset:animated: runs the snap in\n"
+    "// UIKit's native scroll animation (panel rate, no JS frames).\n"
+    "// Outer scroll is scrollEnabled=NO (programmatic only) so the\n"
+    "// inner app list and Dock/home touches are never stolen; when\n"
+    "// open its frame shrinks to the sheet so dim tap still works.\n"
     "// v26: Butter: v25 slid half-way and stuck, home swipe stuck;\n"
     "// log panFps=58 (touch events themselves ~60), state closed.\n"
     "// Research: UIViewPropertyAnimator scrubbing is Apple's\n"
@@ -1914,6 +1926,11 @@ static const char *kAppDrawerJS =
     "var adBaselineCfg = null;\n"
     "var adDragFromBottom = false;\n"
     "var adScrub = null;         // {fraction, dur} CA scrub state (v26)\n"
+    "var adSheetScrollOffset = 0; // outer scroll offset (v27)\n"
+    "var adSheetFrameY = 0;       // outer scroll frame y (v27)\n"
+    "function adHasSheetScroll() {\n"
+    "  return typeof adSheetScroll !== 'undefined' && !!adSheetScroll;\n"
+    "}\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
     "  try {\n"
@@ -2132,7 +2149,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 26,\n"
+    "    v: 27,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2173,9 +2190,11 @@ static const char *kAppDrawerJS =
     "    panFps: adPanFps,\n"
     "    nativeAnim: (typeof adSpringAnim !== 'undefined' && !!adSpringAnim),\n"
     "    animatorState: adScrub ? 'scrubbing'\n"
-    "      : (adAnim ? 'animating' : 'idle'),\n"
+    "      : (adAnim ? (adAnim.scroll ? 'scroll' : 'animating') : 'idle'),\n"
     "    animatorFraction: adScrub\n"
-    "      ? Math.round(adScrub.fraction * 1000) / 1000 : null\n"
+    "      ? Math.round(adScrub.fraction * 1000) / 1000 : null,\n"
+    "    sheetScroll: adHasSheetScroll(),\n"
+    "    sheetScrollOffset: Math.round(adSheetScrollOffset)\n"
     "  };\n"
     "  var swDecision = adSwitcherDecision(signals);\n"
     "  signals.switcherShown = swDecision.shown;\n"
@@ -2326,12 +2345,18 @@ static const char *kAppDrawerJS =
     "  // v20: frame stays at the open position; only the transform\n"
     "  // translates. setFrame per frame relaid out blur+tiles and\n"
     "  // capped the slide at 60 Hz; transform is compositor-only.\n"
-    "  var ty = displayOffset - adOpenOffset();\n"
+    "  // v27: sheet is outer-scroll content at y=height+topInset;\n"
+    "  // screen y = frameY + contentY + ty - scrollOffset.\n"
+    "  var ty = adHasSheetScroll()\n"
+    "    ? displayOffset - (adHeight() + adOpenOffset())\n"
+    "        + adSheetScrollOffset - adSheetFrameY\n"
+    "    : displayOffset - adOpenOffset();\n"
     "  try {\n"
     "    // v22: method, not writable-property setter (unproven, v6).\n"
     "    adDrawer.setTransform({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: ty });\n"
     "  } catch (e) {\n"
-    "    var frame = { x: 0, y: displayOffset,\n"
+    "    var frame = { x: 0, y: adHasSheetScroll()\n"
+    "                    ? adHeight() + adOpenOffset() : displayOffset,\n"
     "                  width: adLayoutCfg.width,\n"
     "                  height: adHeight() - adOpenOffset() };\n"
     "    try { adDrawer.setFrame(frame); }\n"
@@ -2366,10 +2391,27 @@ static const char *kAppDrawerJS =
     "  if (!visible) adSetHidden(adDrawerWindow, true);\n"
     "}\n"
     "\n"
-    "function adBeginPresenting() {\n"
+    "function adBeginPresenting(resetScroll) {\n"
     "  if (adLayoutDirty) adLayoutTiles();\n"
+    "  if (adHasSheetScroll()) {\n"
+    "    // Full-screen frame during drag/transition; shrinks to the\n"
+    "    // sheet in adFinishOpen so the dim above stays tappable.\n"
+    "    adSheetFrameY = 0;\n"
+    "    try {\n"
+    "      adSheetScroll.setFrame({ x: 0, y: 0,\n"
+    "                               width: adLayoutCfg.width,\n"
+    "                               height: adHeight() });\n"
+    "    } catch (e) {}\n"
+    "    if (resetScroll) {\n"
+    "      adSheetScrollOffset = 0;\n"
+    "      try { adSheetScroll.contentOffset = { x: 0, y: 0 }; }\n"
+    "      catch (e) {}\n"
+    "    }\n"
+    "  }\n"
     "  try {\n"
-    "    adDrawer.setFrame({ x: 0, y: adOpenOffset(),\n"
+    "    adDrawer.setFrame({ x: 0, y: adHasSheetScroll()\n"
+    "                          ? adHeight() + adOpenOffset()\n"
+    "                          : adOpenOffset(),\n"
     "                        width: adLayoutCfg.width,\n"
     "                        height: adHeight() - adOpenOffset() });\n"
     "  } catch (e) {}\n"
@@ -2415,8 +2457,14 @@ static const char *kAppDrawerJS =
     "  if (typeof adSpringAnim === 'undefined' || !adSpringAnim) return false;\n"
     "  try {\n"
     "    var span = adHeight() - adOpenOffset();\n"
-    "    adSpringAnim.setFromValue(span);\n"
-    "    adSpringAnim.setToValue(0);\n"
+    "    if (adHasSheetScroll() && adSheetFrameY === 0) {\n"
+    "      // Dragging from closed: ty runs -topInset .. -height.\n"
+    "      adSpringAnim.setFromValue(-adOpenOffset());\n"
+    "      adSpringAnim.setToValue(-adHeight());\n"
+    "    } else {\n"
+    "      adSpringAnim.setFromValue(span);\n"
+    "      adSpringAnim.setToValue(0);\n"
+    "    }\n"
     "    adSpringAnim.setInitialVelocity(0);\n"
     "    var dur = adSpringAnim.settlingDuration;\n"
     "    if (!(dur > 0.05 && dur < 3)) dur = 0.6;\n"
@@ -2461,6 +2509,16 @@ static const char *kAppDrawerJS =
     "}\n"
     "function adFinishClosed() {\n"
     "  adRemoveNativeAnim();\n"
+    "  if (adHasSheetScroll()) {\n"
+    "    adSheetFrameY = 0;\n"
+    "    adSheetScrollOffset = 0;\n"
+    "    try {\n"
+    "      adSheetScroll.setFrame({ x: 0, y: 0,\n"
+    "                               width: adLayoutCfg.width,\n"
+    "                               height: adHeight() });\n"
+    "      adSheetScroll.contentOffset = { x: 0, y: 0 };\n"
+    "    } catch (e) {}\n"
+    "  }\n"
     "  adOpen = false;\n"
     "  adAnim = null;\n"
     "  adDragging = null;\n"
@@ -2474,8 +2532,23 @@ static const char *kAppDrawerJS =
     "function adFinishOpen() {\n"
     "  adRemoveNativeAnim();\n"
     "  adOpen = true;\n"
+    "  if (adHasSheetScroll()) {\n"
+    "    // Shrink outer frame to the sheet: dim area above remains\n"
+    "    // tappable, inner list scroll untouched (outer disabled).\n"
+    "    adSheetFrameY = adOpenOffset();\n"
+    "    adSheetScrollOffset = adHeight() + adOpenOffset();\n"
+    "    try {\n"
+    "      adSheetScroll.setFrame({ x: 0, y: adOpenOffset(),\n"
+    "                               width: adLayoutCfg.width,\n"
+    "                               height: adHeight() - adOpenOffset() });\n"
+    "      adSheetScroll.contentOffset =\n"
+    "        { x: 0, y: adHeight() + adOpenOffset() };\n"
+    "    } catch (e) {}\n"
+    "  }\n"
     "  try {\n"
-    "    adDrawer.setFrame({ x: 0, y: adOpenOffset(),\n"
+    "    adDrawer.setFrame({ x: 0, y: adHasSheetScroll()\n"
+    "                          ? adHeight() + adOpenOffset()\n"
+    "                          : adOpenOffset(),\n"
     "                        width: adLayoutCfg.width,\n"
     "                        height: adHeight() - adOpenOffset() });\n"
     "  } catch (e) {}\n"
@@ -2517,6 +2590,44 @@ static const char *kAppDrawerJS =
     "  adAnimFrames = 0;\n"
     "  adAnimFpsStartMs = Date.now();\n"
     "  if (target === adOpenOffset()) adBeginPresenting();\n"
+    "  // v27 scroll snap: exact finger position -> scroll offset\n"
+    "  // (no jump), then UIKit animates the rest natively.\n"
+    "  if (adHasSheetScroll()) {\n"
+    "    try {\n"
+    "      var curDisplay = adOffset;\n"
+    "      adBeginPresenting(false);\n"
+    "      var exact = adHeight() + adOpenOffset() - curDisplay;\n"
+    "      if (exact < 0) exact = 0;\n"
+    "      if (exact > adHeight()) exact = adHeight();\n"
+    "      adSheetScroll.contentOffset = { x: 0, y: exact };\n"
+    "      adSheetScrollOffset = exact;\n"
+    "      adSheetFrameY = 0;\n"
+    "      adApplyOffset(curDisplay);  // ty back to 0 at exact offset\n"
+    "      adSetHidden(adDrawer, false);\n"
+    "      adSetWindowVisible(true, false);\n"
+    "      if (typeof adDimAnim !== 'undefined' && adDimAnim &&\n"
+    "          typeof adDim !== 'undefined' && adDim) {\n"
+    "        adDimAnim.setFromValue(adProgress(curDisplay) * 0.05);\n"
+    "        adDimAnim.setToValue(adProgress(target) * 0.05);\n"
+    "        adDimAnim.setDuration(0.35);\n"
+    "        adDimAnim.setFillMode('both');\n"
+    "        adDimAnim.setRemovedOnCompletion(false);\n"
+    "        adSetHidden(adDim, false);\n"
+    "        adDimShown = true;\n"
+    "        adDim.layer.addAnimationForKey(adDimAnim, 'adDimFade');\n"
+    "      }\n"
+    "      var targetOffset = target === adOpenOffset() ? adHeight() : 0;\n"
+    "      adSheetScroll.setContentOffsetAnimated(\n"
+    "        { x: 0, y: targetOffset }, true);\n"
+    "      adSheetScrollOffset = targetOffset;\n"
+    "      adOffset = target;\n"
+    "      adAnim = { x: target, v: 0, target: target, native: true,\n"
+    "                 scroll: true, endMs: Date.now() + 550,\n"
+    "                 lastMs: Date.now() };\n"
+    "      adSetDisplayLinkPaused(false);\n"
+    "      return;\n"
+    "    } catch (e) {}\n"
+    "  }\n"
     "  // v25 native snap: CASpringAnimation interpolates\n"
     "  // transform.translation.y in the render server at panel\n"
     "  // rate; no JS per frame. Model values jump to target now,\n"
@@ -2672,7 +2783,7 @@ static const char *kAppDrawerJS =
     "    adPendingOffset = null;\n"
     "    adPanFrames = 0;\n"
     "    adPanFpsStartMs = Date.now();\n"
-    "    if (!adOpen) { adBeginPresenting(); adApplyOffset(adHeight()); }\n"
+    "    if (!adOpen) { adBeginPresenting(true); adApplyOffset(adHeight()); }\n"
     "    adRemoveNativeAnim();\n"
     "    adLastGesture = 'home-began';\n"
     "    adBreadcrumb('home-began', false);\n"
@@ -3041,10 +3152,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView26" },
-        { "UIButton", "CyanideADJSButton26" },
-        { "UIScrollView", "CyanideADJSScroll26" },
-        { "UILabel", "CyanideADJSLabel26" },
+        { "UIView", "CyanideADJSView27" },
+        { "UIButton", "CyanideADJSButton27" },
+        { "UIScrollView", "CyanideADJSScroll27" },
+        { "UILabel", "CyanideADJSLabel27" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -3092,9 +3203,16 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setTransform:", "v64@0:8{CGAffineTransform=dddddd}16" },
                 { "setScrollEnabled:", "v24@0:8B16" },
                 { "valueForKeyPath:", "@24@0:8@16" },
+                // v27: native scroll snap (UIKit animates at
+                // panel rate; JS sets it once, no per-frame JS).
+                { "setContentOffset:animated:",
+                  "v40@0:8{CGPoint=dd}16B32" },
+                { "setPagingEnabled:", "v24@0:8B16" },
+                { "setBounces:", "v24@0:8B16" },
+                { "setDecelerationRate:", "v24@0:8d16" },
             };
             ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                        cls, props, n, kScrollMethods, 8);
+                                        cls, props, n, kScrollMethods, 12);
         } else {
             ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
                                         cls, props, n, kViewMethods, 6);
@@ -3138,7 +3256,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp26",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp27",
                                         appCls, kAppProps, 2,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -3258,7 +3376,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow26",
+                                        "CyanideADJSWindow27",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -3298,10 +3416,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // v11: context windows (switcher/home/cc/cover) hidden/alpha.
     {
         struct { uint64_t obj; const char *proto; } ctxWins[] = {
-            { switcherWindow, "CyanideADJSSwitcherWin26" },
-            { homeWindow, "CyanideADJSHomeWin26" },
-            { ccWindow, "CyanideADJSCCWin26" },
-            { coverWindow, "CyanideADJSCoverWin26" },
+            { switcherWindow, "CyanideADJSSwitcherWin27" },
+            { homeWindow, "CyanideADJSHomeWin27" },
+            { ccWindow, "CyanideADJSCCWin27" },
+            { coverWindow, "CyanideADJSCoverWin27" },
         };
         static const ADJSPropSpec kCtxProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -3375,7 +3493,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan26",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan27",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 4);
         } else {
@@ -3395,7 +3513,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(swipeCls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSwipe26",
+                                        "CyanideADJSSwipe27",
                                         swipeCls, kSwipeProps, 1,
                                         kSwipeMethods, 2);
         }
@@ -3408,7 +3526,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink26",
+                                        "CyanideADJSDisplayLink27",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -3438,7 +3556,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setBeginTime:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSLayer26",
+                                        "CyanideADJSLayer27",
                                         layerCls, kLayerProps, 3,
                                         kLayerMethods, 5);
         }
@@ -3460,7 +3578,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         uint64_t basicCls = r_class("CABasicAnimation");
         if (r_is_objc_ptr(basicCls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSBasicAnim26",
+                                        "CyanideADJSBasicAnim27",
                                         basicCls, kAnimProps, 5,
                                         kAnimMethods, 5);
         }
@@ -3486,7 +3604,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setInitialVelocity:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSpringAnim26",
+                                        "CyanideADJSSpringAnim27",
                                         springCls, kSpringProps, 7,
                                         kSpringMethods, 6);
         }
@@ -3500,7 +3618,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace26", cls,
+                                        "CyanideADJSWorkspace27", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3678,13 +3796,62 @@ bool appdrawer_apply_in_session(void)
         if (r_is_objc_ptr(ui.dim)) {
             r_msg2_main(drawerWindow, "addSubview:", ui.dim, 0, 0, 0);
         }
-        r_msg2_main(drawerWindow, "addSubview:", ui.drawer, 0, 0, 0);
+        // v27: outer paging UIScrollView carries the sheet.
+        // Evidence: v26 log panFps=60/animFps=62 -- finger
+        // events cap every JS-driven slide at 60. UIKit scroll
+        // animation (setContentOffset:animated:) interpolates
+        // natively at panel rate. Closed offset 0, open offset
+        // screenH, sheet content y = screenH+topInset.
+        // scrollEnabled=NO: programmatic only, never steals
+        // Dock/home/inner-list touches.
+        {
+            double topInset = screenH * 0.10;
+            uint64_t sheetScroll = ad_make_view("UIScrollView",
+                (ADRect){0, 0, screenW, screenH});
+            if (r_is_objc_ptr(sheetScroll)) {
+                ad_set_background_white_alpha(sheetScroll, 0.0, 0.0);
+                r_msg2_main(sheetScroll, "setOpaque:", 0, 0, 0, 0);
+                r_msg2_main(sheetScroll, "setPagingEnabled:", 1, 0, 0, 0);
+                r_msg2_main(sheetScroll, "setBounces:", 0, 0, 0, 0);
+                r_msg2_main(sheetScroll, "setScrollEnabled:", 0, 0, 0, 0);
+                r_msg2_main(sheetScroll,
+                            "setShowsVerticalScrollIndicator:",
+                            0, 0, 0, 0);
+                r_msg2_main(sheetScroll,
+                            "setShowsHorizontalScrollIndicator:",
+                            0, 0, 0, 0);
+                r_msg2_main(sheetScroll, "setClipsToBounds:", 0, 0, 0, 0);
+                ad_send_double(sheetScroll, "setDecelerationRate:",
+                               0.998);  // UIScrollViewDecelerationRateFast
+                struct { double w, h; } contentSize =
+                    { screenW, screenH * 2.0 + topInset };
+                r_msg2_main_raw(sheetScroll, "setContentSize:",
+                                &contentSize, sizeof(contentSize),
+                                NULL, 0, NULL, 0, NULL, 0);
+                r_msg2_main(drawerWindow, "addSubview:", sheetScroll,
+                            0, 0, 0);
+                ad_set_frame_strong(sheetScroll,
+                    (ADRect){0, 0, screenW, screenH});
+                r_msg2_main(sheetScroll, "addSubview:", ui.drawer,
+                            0, 0, 0);
+                ui.sheetScroll = sheetScroll;
+                printf("[AD] sheet scroll hosted paging=1 "
+                       "contentH=%.0f\n", screenH * 2.0 + topInset);
+            } else {
+                r_msg2_main(drawerWindow, "addSubview:", ui.drawer,
+                            0, 0, 0);
+                printf("[AD] sheet scroll unavailable; "
+                       "drawer hosted directly\n");
+            }
+        }
         printf("[AD] phase: drawer window hosted\n");
         // v10: re-assert structural frames after hosting, then log
         // them all; v9 read drawer view 0x0 at exactly this point.
         ad_set_frame_strong(drawerWindow, (ADRect){0, 0, screenW, screenH});
         ad_set_frame_strong(ui.drawer,
-            (ADRect){0, screenH, screenW, screenH - screenH * 0.10});
+            (ADRect){0, r_is_objc_ptr(ui.sheetScroll)
+                        ? screenH + screenH * 0.10 : screenH,
+                     screenW, screenH - screenH * 0.10});
         ad_set_frame_strong(ui.scroll,
             (ADRect){0, 24 + AD_HEADER_H, screenW,
                      screenH - screenH * 0.10 - 24 - AD_HEADER_H});
@@ -3818,6 +3985,7 @@ bool appdrawer_apply_in_session(void)
     ad_js_set_global(ctx, "adDim", ui.dim);
     ad_js_set_global(ctx, "adDrawerWindow", drawerWindow);
     ad_js_set_global(ctx, "adScroll", ui.scroll);
+    ad_js_set_global(ctx, "adSheetScroll", ui.sheetScroll);
     ad_js_set_global(ctx, "adTiles", ui.tiles);
     ad_js_set_global(ctx, "adMarkers", ui.markers);
     ad_js_set_global(ctx, "adSpotlightView", spotlightView);
@@ -4101,6 +4269,10 @@ bool appdrawer_apply_in_session(void)
         ad_release(animInv);
     }
     ad_set_assoc_object(homeVC, kADDrawerKey, ui.drawer);
+    if (r_is_objc_ptr(ui.sheetScroll)) {
+        ad_set_assoc_object(homeVC, "cyanideAppDrawerSheetScroll",
+                            ui.sheetScroll);
+    }
     ad_set_assoc_object(homeVC, kADDimKey, ui.dim);
     ad_set_assoc_object(homeVC, kADTilesKey, ui.tiles);
     ad_set_assoc_object(homeVC, kADMarkersKey, ui.markers);
@@ -4135,6 +4307,7 @@ bool appdrawer_apply_in_session(void)
     ad_release(ctx);
     ad_release(ui.drawer);
     ad_release(ui.scroll);
+    ad_release(ui.sheetScroll);
     ad_release(ui.tiles);
     ad_release(ui.markers);
     ad_release(ui.cmdPanel);
