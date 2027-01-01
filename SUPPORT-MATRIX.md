@@ -11,9 +11,10 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 | Supported | 163 | 37 |
 | Experimental | 323 | 83 |
 | Beta: file tools | 383 | 34 |
-| Blocked: no ANE carrier plan | 28 | 8 |
+| Dynamic: file tools | 3 | 3 |
+| Blocked: no ANE carrier plan | 25 | 5 |
 
-Supported means the allowlist admits the pair; check the Tested column for on-device confirmation. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them.
+Supported means the allowlist admits the pair; check the Tested column for on-device confirmation. Experimental pairs need the opt-in from the "Not Supported" alert and may fail; please send the log. A kernel group is one kernel shared by several models, so a fix for one member of a group covers all of them. Dynamic: file tools pairs run kernel access and file tools from runtime-derived layout with tweaks off.
 
 ### iOS 27.0 (`24A437`)
 
@@ -185,9 +186,9 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Air (5th generation) Wi-Fi + Cellular | iPad13,17 | M1 | Experimental | ac886523 (2 models) | no |
 | iPad (10th generation) Wi-Fi | iPad13,18 | A14 | Experimental | 3384d5ab (2 models) | no |
 | iPad (10th generation) Wi-Fi + Cellular | iPad13,19 | A14 | Experimental | 3384d5ab (2 models) | no |
-| iPhone 11 Pro | iPhone12,3 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
-| iPhone 11 Pro Max | iPhone12,5 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
-| iPhone SE (2020) | iPhone12,8 | A13 | Blocked: no ANE carrier plan | 271414e4 (1 model) | no |
+| iPhone 11 Pro | iPhone12,3 | A13 | Dynamic: file tools | 51876a9d (2 models) | no |
+| iPhone 11 Pro Max | iPhone12,5 | A13 | Dynamic: file tools | 51876a9d (2 models) | no |
+| iPhone SE (2020) | iPhone12,8 | A13 | Dynamic: file tools | 271414e4 (1 model) | no |
 | iPad Pro 11-inch (2nd generation) Wi-Fi | iPad8,9 | A12Z | Blocked: no ANE carrier plan | 3cf759d1 (4 models) | no |
 | iPad Pro 11-inch (2nd generation) Wi-Fi + Cellular | iPad8,10 | A12Z | Blocked: no ANE carrier plan | 3cf759d1 (4 models) | no |
 | iPad Pro 12.9-inch (4th generation) Wi-Fi | iPad8,11 | A12Z | Blocked: no ANE carrier plan | 3cf759d1 (4 models) | no |

@@ -169,6 +169,7 @@ int main(int argc, char **argv) {
             pairs = [(r["machine"], r["build"]) for r in rows]
             pairs += [
                 ("iPad16,1", "24A5390f"), ("iPad8,9", "24A5390f"), ("iPad14,3", "24B156"),
+                ("iPad11,1", "24A446"), ("iPad11,2", "24A5370h"),
                 ("iPhone11,8", "24A5390f"), ("iPhone12,3", "24B120"), ("", "24A5390f"),
                 ("iPad17,9", "24B5099f"), ("iPad17,9", "24A446"),
                 ("iPhone17,1", "24C9999"),
@@ -185,8 +186,17 @@ int main(int argc, char **argv) {
                 got = results[(m, b)]
                 if (m == "iPad14,3" and b == "24B156") or (m.startswith("iPad8,")):
                     self.assertEqual(got, 0, (m, b))
-                if not r["beta"] and r["plan"] in (1, 2):
-                    self.assertEqual(got, 0, ("non-beta plan row", m, b, r["plan"]))
+                if not r["beta"] and r["plan"] == 1:
+                    self.assertEqual(got, 0, ("non-beta plan 1 row", m, b))
+                # The imported A13 redirect profiles still say plan 2 even
+                # though target.m now supports subtype-3 redirect. They may
+                # attempt the live path; the target and live proof gate them.
+                if (not r["beta"] and r["plan"] == 2 and
+                        m not in ("iPhone12,1", "iPhone12,3", "iPhone12,5", "iPhone12,8")):
+                    self.assertEqual(got, 0, ("non-beta plan 2 row", m, b))
+                if (not r["beta"] and r["plan"] == 2 and
+                        m in ("iPhone12,1", "iPhone12,3", "iPhone12,5", "iPhone12,8")):
+                    self.assertEqual(got, 1, ("A13 plan 2 redirect row", m, b))
 
             self.assertEqual(results[("iPad16,1", "24A5390f")], 1)
             self.assertEqual(results[("iPad17,9", "24B5099f")], 1)
@@ -196,6 +206,8 @@ int main(int argc, char **argv) {
             self.assertEqual(results[("iPad17,9", "24A446")], 1)
             self.assertEqual(results[("iPhone17,1", "24C9999")], 1)
             self.assertEqual(results[("iPad8,9", "24A5390f")], 0)
+            self.assertEqual(results[("iPad11,1", "24A446")], 0)
+            self.assertEqual(results[("iPad11,2", "24A5370h")], 0)
             self.assertEqual(results[("iPhone11,8", "24A5390f")], 0)
 
     def test_admission_matrix_states(self):
@@ -211,9 +223,11 @@ int main(int argc, char **argv) {
 
             self.assertEqual(state("iPad16,1", "24A5390f", "27.0"), "files_only")
             self.assertEqual(state("iPad8,9", "24A5390f", "27.0"), "blocked")
+            self.assertEqual(state("iPad11,1", "24A446", "27.0"), "blocked")
             self.assertEqual(state("iPad14,3", "24B156", "27.2.1"), "blocked")
             self.assertEqual(state("iPhone18,3", "24C5037i", "27.3"), "blocked")
             self.assertEqual(state("iPhone11,8", "24A5390f", "27.0"), "blocked")
+            self.assertEqual(state("iPhone12,3", "24A435", "27.0"), "files_only")
             self.assertEqual(state("iPhone14,2", "24B156", "27.2.1"), "full")
             self.assertEqual(state("iPad17,3", "24A5390f", "27.0"), "full")
 

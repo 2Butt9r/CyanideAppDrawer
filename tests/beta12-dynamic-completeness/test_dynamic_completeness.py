@@ -266,7 +266,8 @@ class DynamicCompletenessTests(unittest.TestCase):
 
     def test_source_wiring_for_admission_and_fallback(self):
         backend = (KEX / "terminus_backend.m").read_text()
-        self.assertIn("return !entry || entry->plan == 0;", backend)
+        self.assertIn("if (!entry || entry->plan == 0) return true;", backend)
+        self.assertIn("return entry->plan == 2 && entry->hwxSubtype == 3;", backend)
         self.assertIn('strcmp(m, "iPad14,3") == 0 && strcmp(b, "24B156") == 0', backend)
 
         krw = (KRW / "krw.m").read_text()

@@ -82,16 +82,18 @@ CASES = [("iPhone12,1", "24B156", "27.2.1", LIGHTNING, A13), ("iPhone12,3", "24B
          ("iPhone18,3", "24B156", "27.2.1", NEW, A19_PCOMM),
          ("iPhone19,2", "24B156", "27.2.1", NEW, A20), ("iPhone19,3", "24B156", "27.2.1", NEW, A20),
          ("iPhone19,7", "24B156", "27.2.1", NEW, A20)]
-# iOS 27.0 (24A437) and its RC (24A435) use the 27.0.1 rows, except on phones that are
-# blocked there. There was no 24A435 firmware for the iPhone 18 Pro models or the
-# A13 iPhones. The A13 24A446 rows are preliminary (not yet run on-device).
-# The iPhone 12 models' 24A435 and 24A437 kernels carry byte-identical
-# com.apple.kernel and ANE drivers to 24A446 (compare_kernelcaches.py), so they
-# alias to 24A446 like the other kPhones rows.
+# iOS 27.0 (24A437) and its RC (24A435) use the 27.0.1 rows, except on the
+# iPhone 18 Pro models, which have no 24A435 firmware and stay blocked. The
+# A13 24A446 rows are preliminary (not yet run on-device). iPhone12,1 24A435
+# and every iPhone12 24A437 carry byte-identical com.apple.kernel and ANE
+# drivers to 24A446 (compare_kernelcaches.py) and alias to 24A446. The other
+# iPhone 11-family 24A435 labels have no verified image; they now take the
+# dynamic file-tools path tested below.
 CASES += [(m, b, "27.0", f,
-           None if (b == "24A435" and (m.startswith("iPhone19,") or (m.startswith("iPhone12,") and m != "iPhone12,1")))
+           None if (b == "24A435" and m.startswith("iPhone19,"))
            else want)
-          for m, build, _, f, want in CASES if build == "24A446" for b in ("24A435", "24A437")]
+          for m, build, _, f, want in CASES if build == "24A446" for b in ("24A435", "24A437")
+          if not (b == "24A435" and m.startswith("iPhone12,") and m != "iPhone12,1")]
 KEYS = dict(t_tro="off_thread_t_tro", ctid="off_thread_ctid", ast="off_thread_ast", threads="off_thread_task_threads_next",
             code="off_thread_mach_exc_info_code", guard="off_task_task_exc_guard", cpu="off_thread_machine_cpu_data", name="off_proc_p_name",
             rop="off_thread_machine_rop_pid", jop="off_thread_machine_jop_pid")
@@ -159,11 +161,25 @@ with tempfile.TemporaryDirectory() as tmp:
         print("ok  " if ok else "FAIL", machine, build, "iPad beta: dynamic files only")
     for machine, build, ios in (("iPhone18,3", "24C5037i", "27.3"),
                                 ("iPad8,9", "24A5390f", "27.0"), ("iPad14,3", "24B156", "27.2.1"),
+                                ("iPad11,1", "24A446", "27.0"), ("iPad11,2", "24A5370h", "27.0"),
                                 ("iPhone11,8", "24A5390f", "27.0")):
         out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
         ok = out.strip().endswith("blocked")
         bad += not ok
         print("ok  " if ok else "FAIL", machine, build, "stays blocked")
+    # A13 redirect profiles imported from the offsets database still carry
+    # plan 2 ("subtype3_nonlegacy"), but target.m now has the subtype-3
+    # redirect plan. They get the dynamic file-tools path until the live proof
+    # earns tweaks.
+    for machine, build, ios in (("iPhone12,3", "24A435", "27.0"),
+                                ("iPhone12,5", "24A435", "27.0"),
+                                ("iPhone12,8", "24A435", "27.0")):
+        out = subprocess.run([exe, machine, build, ios, NEW], check=True, capture_output=True, text=True).stdout
+        got = {k: int(v, 16) for k, v in re.findall(r"^(\w+)=(0x\w+)$", out, re.M)}
+        ok = (got.get("files_only") == 1 and
+              (got.get("off_proc_p_pid"), got.get("off_proc_ro_p_ucred")) == (0x60, 0x30))
+        bad += not ok
+        print("ok  " if ok else "FAIL", machine, build, "A13 redirect: dynamic files only")
     # Unlisted non-beta builds (no manifest row: factory/OTA labels or future
     # builds) on carrier-capable model identifiers get dynamic file tools
     # only (never tweaks until the on-device live proof promotes them).
