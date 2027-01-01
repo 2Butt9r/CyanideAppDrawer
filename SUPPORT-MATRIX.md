@@ -631,7 +631,7 @@ Open your device type, then your model. iPads with and without cellular are diff
 | iOS | Build | What to expect | Report |
 | --- | --- | --- | --- |
 | 27.2.1 | `24B156` | Supported, not tested yet |  |
-| 27.2 | `24B119` | Supported, not tested yet |  |
+| 27.2 | `24B119` | Supported, file tools tested. Kernel access worked for a tester, but tweaks didn't start. | [#374](https://github.com/kolbicz/Cyanide-terminus/issues/374) |
 | 27.2 RC | `24B115` | Experimental, not tested yet |  |
 | 27.2 beta | `24B5110a` | File tools only, not tested yet |  |
 | 27.2 beta 3 | `24B5099f` | File tools only, not tested yet |  |
@@ -1038,14 +1038,14 @@ Open your device type, then your model. iPads with and without cellular are diff
 </details>
 
 <details>
-<summary>iPad Pro 13-inch (M4) Wi-Fi (iPad16,5): tweaks work on 27.0</summary>
+<summary>iPad Pro 13-inch (M4) Wi-Fi (iPad16,5): tweaks work on 27.0.1, 27.0</summary>
 
 | iOS | Build | What to expect | Report |
 | --- | --- | --- | --- |
 | 27.2.1 | `24B156` | Experimental, not tested yet |  |
 | 27.2 | `24B119` | Experimental, not tested yet |  |
 | 27.2 RC | `24B115` | Experimental, not tested yet |  |
-| 27.0.1 | `24A446` | Experimental, not tested yet |  |
+| 27.0.1 | `24A446` | Tweaks work in Experimental mode | [#375](https://github.com/kolbicz/Cyanide-terminus/issues/375) |
 | 27.0 | `24A437` | Tweaks work in Experimental mode | [#283](https://github.com/kolbicz/Cyanide-terminus/issues/283) |
 | 27.0 RC | `24A435` | Experimental, not tested yet |  |
 
@@ -1865,7 +1865,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPad Pro 11-inch (3rd generation) Wi-Fi (1 or 2 TB) | iPad13,5 | M1 | Experimental | d6715b58 (8 models) | no |
 | iPad Pro 12.9-inch (6th generation) | iPad14,5 | M2 | Experimental | 9bb7bb12 (4 models) | no |
 | iPad Air 13-inch (M3) Wi-Fi | iPad15,5 | M3 | Experimental | f1971acf (4 models) | no |
-| iPad Pro 13-inch (M4) Wi-Fi | iPad16,5 | M4 | Experimental | c4f690dc (4 models) | no |
+| iPad Pro 13-inch (M4) Wi-Fi | iPad16,5 | M4 | Experimental | c4f690dc (4 models) | yes ([#375](https://github.com/kolbicz/Cyanide-terminus/issues/375)) |
 | iPad Pro 11-inch (3rd generation) | iPad13,6 | M1 | Experimental | d6715b58 (8 models) | yes ([#96](https://github.com/kolbicz/Cyanide-terminus/issues/96)) |
 | iPad Pro 12.9-inch (6th generation) Wi-Fi + Cellular | iPad14,6 | M2 | Experimental | 9bb7bb12 (4 models) | no |
 | iPad Air 13-inch (M3) Wi-Fi + Cellular | iPad15,6 | M3 | Experimental | f1971acf (4 models) | no |
@@ -1920,7 +1920,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone 17 Pro Max | iPhone18,2 | A19 | Supported | a6ddbf32 (2 models) | yes ([#358](https://github.com/kolbicz/Cyanide-terminus/issues/358)) |
 | iPhone 18 Pro | iPhone19,2 | A20 | Supported | 1aaf47db (3 models) | yes ([#347](https://github.com/kolbicz/Cyanide-terminus/issues/347)) |
 | iPhone 11 Pro | iPhone12,3 | A13 | Supported | 8a112a1f (2 models) | no |
-| iPhone 13 Pro Max | iPhone14,3 | A15 | Supported | eca347bf (4 models) | no |
+| iPhone 13 Pro Max | iPhone14,3 | A15 | Supported | eca347bf (4 models) | file tools only ([#374](https://github.com/kolbicz/Cyanide-terminus/issues/374)) |
 | iPhone 14 Pro Max | iPhone15,3 | A16 | Supported | 9e9fad8e (2 models) | no |
 | iPhone 16 | iPhone17,3 | A18 | Supported | 7c2dca7b (1 model) | no |
 | iPhone 17 | iPhone18,3 | A19 | Supported | 0046b5a3 (1 model) | yes ([#38](https://github.com/kolbicz/Cyanide-terminus/issues/38)) |

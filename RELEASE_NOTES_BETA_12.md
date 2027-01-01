@@ -58,7 +58,7 @@ New in this beta:
 
 - **iPad Air 11-inch, M3, Wi-Fi (`iPad15,3`) on 27.0 beta 4 (`24A5390f`)** is listed as Supported ([#425](https://github.com/kolbicz/Cyanide-terminus/pull/425)). Not confirmed on a device yet.
 - **iPhone 11 Pro, 11 Pro Max and SE (2020) on the 27.0 release candidate (`24A435`)** are no longer blocked. They get kernel access and the tools that change files; tweaks are off at first. Not confirmed on a device yet.
-- **iPhone 12 mini and iPad Pro 11-inch, M1 (`iPad13,4`), on 27.2.1:** tweaks worked there with test builds of this beta.
+- **iPhone 12 mini and iPad Pro 11-inch, M1 (`iPad13,4`), on 27.2.1, and iPad Air (4th generation) (`iPad13,1`) on 27.2:** tweaks worked there with test builds of this beta.
 - **iOS 27 betas and builds we don't list:** Cyanide can now work out what it needs on the device. Tweaks only turn on if its check during the run passes. We forced this on three listed devices, and the tweaks were applied: the iPhone 17 Pro Max and iPad Air (5th generation) with 27.0.1, and the iPhone 11 Pro with 27.2.1. It isn't confirmed on a beta or an unlisted build yet, so a run there may stop early or restart the device.
 
 Both the model and the exact iOS build must match, except where Cyanide can work out the values itself. The [support matrix](https://github.com/kolbicz/Cyanide-terminus/blob/main/SUPPORT-MATRIX.md) lists every device and build, and where testers confirmed them. iPads with an A12, A12X or A12Z chip still don't work. In Experimental mode, a run may fail or restart the device.
