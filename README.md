@@ -76,7 +76,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | Tweak | What it does |
 | --- | --- |
 | **SBCustomizer** | Custom dock, grid, and app placement |
-| **Home Layout Extras** | Extra home/dock padding and per-icon scaling |
+| **Home Layout Extras** | Extra home/dock padding and icon scaling. Badges match the icon size, or get a size of their own |
 
 ### SpringBoard
 
@@ -84,20 +84,24 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | --- | --- |
 | **App Switcher Grid** | Grid-style app switcher |
 | **Auto-Close Switcher Cards** | Remove an app's switcher card when it quits |
-| **iPad Dock** | iPad-style Dock with the App Library button. Choose how many recent apps it shows (1 to 8), or turn them or the App Library button off |
+| **iPad Dock** | iPad-style Dock with the App Library button. Choose how many recent apps it shows (1 to 8), or turn them or the App Library button off, and set its distance from the bottom |
 | **Locked App Previews** | Notification previews for apps locked with Face ID (iOS 18+) |
-| **CarPlay without Siri** | Lifts iOS 18's "To use CarPlay, enable Siri" lock-out while Siri stays off, per connection: Control Center button, Shortcuts action (for a "When CarPlay connects" automation), `cyanide://carplay` or Run |
-| **SpringBoard Tools** | Apply the dock, folder and Control Center look from Settings → Lara with the other tweaks |
+| **CarPlay without Siri** | Lifts iOS 18's "To use CarPlay, enable Siri" lock-out while Siri stays off. Run it while the car is connected; CarPlay is then kept running for the next connections, until a restart (new, not tested in a car yet): Control Center button, Shortcuts action (for a "When CarPlay connects" automation), `cyanide://carplay` or Run |
 | **QuickLoader** | Executes custom .js code |
 | **Disable App Library** | Remove the App Library page |
 | **Disable Today View** | Remove the widgets page left of the first home screen page |
 | **Disable Icon Fly-In** | Skip the icon spring animation |
 | **Carrier Alias** | Your own names for your carriers, on one or two lines; only the label changes |
 | **Cylinder** | All 62 of Cylinder's page effects and nine more, played as you swipe between home screen pages |
-| **Circle Icons** | Round app and folder icons on the home screen and in the Dock, from slightly rounder to a full circle |
-| **Icon Layout Backup** | Save where your icons are each time you open an app or lock the device, and bring them back after a respring or restart |
+| **PlsDontCrack** | iPhone Duo: icons follow the hinge while the phone is folded or opened, with eight effects that replace iOS's own or combine with it |
+| **Circle Icons** | Round app and folder icons on the home screen and in the Dock, from slightly rounder to a full circle. Choose where: Home Screen, Dock, open folders, App Library |
+| **CC Toggles** | Three Control Center buttons that work at once, without opening Cyanide: Location Services on or off, respring, and reboot |
+| **Clear Backgrounds** | Folders without their glass background, closed, open or both |
+| **Force 120 Hz** | Asks for 120 Hz whenever something moves, in apps and, if you like, on the Home Screen. For 120 Hz screens; uses more battery |
+| **Icon Layout Backup** | Save where your icons are each time you open an app or lock the device, and bring them back after a respring or restart. Export the layout as a file, or import one |
 | **Hide New App Dots** | No blue dot next to new or updated apps |
-| **Hide Dock Background** | No glass or blur behind the Dock icons |
+| **Hide Dock Background** | No glass or blur behind the Dock icons, or a color of your own, solid or see-through |
+| **Spotlight Dismiss** | Go home from something you opened in Spotlight, and you land on the Home Screen instead of the search. iPhone only |
 | **Hide Page Dots** | No page dots on the Home Screen; the Search button stays. Optionally keeps the empty slider in view |
 | **Zero Wake Animation** | Snap on instantly when waking |
 | **Zero Backlight Fade** | Instant lock/unlock backlight |
@@ -155,7 +159,6 @@ his permission.
 | **3-App Limit** | Free the 3-app slots of a free Apple ID's sideloaded apps |
 | **Wallet Card Art** | Replace a Wallet card's picture with your own (cosmetic, restorable) |
 | **App Decrypt** | Make a decrypted IPA of an installed App Store app |
-| **SpringBoard Tools** | Your own tint and blur, or none, for the dock, folders, Control Center, notifications and the app switcher. Not available on iOS 27 yet |
 | **Font Overwrite** | Replace the system font, its italic and monospaced variants, or the Lock Screen clock, in memory only; plain fonts are adapted on the device |
 | **MobileGestalt** | Change the values iOS uses to decide which features your device has |
 | **Tendies Wallpapers** | Import `.tendies` wallpapers |
@@ -175,6 +178,7 @@ These write a file or setting once, so they are not in the Installer.
 | **Watch Pairing** | Pair a newer watch or revive an older one |
 | **Call Recording Sound** | Silence disclosure start/stop sounds |
 | **Hide Home Bar** | Hide the bottom home indicator, until the next respring |
+| **Landscape Lock** | Lock the rotation in landscape, which Control Center can't do on an iPhone. Stays until you turn it off |
 
 ### Settings → System
 
@@ -191,13 +195,16 @@ does not start Terminus or acquire kernel R/W. The timer button sets **Auto
 Refresh** to Off, 1, 2, 5 or 10 seconds; it pauses while the viewer or app is
 in the background, and captures never overlap.
 
-**Location Services** can also be switched from a Control Center control
-(iOS 18) or a Shortcuts / Action button action (iOS 17 and later).
+**Location Services** can also be switched with a Shortcuts / Action button
+action (iOS 17 and later), which opens Cyanide.
 
-**Respring** and **Reboot** are also Control Center buttons (iOS 18) and
-Shortcuts / Siri / Action button actions (iOS 17 and later), and can be opened
-as `cyanide://respring` and `cyanide://reboot` links once "Respring and reboot
-links" is on. Reboot needs kernel access from an earlier run.
+**Respring** and **Reboot** are also Shortcuts / Siri / Action button actions
+(iOS 17 and later), and can be opened as `cyanide://respring` and
+`cyanide://reboot` links once "Respring and reboot links" is on. Reboot needs
+kernel access from an earlier run.
+
+The three **CC Toggles** buttons in Control Center (iOS 18) do the same without
+opening Cyanide. They need one Cyanide run after each respring or restart.
 
 **CarPlay without Siri** is also a Control Center button (iOS 18), a Shortcuts
 action and a `cyanide://carplay` link. For hands-free use, create a personal
@@ -424,7 +431,9 @@ iOS/iPadOS 18.7.2 and 26.1. Later builds are outside this kernel exploit window.
 - [Terminus](https://github.com/Revealer-team/Terminus) by the Revealer team: the iOS 27 kernel read/write primitive, KASLR resolver and RemoteCall code Cyanide uses on iOS 27 (GPL-3.0). See the [Terminus credits](https://github.com/Revealer-team/Terminus#credits) for everyone involved.
 - [FilzaJailed27](https://github.com/34306/FilzaJailed27) by [Huy Nguyen](https://github.com/34306) (`@Little_34306`): the sandbox token method Cyanide's root file access on iOS 27 is based on. See the [FilzaJailed27 credits](https://github.com/34306/FilzaJailed27#credit) for the full list.
 - [hotd0g](https://github.com/lostfnm/hotd0g) by Simon Münch (`lostfnm`): file access on iOS 27 without the exploit, taken from [WQ Files](https://github.com/kolbicz/WQFiles) (GPL-3.0-or-later).
-- [Cylinder](https://github.com/rweichler/cylinder) by Reed Weichler and [Cylinder-Reborn](https://github.com/ryannair05/Cylinder-Reborn) by Ryan Nair (MIT): the effect scripts Cylinder plays, by Beta382, cylgom, gertab, JGTweaks, KnifeOfPi, Qaanol, r_idn, rweichler, supermamon and ViktorX11. Playing them from the scroll position is an idea of [`ossieandco`](https://github.com/Ping-2o/lara-f2/pull/238) (lara-f2).
+- [Cylinder](https://github.com/rweichler/cylinder) by Reed Weichler and [Cylinder-Reborn](https://github.com/ryannair05/Cylinder-Reborn) by Ryan Nair (MIT): the effect scripts Cylinder plays, by Beta382, cylgom, gertab, JGTweaks, KnifeOfPi, Qaanol, r_idn, rweichler, supermamon and ViktorX11.
+- [Cylinder Live](https://github.com/Ping-2o/lara-f2/pull/238) by [`ossieandco`](https://github.com/ossieandco) (lara-f2, AGPL-3.0): the approach of baking the effects to keyframes and playing them inside SpringBoard with no injected code, and the SpringBoard side of Cylinder (`cylinder.m`), which is adapted from it.
+- [`ossieandco`](https://github.com/ossieandco): PlsDontCrack and its fold effects, and the iPhone Duo support in Cylinder and the Home Screen grid.
 - [Lua](https://www.lua.org) 5.5.1 by Lua.org, PUC-Rio (MIT): runs those scripts.
 - [Stasis](https://github.com/forcequitOS/Stasis) by `forcequitOS` (MIT, © 2025 Taj • forcequitOS), based on OTADisabler by `ichitaso`: the settings Block Updates uses on iOS 27.
 - [Facet](https://github.com/huami1314/Facet) by `huamidev`, which credits [Nugget](https://github.com/leminlimez/Nugget) by `leminlimez`: the setting names for Parallax and AirDrop for Everyone.
@@ -507,6 +516,10 @@ under Settings → About → Licenses.
 [WQ Files](https://github.com/kolbicz/WQFiles) and
 [hotd0g](https://github.com/lostfnm/hotd0g) and remain under
 **GPL-3.0-or-later**.
+
+PlsDontCrack is Copyright (C) 2026 George Barnes
+([`ossieandco`](https://github.com/ossieandco)), under AGPL-3.0. See the
+[notice](Cyanide/NOTICE-PlsDontCrack.txt).
 
 Cylinder's effect scripts and Lua are under the **MIT License**:
 [Cylinder](Cyanide/LICENSE-Cylinder), [Lua](Cyanide/LICENSE-Lua).
