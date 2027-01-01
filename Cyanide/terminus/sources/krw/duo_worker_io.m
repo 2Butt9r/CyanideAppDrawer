@@ -62,6 +62,8 @@ static const uint64_t kDuoWorkerTROMaskSlot = UINT64_C(0x138);
 static const unsigned kRCDuoWorkerHelperTimeoutMs = 45000;
 static const unsigned kRCDuoWorkerScriptQuiesceTimeoutMs = 30000;
 static const unsigned kRCDuoWorkerSocketTimeoutSeconds = 45;
+static const unsigned kRCDuoWorkerListenerMaxRetries = 5;
+static const unsigned kRCDuoWorkerListenerRetryDelayUs = 100000;
 
 _Static_assert(sizeof(RCDuoTROPostWakePlan) == 64,
                "TRO post-wake plan wire layout changed");
@@ -1552,6 +1554,22 @@ static void RCIOServeConnection(int client, const uint8_t token[16],
     RCIOLifecycleLog("session_closed listening=1 final_quiesce=%d", drain);
 }
 
+static int RCIOOpenListener(void) {
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (listener < 0) return -1;
+    int reuse = 1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    struct sockaddr_in address = RCIOAddress();
+    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0 ||
+        listen(listener, 1) < 0) {
+        int saved = errno;
+        close(listener);
+        errno = saved;
+        return -1;
+    }
+    return listener;
+}
+
 void RCDuoWorkerIOServer(void) {
     uint8_t token[16] = {0};
     if (!RCIOParseToken(token) ||
@@ -1567,24 +1585,29 @@ void RCDuoWorkerIOServer(void) {
         return;
     }
     KRWInfo info = krw_info();
-    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    int listener = RCIOOpenListener();
     if (listener < 0) {
-        RCIOLifecycleLog("socket_errno=%d", errno);
-        atomic_store(&gRCDuoWorkerServerExited, YES);
-        return;
-    }
-    int reuse = 1;
-    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-    struct sockaddr_in address = RCIOAddress();
-    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0 ||
-        listen(listener, 1) < 0) {
-        RCIOLifecycleLog("bind_or_listen_errno=%d", errno);
-        close(listener);
+        RCIOLifecycleLog("listener_errno=%d", errno);
         atomic_store(&gRCDuoWorkerServerExited, YES);
         return;
     }
     RCIOLifecycleLog("ready=1 pid=%d", getpid());
+    unsigned listenerRetries = 0;
+    BOOL failureLogged = NO;
+    int listenerError = 0;
     for (;;) {
+        if (listener < 0) {
+            if (listenerRetries >= kRCDuoWorkerListenerMaxRetries) {
+                RCIOLifecycleLog("server_relisten_limit=%u errno=%d",
+                                 listenerRetries, listenerError);
+                break;
+            }
+            ++listenerRetries;
+            usleep(kRCDuoWorkerListenerRetryDelayUs);
+            listener = RCIOOpenListener();
+            if (listener < 0) listenerError = errno;
+            continue;
+        }
         fd_set set;
         FD_ZERO(&set);
         FD_SET(listener, &set);
@@ -1592,17 +1615,36 @@ void RCDuoWorkerIOServer(void) {
         int selected = select(listener + 1, &set, NULL, NULL, &wait);
         if (selected < 0) {
             if (errno == EINTR) continue;
-            RCIOLifecycleLog("accept_wait=%d errno=%d", selected, errno);
-            break;
+            if (!failureLogged) {
+                RCIOLifecycleLog("accept_wait=%d errno=%d", selected, errno);
+                failureLogged = YES;
+            }
+            listenerError = errno;
+            close(listener);
+            listener = -1;
+            continue;
         }
-        if (selected == 0) continue;
+        if (selected == 0) {
+            // A full idle interval proves the listener survived. Allow a later
+            // suspension to report its own first failure once.
+            listenerRetries = 0;
+            failureLogged = NO;
+            continue;
+        }
         int client = accept(listener, NULL, NULL);
         if (client < 0) {
             if (errno == EINTR) continue;
-            RCIOLifecycleLog("accept_errno=%d", errno);
-            usleep(100000);
+            if (!failureLogged) {
+                RCIOLifecycleLog("accept_errno=%d", errno);
+                failureLogged = YES;
+            }
+            listenerError = errno;
+            close(listener);
+            listener = -1;
             continue;
         }
+        listenerRetries = 0;
+        failureLogged = NO;
         // The app can background and krw_deinit() between sessions; refresh
         // the KRW state per connection so the handshake matches the client.
         if (!krw_is_ready()) {
@@ -1616,7 +1658,7 @@ void RCDuoWorkerIOServer(void) {
         info = krw_info();
         RCIOServeConnection(client, token, info);
     }
-    close(listener);
+    if (listener >= 0) close(listener);
     RCIOLifecycleLog("server_exit");
     atomic_store(&gRCDuoWorkerServerExited, YES);
 }
