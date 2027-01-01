@@ -11306,6 +11306,7 @@ static RCDuoGeneralSessionState gRCDuoGeneral;
 static pthread_once_t gRCDuoGeneralInitOnce = PTHREAD_ONCE_INIT;
 static __strong krw_log_block_t gRCDuoGeneralLogger;
 static _Atomic uint64_t gRCDuoGeneralGeneration = 0;
+static _Atomic BOOL gRCDuoGeneralStartStalled;
 
 static void RCDuoGeneralInitOnce(void) {
     pthread_mutex_init(&gRCDuoGeneral.apiMutex, NULL);
@@ -12982,6 +12983,7 @@ static void *RCDuoGeneralThreadMain(void *argument) {
         gRCDuoGeneral.failed = YES;
         RCDuoGeneralStoreErrorLocked(error ? (int)error.code : 194, error);
     }
+    atomic_store(&gRCDuoGeneralStartStalled, NO);
     gRCDuoGeneral.threadStarted = NO;
     gRCDuoGeneral.active = NO;
     gRCDuoGeneral.ready = NO;
@@ -12989,6 +12991,32 @@ static void *RCDuoGeneralThreadMain(void *argument) {
     pthread_mutex_unlock(&gRCDuoGeneral.mutex);
     (void)ok;
     return NULL;
+}
+
+enum {
+    kRCDuoGeneralStartTimeoutSeconds = 90,
+    kRCDuoGeneralStartLogIntervalSeconds = 15,
+    kRCDuoGeneralStopTimeoutSeconds = 20,
+};
+
+static BOOL RCDuoGeneralDeadlineAfterSeconds(time_t seconds,
+                                             struct timespec *out) {
+    struct timespec now = {0};
+    if (clock_gettime(CLOCK_REALTIME, &now) != 0) return NO;
+    *out = (struct timespec){ .tv_sec = now.tv_sec + seconds,
+                              .tv_nsec = now.tv_nsec };
+    return YES;
+}
+
+static BOOL RCDuoGeneralDeadlinePassed(const struct timespec *deadline) {
+    struct timespec now = {0};
+    if (clock_gettime(CLOCK_REALTIME, &now) != 0) return NO;
+    return now.tv_sec > deadline->tv_sec ||
+        (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec);
+}
+
+BOOL krw_duo_general_session_start_stalled(void) {
+    return atomic_load(&gRCDuoGeneralStartStalled);
 }
 
 BOOL krw_duo_general_session_start(krw_log_block_t logger,
@@ -13053,8 +13081,61 @@ BOOL krw_duo_general_session_start_for_process(const char *processName,
             @"could not create the Duo general session thread");
         return NO;
     }
+    // Bounded wait: an unbounded cond_wait here held apiMutex forever when a
+    // second session stalled in worker/carrier I/O (issue #399), leaving
+    // force-quit as the only way out. Keep apiMutex released on timeout and do
+    // NOT join a thread that never reached ready; threadStarted stays YES until
+    // its thread main exits, preventing a concurrent second session thread.
+    struct timespec hardDeadline = {0};
+    BOOL haveDeadline = RCDuoGeneralDeadlineAfterSeconds(
+        kRCDuoGeneralStartTimeoutSeconds, &hardDeadline);
+    uint64_t waitStartNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    unsigned nextLogSeconds = kRCDuoGeneralStartLogIntervalSeconds;
+    BOOL timedOut = NO;
     while (!gRCDuoGeneral.ready && !gRCDuoGeneral.failed) {
-        pthread_cond_wait(&gRCDuoGeneral.cond, &gRCDuoGeneral.mutex);
+        if (!haveDeadline) {
+            pthread_cond_wait(&gRCDuoGeneral.cond, &gRCDuoGeneral.mutex);
+            continue;
+        }
+        struct timespec slice = {0};
+        RCDuoGeneralDeadlineAfterSeconds(kRCDuoGeneralStartLogIntervalSeconds,
+                                         &slice);
+        if (slice.tv_sec > hardDeadline.tv_sec ||
+            (slice.tv_sec == hardDeadline.tv_sec &&
+             slice.tv_nsec > hardDeadline.tv_nsec)) {
+            slice = hardDeadline;
+        }
+        pthread_cond_timedwait(&gRCDuoGeneral.cond, &gRCDuoGeneral.mutex,
+                               &slice);
+        if (gRCDuoGeneral.ready || gRCDuoGeneral.failed) break;
+        if (RCDuoGeneralDeadlinePassed(&hardDeadline)) {
+            timedOut = YES;
+            break;
+        }
+        uint64_t elapsedS = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) -
+                             waitStartNs) / NSEC_PER_SEC;
+        if (elapsedS >= nextLogSeconds) {
+            nextLogSeconds = (unsigned)elapsedS +
+                kRCDuoGeneralStartLogIntervalSeconds;
+            RCLog(logger, @"RC DUO START waiting for ready elapsed_s=%llu",
+                  (unsigned long long)elapsedS);
+        }
+    }
+    if (timedOut) {
+        gRCDuoGeneral.stop = YES;
+        gRCDuoGeneral.commandPending = NO;
+        atomic_store(&gRCDuoGeneralStartStalled, YES);
+        pthread_cond_broadcast(&gRCDuoGeneral.cond);
+        pthread_mutex_unlock(&gRCDuoGeneral.mutex);
+        gRCDuoGeneralLogger = nil;
+        pthread_mutex_unlock(&gRCDuoGeneral.apiMutex);
+        RCLog(logger, @"RC DUO START timeout=1 wait_s=%d reopen_required=1",
+              kRCDuoGeneralStartTimeoutSeconds);
+        if (error) *error = RCError(237, [NSString stringWithFormat:
+            @"Duo SpringBoard session did not become ready within %d s; "
+             "close Cyanide and open it again before retrying",
+             kRCDuoGeneralStartTimeoutSeconds]);
+        return NO;
     }
     BOOL success = gRCDuoGeneral.ready && !gRCDuoGeneral.failed;
     if (success) {
@@ -13093,16 +13174,37 @@ void krw_duo_general_session_stop(void) {
     }
     gRCDuoGeneral.stop = YES;
     pthread_cond_broadcast(&gRCDuoGeneral.cond);
+    struct timespec deadline = {0};
+    BOOL haveDeadline = RCDuoGeneralDeadlineAfterSeconds(
+        kRCDuoGeneralStopTimeoutSeconds, &deadline);
+    while (gRCDuoGeneral.threadStarted) {
+        if (!haveDeadline) {
+            pthread_cond_wait(&gRCDuoGeneral.cond, &gRCDuoGeneral.mutex);
+            continue;
+        }
+        pthread_cond_timedwait(&gRCDuoGeneral.cond, &gRCDuoGeneral.mutex,
+                               &deadline);
+        if (!gRCDuoGeneral.threadStarted) break;
+        if (RCDuoGeneralDeadlinePassed(&deadline)) break;
+    }
+    BOOL exited = !gRCDuoGeneral.threadStarted;
+    if (exited) {
+        gRCDuoGeneral.threadStarted = NO;
+        gRCDuoGeneral.active = NO;
+        gRCDuoGeneral.ready = NO;
+        gRCDuoGeneral.commandPending = NO;
+        gRCDuoGeneral.commandDone = YES;
+        pthread_cond_broadcast(&gRCDuoGeneral.cond);
+    } else {
+        // Thread did not exit within the budget: leave threadStarted set so
+        // no second session spawns over it, and require a fresh process.
+        atomic_store(&gRCDuoGeneralStartStalled, YES);
+    }
     pthread_mutex_unlock(&gRCDuoGeneral.mutex);
-    pthread_join(gRCDuoGeneral.thread, NULL);
-    pthread_mutex_lock(&gRCDuoGeneral.mutex);
-    gRCDuoGeneral.threadStarted = NO;
-    gRCDuoGeneral.active = NO;
-    gRCDuoGeneral.ready = NO;
-    gRCDuoGeneral.commandPending = NO;
-    gRCDuoGeneral.commandDone = YES;
-    pthread_cond_broadcast(&gRCDuoGeneral.cond);
-    pthread_mutex_unlock(&gRCDuoGeneral.mutex);
+    if (!exited) {
+        RCLog(gRCDuoGeneralLogger,
+              @"RC DUO STOP timeout=1 thread_still_running=1 reopen_required=1");
+    }
     gRCDuoGeneralLogger = nil;
     pthread_mutex_unlock(&gRCDuoGeneral.apiMutex);
 }
