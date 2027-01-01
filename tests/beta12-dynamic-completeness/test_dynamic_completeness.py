@@ -4,7 +4,8 @@
 Covers the three additions on beta-12-dynamic without needing a physical device:
 1. offsets.m consumes live-proven kstackptr and file/vnode/label offsets only
    under the exact fileOffsetsReady contract (and never derives p_stat before
-   the proven p_flag is applied).
+   the proven p_flag is applied). The unsafe candidate-pointer file proof is
+   disabled, so fileOffsetsReady stays clear and offsets.m keeps its defaults.
 2. kslide_kernelcache_matches_running() checks com.apple.kernel's inner LC_UUID
    (never the outer collection UUID) or the running kern.version string against
    a decoded candidate file, returning 1 / 0 / -1 without touching loader state.
@@ -293,7 +294,8 @@ class DynamicCompletenessTests(unittest.TestCase):
         self.assertIn("RCResolveKstackPtrOffset(", layout)
         self.assertNotIn("layout->thread_machine_kstackptr = 0x150;", layout)
         self.assertIn("for (uint32_t threadTRO = 0x3d0; threadTRO <= 0x448;", layout)
-        self.assertIn("gRCFileProofFail", layout)
+        self.assertNotIn("RCResolveFileOffsets", layout)
+        self.assertIn("layout.fileOffsetsReady = 0;", layout)
 
         offsets = (KEX / "offsets.m").read_text()
         self.assertIn("if (liveLayout->fileOffsetsReady)", offsets)

@@ -229,6 +229,12 @@ static BOOL RCSnapPointer(const uint8_t *buf, size_t size, uint32_t fieldOff,
 // merely happen to contain a plausible fp/sp pair. Real tasks may expose only
 // one or two blocked kernel frames, so one confirmation is enough. Choose the
 // unique candidate with the most confirmations and fail closed on a tie.
+//
+// The live scan is inherently sampling: Cyanide's own threads can all be in
+// user mode at that instant, leaving no blocked saved state to confirm. For a
+// listed build without Force Dynamic Offsets, use the vetted table location
+// directly, exactly as Beta 11 did. Force Dynamic Offsets and unlisted builds
+// still require the live proof.
 static BOOL RCResolveKstackPtrOffset(RCDemoLayout *layout, uint64_t firstThread,
                                      const uint8_t *firstBuf, size_t firstSize)
 {
@@ -248,6 +254,17 @@ static BOOL RCResolveKstackPtrOffset(RCDemoLayout *layout, uint64_t firstThread,
     const BOOL haveKernelText = kernelTextLo != 0 &&
         kernelTextHi > kernelTextLo;
     if (!spOff || spOff < 0x10 || !chain) return NO;
+
+    const KRWDuoRemoteCallOffsets *staticRow =
+        KRWDuoRemoteCallOffsetsForCurrentTarget();
+    const uint32_t staticKstack = staticRow ?
+        staticRow->thread_machine_kstackptr : 0;
+    if (staticKstack >= RCKStackMin && staticKstack <= RCKStackMax &&
+        ((staticKstack - RCKStackMin) % 8) == 0 &&
+        !KRWDuoRemoteCallForceLiveOffsetsEnabled()) {
+        layout->thread_machine_kstackptr = staticKstack;
+        return YES;
+    }
 
     while (cur && visitedCount < 32) {
         BOOL seen = NO;
@@ -478,309 +495,12 @@ static BOOL RCResolveIPC(RCDemoLayout *layout, NSString **error)
     return YES;
 }
 
-static BOOL RCReadKernelCString(uint64_t addr, uint32_t bits,
-                                char *out, size_t cap)
-{
-    if (!RCKernelPointer(addr, bits) || cap < 2) return NO;
-    size_t pageRem = (size_t)getpagesize() -
-        ((size_t)addr & ((size_t)getpagesize() - 1));
-    size_t n = 64;
-    if (n > cap - 1) n = cap - 1;
-    if (n > pageRem) n = pageRem;
-    if (n < 2) return NO;
-    uint8_t buf[64];
-    if (!RCRead(addr, buf, n)) return NO;
-    size_t len = 0;
-    while (len < n && buf[len] != 0) {
-        uint8_t c = buf[len];
-        if (c < 0x20 || c > 0x7e) return NO;
-        ++len;
-    }
-    if (len == 0 || len >= n) return NO;
-    memcpy(out, buf, len);
-    out[len] = 0;
-    return YES;
-}
-
-static BOOL RCVnodeNameEquals(uint64_t vnode, uint32_t vNameOff, uint32_t bits,
-                              const char *expected)
-{
-    uint64_t namePtr = 0;
-    char str[64];
-    if (!vnode || !expected ||
-        !RCReadPointer(vnode + vNameOff, bits, &namePtr)) return NO;
-    if (!RCReadKernelCString(namePtr, bits, str, sizeof(str))) return NO;
-    return strcmp(str, expected) == 0;
-}
-
-// Prove the offsets.m globals that RemoteCall's struct does not carry, using
-// only read-only kernel reads and independent ground truths on this boot:
-//  - p_fd / fd_ofiles / fp_glob / fg_data / v_name: our own freshly created,
-//    uniquely named temporary file opened via open(2). Only the exact chain
-//    reaches a vnode whose name string equals that unique basename.
-//  - fd_cdir: chdir("/usr") then find the filedesc slot whose vnode is named
-//    "usr" (cwd restored immediately afterwards).
-//  - v_data: vnode slot whose APFS fsnode ino/uid/gid/mode all equal fstat(2)
-//    of our open temporary file at the exact offsets terminus_sbx uses.
-//  - p_textvp: proc slot pointing to a vnode named after our own executable
-//    on self AND named "launchd" on pid 1's proc.
-//  - v_parent: launchd text vnode slot pointing to the "sbin" directory vnode.
-//  - ucred_cr_label: ucred slot pointing to a label object whose AMFI slot
-//    (+0x08) is a kernel pointer and sandbox slot (+0x10) is pointer-or-NULL,
-//    identically on self ucred and launchd ucred.
-//  - p_flag (+4 p_stat): proc slot whose p_stat byte equals libproc's
-//    pbi_status on self and every other process proc_pidinfo can inspect,
-//    and lies in {1,2,3} (PM_SIDL..PM_SSLEEP) for running launchd.
-// Every field requires exactly one matching candidate; any ambiguity leaves
-// fileOffsetsReady == 0 and offsets.m keeps its existing defaults (and APFS
-// writes still verify fsnode fields against stat() before writing).
-static const char *gRCFileProofFail;
-
-#define RCF_FAIL(msg) do { gRCFileProofFail = (msg); goto done; } while (0)
-
-static BOOL RCResolveFileOffsets(RCDemoLayout *layout)
-{
-    layout->fileOffsetsReady = 0;
-    gRCFileProofFail = "start";
-    if (!layout || !layout->self_proc) { gRCFileProofFail = "no self_proc"; return NO; }
-    const uint32_t bits = layout->kernel_va_bits;
-
-    uint64_t lproc = 0;
-    if (!RCResolveProc(layout, 1, &lproc, NULL)) { gRCFileProofFail = "pid 1 not found via PID hash"; return NO; }
-    uint8_t selfBuf[0x640], lBuf[0x640];
-    if (!RCRead(layout->self_proc, selfBuf, sizeof(selfBuf)) ||
-        !RCRead(lproc, lBuf, sizeof(lBuf))) { gRCFileProofFail = "proc snapshot read failed"; return NO; }
-
-    NSString *execName = [[[NSBundle mainBundle] executablePath]
-        lastPathComponent];
-    if (!execName.length)
-        execName = [[NSProcessInfo processInfo] processName];
-    if (!execName.length) { gRCFileProofFail = "no executable name"; return NO; }
-
-    // Open a uniquely named file in our sandbox so its vnode name is known.
-    uint32_t rnd = arc4random();
-    char path[PATH_MAX];
-    snprintf(path, sizeof(path), "%s/cyfd%08x.bin",
-             NSTemporaryDirectory().UTF8String, rnd);
-    int fd = open(path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
-    if (fd < 0) { gRCFileProofFail = "temp file open failed"; return NO; }
-    const char *baseName = strrchr(path, '/');
-    baseName = baseName ? baseName + 1 : path;
-    struct stat st;
-    BOOL stOK = (fstat(fd, &st) == 0);
-
-    uint32_t mFd = 0, mOf = 0, mFp = 0, mFg = 0, mVn = 0, tupleMatches = 0;
-    uint64_t mVnode = 0, mFdesc = 0;
-    if (stOK) {
-        for (uint32_t pfd = 0x80; pfd <= 0x120; pfd += 8) {
-            uint64_t fdesc = 0;
-            if (!RCSnapPointer(selfBuf, sizeof(selfBuf), pfd, bits, &fdesc))
-                continue;
-            uint8_t fdBuf[0x60];
-            if (!RCRead(fdesc, fdBuf, sizeof(fdBuf))) continue;
-            for (uint32_t ofOff = 0x20; ofOff <= 0x38; ofOff += 8) {
-                uint64_t ofiles = 0, fileproc = 0;
-                if (!RCSnapPointer(fdBuf, sizeof(fdBuf), ofOff, bits, &ofiles))
-                    continue;
-                if (!RCReadPointer(ofiles + 8ULL * (uint64_t)fd, bits,
-                                   &fileproc)) continue;
-                uint8_t fpBuf[0x20];
-                if (!RCRead(fileproc, fpBuf, sizeof(fpBuf))) continue;
-                for (uint32_t fpOff = 0x08; fpOff <= 0x18; fpOff += 8) {
-                    uint64_t glob = 0;
-                    if (!RCSnapPointer(fpBuf, sizeof(fpBuf), fpOff, bits,
-                                       &glob)) continue;
-                    uint8_t fgBuf[0x40];
-                    if (!RCRead(glob, fgBuf, sizeof(fgBuf))) continue;
-                    for (uint32_t fgOff = 0x30; fgOff <= 0x38; fgOff += 8) {
-                        uint64_t vn = 0;
-                        if (!RCSnapPointer(fgBuf, sizeof(fgBuf), fgOff, bits,
-                                           &vn)) continue;
-                        for (uint32_t vnOff = 0xa8; vnOff <= 0xc8; vnOff += 8) {
-                            if (!RCVnodeNameEquals(vn, vnOff, bits, baseName))
-                                continue;
-                            ++tupleMatches;
-                            mFd = pfd; mOf = ofOff; mFp = fpOff; mFg = fgOff;
-                            mVn = vnOff; mVnode = vn; mFdesc = fdesc;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if (tupleMatches != 1) RCF_FAIL("fd tuple ambiguous");
-
-    // fd_cdir via chdir("/usr"), always restoring the original cwd.
-    uint32_t cdMatches = 0, mCd = 0;
-    char cwd[PATH_MAX];
-    BOOL haveCwd = (getcwd(cwd, sizeof(cwd)) != NULL);
-    BOOL cdChanged = NO;
-    if (haveCwd && chdir("/usr") == 0) {
-        cdChanged = YES;
-        uint8_t fdBuf[0x60];
-        if (RCRead(mFdesc, fdBuf, sizeof(fdBuf))) {
-            for (uint32_t off = 0x30; off <= 0x58; off += 8) {
-                uint64_t vn = 0;
-                if (!RCSnapPointer(fdBuf, sizeof(fdBuf), off, bits, &vn))
-                    continue;
-                if (RCVnodeNameEquals(vn, mVn, bits, "usr")) {
-                    ++cdMatches;
-                    mCd = off;
-                }
-            }
-        }
-    }
-    if (cdChanged) chdir(cwd);
-    if (!cdChanged || cdMatches != 1) RCF_FAIL("fd_cdir unique match failed");
-
-    // v_data via exact APFS fsnode identity fields against fstat.
-    uint32_t vdMatches = 0, mVData = 0;
-    for (uint32_t d = 0xc8; d <= 0xf0; d += 8) {
-        uint64_t fs = 0;
-        if (!RCReadPointer(mVnode + d, bits, &fs)) continue;
-        uint8_t fsBuf[0x8c];
-        if (!RCRead(fs, fsBuf, sizeof(fsBuf))) continue;
-        uint64_t ino = 0;
-        uint32_t uid = 0, gid = 0;
-        uint16_t mode = 0;
-        memcpy(&ino, fsBuf + 0x08, sizeof(ino));
-        memcpy(&uid, fsBuf + 0x80, sizeof(uid));
-        memcpy(&gid, fsBuf + 0x84, sizeof(gid));
-        memcpy(&mode, fsBuf + 0x88, sizeof(mode));
-        if (ino == (uint64_t)st.st_ino &&
-            uid == (uint32_t)st.st_uid &&
-            gid == (uint32_t)st.st_gid &&
-            mode == (uint16_t)st.st_mode) {
-            ++vdMatches;
-            mVData = d;
-        }
-    }
-    if (vdMatches != 1) RCF_FAIL("v_data fsnode stat match failed");
-
-    // p_textvp on both self and pid 1.
-    uint32_t textMatches = 0, mTextVp = 0;
-    uint64_t mLTextVnode = 0;
-    for (uint32_t off = 0x500; off <= 0x5c0; off += 8) {
-        uint64_t vpSelf = 0, vpL = 0;
-        if (!RCSnapPointer(selfBuf, sizeof(selfBuf), off, bits, &vpSelf) ||
-            !RCSnapPointer(lBuf, sizeof(lBuf), off, bits, &vpL)) continue;
-        if (!RCVnodeNameEquals(vpSelf, mVn, bits, execName.UTF8String))
-            continue;
-        if (!RCVnodeNameEquals(vpL, mVn, bits, "launchd")) continue;
-        ++textMatches;
-        mTextVp = off;
-        mLTextVnode = vpL;
-    }
-    if (textMatches != 1) RCF_FAIL("p_textvp unique match failed");
-
-    // v_parent via launchd's parent directory ("sbin").
-    uint32_t vpMatches = 0, mVParent = 0;
-    for (uint32_t pOff = 0xa0; pOff <= 0xe0; pOff += 8) {
-        uint64_t pv = 0;
-        if (!RCReadPointer(mLTextVnode + pOff, bits, &pv)) continue;
-        if (RCVnodeNameEquals(pv, mVn, bits, "sbin")) {
-            ++vpMatches;
-            mVParent = pOff;
-        }
-    }
-    if (vpMatches != 1) RCF_FAIL("v_parent unique match failed");
-
-    // ucred cr_label on self and launchd.
-    uint64_t roSelf = 0, ucredSelf = 0, roL = 0, ucredL = 0;
-    if (!RCReadPointer(layout->self_proc + layout->proc_ro, bits, &roSelf) ||
-        !RCReadPointer(roSelf + 0x30, bits, &ucredSelf) ||
-        !RCReadPointer(lproc + layout->proc_ro, bits, &roL) ||
-        !RCReadPointer(roL + 0x30, bits, &ucredL)) RCF_FAIL("ucred chain read failed");
-    uint8_t uSelf[0xa0], uL[0xa0];
-    if (!RCRead(ucredSelf, uSelf, sizeof(uSelf)) ||
-        !RCRead(ucredL, uL, sizeof(uL))) RCF_FAIL("ucred block read failed");
-    uint32_t labelMatches = 0, mCrLabel = 0;
-    for (uint32_t off = 0x58; off <= 0x98; off += 8) {
-        uint64_t l1 = 0, l2 = 0;
-        if (!RCSnapPointer(uSelf, sizeof(uSelf), off, bits, &l1) ||
-            !RCSnapPointer(uL, sizeof(uL), off, bits, &l2)) continue;
-        uint64_t amfi1 = 0, amfi2 = 0;
-        if (!RCReadPointer(l1 + 0x08, bits, &amfi1) ||
-            !RCReadPointer(l2 + 0x08, bits, &amfi2)) continue;
-        uint64_t sbRaw1 = 0, sbRaw2 = 0;
-        if (!RCRead(l1 + 0x10, &sbRaw1, sizeof(sbRaw1)) ||
-            !RCRead(l2 + 0x10, &sbRaw2, sizeof(sbRaw2))) continue;
-        uint64_t sb1 = RCPointerForAccess(sbRaw1, bits);
-        uint64_t sb2 = RCPointerForAccess(sbRaw2, bits);
-        if ((sbRaw1 != 0 && !RCKernelPointer(sb1, bits)) ||
-            (sbRaw2 != 0 && !RCKernelPointer(sb2, bits))) continue;
-        ++labelMatches;
-        mCrLabel = off;
-    }
-    if (labelMatches != 1) RCF_FAIL("cr_label unique match failed");
-
-    // p_flag / p_stat via libproc pbi_status ground truths.
-    struct { uint32_t flags; uint32_t status; uint8_t rest[256]; } bi;
-    memset(&bi, 0, sizeof(bi));
-    if (proc_pidinfo(getpid(), 3, 0, &bi, (int)sizeof(bi)) < 8) RCF_FAIL("p_flag self pbi_status unavailable");
-    uint32_t extraStatus[8];
-    uint64_t extraKprocs[8] = {0};
-    size_t realExtra = 0;
-    pid_t pids[128];
-    int pbytes = proc_listpids(RCProcAllPIDs, 0, pids, (int)sizeof(pids));
-    if (pbytes > 0) {
-        size_t pcount = (size_t)pbytes / sizeof(pid_t);
-        for (size_t i = 0; i < pcount && realExtra < 8; ++i) {
-            pid_t p = pids[i];
-            if (p <= 1 || p == getpid()) continue;
-            struct { uint32_t flags; uint32_t status; uint8_t rest[256]; } ebi;
-            memset(&ebi, 0, sizeof(ebi));
-            if (proc_pidinfo(p, 3, 0, &ebi, (int)sizeof(ebi)) < 8) continue;
-            uint64_t kp = 0;
-            if (!RCResolveProc(layout, p, &kp, NULL)) continue;
-            extraKprocs[realExtra] = kp;
-            extraStatus[realExtra] = ebi.status & 0xff;
-            ++realExtra;
-        }
-    }
-    uint32_t flagMatches = 0, mFlag = 0;
-    for (uint32_t off = 0x420; off <= 0x4a0; off += 4) {
-        uint32_t flagSelf = 0;
-        uint8_t stSelf = 0, stL = 0;
-        memcpy(&flagSelf, selfBuf + off, sizeof(flagSelf));
-        stSelf = selfBuf[off + 4];
-        stL = lBuf[off + 4];
-        if (!flagSelf || stSelf != (bi.status & 0xff) ||
-            stL < 1 || stL > 3) continue;
-        BOOL allExtra = YES;
-        for (size_t r = 0; r < realExtra; ++r) {
-            uint8_t rb = 0;
-            if (!RCRead(extraKprocs[r] + off + 4, &rb, sizeof(rb)) ||
-                rb != (uint8_t)extraStatus[r]) {
-                allExtra = NO;
-                break;
-            }
-        }
-        if (!allExtra) continue;
-        ++flagMatches;
-        mFlag = off;
-    }
-    if (flagMatches != 1) RCF_FAIL("p_flag unique match failed");
-
-    layout->proc_p_fd = mFd;
-    layout->proc_p_flag = mFlag;
-    layout->proc_p_textvp = mTextVp;
-    layout->ucred_cr_label = mCrLabel;
-    layout->fd_ofiles = mOf;
-    layout->fd_cdir = mCd;
-    layout->fp_glob = mFp;
-    layout->fg_data = mFg;
-    layout->vnode_v_name = mVn;
-    layout->vnode_v_data = mVData;
-    layout->vnode_v_parent = mVParent;
-    layout->fileOffsetsReady = 1;
-    gRCFileProofFail = NULL;
-
-done:
-    close(fd);
-    unlink(path);
-    return layout->fileOffsetsReady != 0;
-}
+// The former candidate-pointer file/vnode/sandbox proof lived here. It
+// dereferenced every candidate pointer it found, so one stale offset produced a
+// fatal kernel tag-check or data abort before the read could fail gracefully.
+// RCDemoResolveTarget now leaves fileOffsetsReady clear and offsets.m keeps the
+// vetted iOS 27 defaults. Any replacement proof must only inspect offsets or
+// objects already proven by the structural resolver, never probe candidates.
 
 static BOOL RCDyldSharedCacheSlide(uint32_t *slide)
 {
@@ -803,20 +523,64 @@ static BOOL RCResolveSharedCacheSlide(RCDemoLayout *layout, NSString **error)
     if (!RCDyldSharedCacheSlide(&liveSlide) || liveSlide == 0) {
         return RCFail(error, @"could not read the live shared-cache slide");
     }
+    // The task pointer carries the MTE tag of its allocation. A read that
+    // crosses into the next page uses the old tag and the kernel panics with
+    // a tag-check fault before RCRead can return an error. Never request bytes
+    // beyond the page containing self_task.
+    const size_t pageSize = (size_t)getpagesize();
+    const size_t pageRemaining = pageSize -
+        ((size_t)layout->self_task & (pageSize - 1));
+    enum { RCSlideScanStart = 0x480, RCSlideScanEnd = 0x880 };
+    uint32_t scanEnd = RCSlideScanEnd;
+    if (RCKernelUsesMTE() && (uint64_t)scanEnd + sizeof(uint32_t) > pageRemaining) {
+        if (pageRemaining < sizeof(uint32_t)) {
+            return RCFail(error, @"live task slide field is not in the task page");
+        }
+        scanEnd = (uint32_t)pageRemaining - (uint32_t)sizeof(uint32_t);
+        if (scanEnd < RCSlideScanStart) {
+            return RCFail(error, @"live task slide page has no scannable window");
+        }
+    }
+    const KRWDuoRemoteCallOffsets *staticRow =
+        KRWDuoRemoteCallOffsetsForCurrentTarget();
+    const uint32_t staticSlide = staticRow ?
+        staticRow->task_shared_region_slide : 0;
+    const BOOL forceLive = KRWDuoRemoteCallForceLiveOffsetsEnabled();
+    // A listed build already records where this build keeps the field. With
+    // Force Dynamic Offsets off, use that vetted location directly. This is
+    // the Beta 11 behavior and avoids both a wide scan and an MTE-crossing
+    // read. On a listed build in force-live mode, confirm the same location
+    // against the live slide when it is safely inside the task page, then
+    // fall back to the bounded scan if the table location is stale.
+    if (staticSlide && layout->target == RCDemoTargetDuo && !forceLive) {
+        layout->task_shared_region_slide = staticSlide;
+        return YES;
+    }
+    if (staticSlide && layout->target == RCDemoTargetDuo &&
+        (uint64_t)staticSlide + sizeof(uint32_t) <= pageRemaining) {
+        uint32_t value = 0;
+        if (RCRead(layout->self_task + staticSlide, &value, sizeof(value)) &&
+            value == liveSlide) {
+            layout->task_shared_region_slide = staticSlide;
+            return YES;
+        }
+    }
     size_t matches = 0;
     uint32_t selected = 0;
-    // On static-less targets Effective() is the only source Duo uses for
-    // task_shared_region_slide (RCDiscoverA13TaskSharedSlideOffset only runs
-    // on two static targets). The field can sit outside 0x620..0x660 (real
-    // static rows span 0x494..0x840). Scan 0x480..0x880 in one block read,
-    // falling back to per-word reads if the block spans a page boundary.
-    // Unique match still required.
-    enum { RCSlideScanStart = 0x480, RCSlideScanEnd = 0x880 };
-    uint8_t slideWindow[0x400] = {0};
+    // On static-less targets (or a stale listed hint) scan only the part of
+    // 0x480..0x880 that lies in self_task's page. The field can sit outside
+    // the old 0x620..0x660 window (real rows span 0x494..0x840), and some of
+    // those offsets are beyond the first page on MTE kernels. Those targets
+    // must fail closed rather than issue a tag-checking read into another page.
+    // The whole block is now page-bounded, so one read is safe.
+    uint8_t slideWindow[RCSlideScanEnd - RCSlideScanStart + sizeof(uint32_t)] = {0};
+    const size_t windowSize = (size_t)scanEnd - RCSlideScanStart +
+        sizeof(uint32_t);
     if (RCRead(layout->self_task + RCSlideScanStart, slideWindow,
-               sizeof(slideWindow))) {
+               windowSize)) {
         for (uint32_t offset = RCSlideScanStart; offset <= RCSlideScanEnd;
              offset += 4) {
+            if (offset > scanEnd) break;
             uint32_t value = 0;
             memcpy(&value, slideWindow + (offset - RCSlideScanStart),
                    sizeof(value));
@@ -828,6 +592,7 @@ static BOOL RCResolveSharedCacheSlide(RCDemoLayout *layout, NSString **error)
     } else {
         for (uint32_t offset = RCSlideScanStart; offset <= RCSlideScanEnd;
              offset += 4) {
+            if (offset > scanEnd) break;
             uint32_t value = 0;
             if (RCRead(layout->self_task + offset, &value, sizeof(value)) &&
                 value == liveSlide) {
@@ -1233,28 +998,22 @@ BOOL RCDemoResolveTarget(NSString **error)
         !KRWDuoRemoteCallTargetIsA13(KRWDuoRemoteCallCurrentTarget())) {
         (void)RCResolveSharedCacheSlide(&layout, NULL);
     }
-    // Non-fatal file/vnode/sandbox proof pass: RemoteCall Effective() does
-    // not depend on these fields, and offsets.m only applies them when
-    // fileOffsetsReady != 0. Cache by kernel base so repeated session starts
-    // in the same boot do not repeat the proof reads.
-    {
-        static RCDemoLayout cachedFileProof;
-        static uint64_t cachedFileProofBase;
-        if (cachedFileProofBase == info.kernelBase &&
-            cachedFileProof.fileOffsetsReady) {
-            memcpy(&layout.fileOffsetsReady, &cachedFileProof.fileOffsetsReady,
-                   sizeof(RCDemoLayout) -
-                   offsetof(RCDemoLayout, fileOffsetsReady));
-        } else if (RCResolveFileOffsets(&layout)) {
-            cachedFileProof = layout;
-            cachedFileProofBase = info.kernelBase;
-        }
-    }
+    // The old file/vnode/sandbox proof tried candidate offsets by dereferencing
+    // them directly. A wrong candidate is a fatal kernel tag-check or data
+    // abort, not a recoverable read error, so it must never run on device.
+    // Leave fileOffsetsReady clear; offsets.m then keeps its vetted iOS 27
+    // defaults. RemoteCall Effective() does not depend on these fields.
+    layout.fileOffsetsReady = 0;
     gLayout = layout;
     gLayoutReady = YES;
-    // Compute supplemental proofs on listed targets too (read-only) so the
-    // shadow comparison and Force Dynamic Offsets mode can run everywhere.
-    RCComputeDynamicSupplemental(&gLayout);
+    // Only unlisted targets and Force Dynamic Offsets need the supplemental
+    // probes (allproc, user_state, control_port, PAC keys). They also inspect
+    // candidate fields, so a listed build with the switch off must stay on the
+    // vetted static row, exactly as Beta 11 did.
+    if (KRWDuoRemoteCallOffsetsForCurrentTarget() == NULL ||
+        KRWDuoRemoteCallForceLiveOffsetsEnabled()) {
+        RCComputeDynamicSupplemental(&gLayout);
+    }
     return YES;
 }
 
@@ -1556,6 +1315,11 @@ NSString *KRWDuoRemoteCallLiveOffsetReport(void)
             base != NULL];
         return r;
     }
+    if (base && !KRWDuoRemoteCallForceLiveOffsetsEnabled()) {
+        [r appendString:@"Force Dynamic Offsets is off; the static RemoteCall row "
+            "is active. Live shadow comparison skipped (no live-only probes).\n"];
+        return r;
+    }
 
     NSString *resolveError = nil;
     if (!RCDemoResolveTarget(&resolveError)) {
@@ -1675,8 +1439,8 @@ NSString *KRWDuoRemoteCallLiveOffsetReport(void)
     [r appendFormat:@"live kstackptr=0x%x file_offsets_proven=%d\n",
         live.thread_machine_kstackptr, layout->fileOffsetsReady ? 1 : 0];
     if (!layout->fileOffsetsReady) {
-        [r appendFormat:@"file proof not ready: %s\n",
-            gRCFileProofFail ? gRCFileProofFail : "not yet proven"];
+        [r appendString:@"file/vnode live proof disabled (candidate-pointer "
+            "probing removed); offsets.m keeps its vetted iOS 27 defaults.\n"];
     }
     if (layout->fileOffsetsReady) {
         [r appendFormat:@"proven file/vnode/label: p_fd=0x%x p_flag=0x%x "

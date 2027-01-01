@@ -111,9 +111,20 @@ static uint8_t *simPtr(uint64_t addr) {
 }
 
 static long gResolveReads = 0;
+static long gCrossPageReads = 0;
+static int gForbidPageCross = 0;
 int krw_kreadbuf(uint64_t kaddr, void *output, size_t size) {
     ++gResolveReads;
     if (size == 0) return KRWStatusOK;
+    if (gForbidPageCross) {
+        size_t page = (size_t)getpagesize();
+        if (((size_t)kaddr & (page - 1)) + size > page) {
+            ++gCrossPageReads;
+            fprintf(stderr, "cross-page read: addr=%#llx size=%zu\n",
+                    (unsigned long long)kaddr, size);
+            return 1;
+        }
+    }
     uint8_t *p0 = simPtr(kaddr), *plast = simPtr(kaddr + size - 1);
     if (!p0 || !plast || plast < p0) return 1;
     memcpy(output, p0, size);
@@ -149,8 +160,9 @@ static uint32_t gOffPfd = 0xd0, gOffFlag = 0x454, gOffTextvp = 0x548, gOffLabel 
 static uint32_t gOffKstack = 0x150, gOffOfiles = 0x28, gOffCdir = 0x48;
 static uint32_t gOffFpGlob = 0x10, gOffFgData = 0x38, gOffVName = 0xb8;
 static uint32_t gOffVData = 0xe0, gOffVParent = 0xc0;
+static uint32_t gSelfTaskOffset = 0x900;
 static int gAmbigFile = 0, gAmbigKstack = 0, gSparseKstack = 0,
-    gWeakKstack = 0;
+    gWeakKstack = 0, gNoKstackFrames = 0;
 static uint64_t gHeapAllocOff = 0x400000;
 static uint64_t allocObj(void) { uint64_t a = simHeapBase + gHeapAllocOff; gHeapAllocOff += 0x2000; return a; }
 
@@ -299,7 +311,7 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
         uint64_t p = heap + (uint64_t)i * 0x10000ULL;
         procAddr[i] = p;
         w64(p + 0x18, p + 0x2000ULL);
-        w64(p + 0x2000ULL + 0x8, p + 0x900ULL);
+        w64(p + 0x2000ULL + 0x8, p + gSelfTaskOffset);
         w32(p + 0x60, (uint32_t)(getpid() + i + 100));
     }
     for (int i = 0; i < 6; ++i) {
@@ -320,7 +332,8 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
     w32(extraProc + 0x60, 4242);
 
     uint64_t tableVA = simBase + 0x1908000ULL;
-    uint64_t desc = (tableVA & ((1ULL << 42) - 1)) | (61ULL << 48); // mask = 7
+    uint64_t desc = (tableVA & ((1ULL << 42) - 1)) |
+        (tableVA & 0x0f00000000000000ULL) | (61ULL << 48); // mask = 7
     w64(simBase + 0x1801000ULL, desc);
     add_pid_hash(tableVA, selfProc, (uint32_t)getpid());
     add_pid_hash(tableVA, lproc, 1);
@@ -328,7 +341,7 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
 
     memcpy(simPtr(selfProc + 0x56d), "DynTest", 8);
 
-    uint64_t selfTask = selfProc + 0x900ULL;
+    uint64_t selfTask = selfProc + gSelfTaskOffset;
     uint64_t th = selfProc + 0x4000ULL;
     w64(selfTask + 0x50, th);
     w64(th + t_tro - 8, selfTask + 0x50);
@@ -403,6 +416,7 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
         w64(ths[i] + chain + 8, i == 0 ? selfTask + 0x50 : ths[i-1]);
         uint64_t ks = allocObj();
         w64(ths[i] + gOffKstack, ks);
+        if (gNoKstackFrames) continue;
         if (gSparseKstack && i != 3) continue;
         w64(ks + 0x50, ks - 0x100);
         w64(ks + 0x58, simBase + 0x1000 + (uint64_t)i * 0x10);
@@ -465,9 +479,11 @@ int main(int argc, char **argv) {
         t_tro = 0x420; userStateOff = 0x110; ctrlPort = 0x458; ropOff = 0x1d0;
     }
 
-    if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0) {
+    if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0 ||
+        strcmp(mode, "listed-noframes") == 0) {
         gMachine = "iPhone17,2";
         gBuild = "24B115";
+        if (strcmp(mode, "listed-noframes") == 0) gNoKstackFrames = 1;
     }
 
     if (strcmp(mode, "file_alt") == 0) {
@@ -481,12 +497,20 @@ int main(int argc, char **argv) {
     if (strcmp(mode, "bad_kstack") == 0) gAmbigKstack = 1;
     if (strcmp(mode, "sparse_kstack") == 0) gSparseKstack = 1;
     if (strcmp(mode, "weak_kstack") == 0) gWeakKstack = 1;
+    if (strcmp(mode, "slide_page_edge") == 0) {
+        // Put the task 0x700 bytes before a page boundary. The old 0x400-byte
+        // scan at +0x480 crossed that boundary with the task pointer's MTE tag.
+        gSelfTaskOffset = 0x3900;
+        gForbidPageCross = 1;
+        gKernelUsesMTE = true;
+    }
 
     build_kernel(selfIndex, t_tro, userStateOff, ctrlPort, ropOff, badAP, dupU);
     if (strcmp(mode, "slide_618") == 0 || strcmp(mode, "slide_6a0") == 0 ||
         strcmp(mode, "slide_494") == 0) {
         // Move the live slide outside the old window or to a lower real value.
-        uint64_t st = simHeapBase + (uint64_t)selfIndex * 0x10000ULL + 0x900ULL;
+        uint64_t st = simHeapBase + (uint64_t)selfIndex * 0x10000ULL +
+            gSelfTaskOffset;
         uint32_t v = 0; memcpy(&v, simPtr(st + 0x640), 4);
         w32(st + 0x640, 0);
         uint32_t dst = strcmp(mode, "slide_618") == 0 ? 0x618 :
@@ -494,7 +518,8 @@ int main(int argc, char **argv) {
         w32(st + dst, v);
     }
 
-    if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0) {
+    if (strcmp(mode, "listed") == 0 || strcmp(mode, "listed-force") == 0 ||
+        strcmp(mode, "listed-noframes") == 0) {
         failures += check(KRWDuoRemoteCallOffsetsForCurrentTarget() != NULL, "expected static row for iPhone17,2/24B115");
         BOOL forceExpected = strcmp(mode, "listed-force") == 0;
         failures += check(KRWDuoRemoteCallForceLiveOffsetsEnabled() == forceExpected, "force-live flag state");
@@ -502,6 +527,11 @@ int main(int argc, char **argv) {
         failures += check(RCDemoResolveTarget(&err2), "listed RCDemoResolveTarget succeeds");
         const KRWDuoRemoteCallOffsets *ef = KRWDuoRemoteCallOffsetsEffective();
         failures += check(ef != NULL, "listed Effective non-NULL");
+        if (strcmp(mode, "listed-noframes") == 0) {
+            const RCDemoLayout *rl = RCDemoCurrentLayout();
+            failures += check(rl && rl->thread_machine_kstackptr == 0x150,
+                              "force-off uses vetted static kstackptr without live frames");
+        }
         if (ef) {
             if (forceExpected) {
                 failures += check(ef->thread_control_port == 0x458 && ef->thread_machine_user_state == 0x110,
@@ -513,8 +543,15 @@ int main(int argc, char **argv) {
             }
         }
         NSString *rep = KRWDuoRemoteCallLiveOffsetReport();
-        failures += check([rep containsString:@"SUMMARY:"] &&
-                          [rep containsString:@"platform_task_policy (info):"], "report has summary and policy note");
+        if (forceExpected) {
+            failures += check([rep containsString:@"SUMMARY:"] &&
+                              [rep containsString:@"platform_task_policy (info):"],
+                              "force-live report has summary and policy note");
+        } else {
+            failures += check([rep containsString:@"static RemoteCall row is active"] &&
+                              [rep containsString:@"Live shadow comparison skipped"],
+                              "force-off report stays on the static row");
+        }
         if (failures) { printf("%s: %d checks FAILED\n%s\n", mode, failures, rep.UTF8String); return 1; }
         printf("%s: listed live/force checks passed\n", mode);
         return failures ? 1 : 0;
@@ -528,6 +565,8 @@ int main(int argc, char **argv) {
     gResolveReads = 0;
     BOOL ok = RCDemoResolveTarget(&err);
     if (!ok) printf("resolve error: %s\n", err.UTF8String ?: "?");
+    failures += check(gCrossPageReads == 0,
+                      "task reads stay inside one MTE page");
     int badKstack = strcmp(mode, "bad_kstack") == 0;
     failures += check(ok != badKstack, badKstack ? "ambiguous kstack must fail resolve" : "RCDemoResolveTarget base layout should succeed");
     const KRWDuoRemoteCallOffsets *e = KRWDuoRemoteCallOffsetsEffective();
@@ -557,26 +596,16 @@ int main(int argc, char **argv) {
                 failures += check(e->task_shared_region_slide == 0x6a0, "slide offset 0x6a0 resolved live");
             if (strcmp(mode, "slide_494") == 0)
                 failures += check(e->task_shared_region_slide == 0x494, "slide offset 0x494 resolved live");
-            failures += check(e->proc_task == 0x900, "proc_task delta");
+            failures += check(e->proc_task == gSelfTaskOffset, "proc_task delta");
             failures += check(e->ipc_port_kobject == 0x50 && e->ipc_space_table == 0x48, "ipc constants");
             failures += check(KRWDuoRemoteCallOffsetsEffective() == e, "stable cached pointer");
             failures += check(e->thread_machine_kstackptr == gOffKstack, "live kstackptr proven");
             const RCDemoLayout *rl = RCDemoCurrentLayout();
-            if (!rl || rl->fileOffsetsReady != (gAmbigFile ? 0u : 1u))
+            if (!rl || rl->fileOffsetsReady != 0u)
                 printf("file proof report:\n%s\n", KRWDuoRemoteCallLiveOffsetReport().UTF8String);
-            failures += check(rl != NULL && rl->fileOffsetsReady == (gAmbigFile ? 0u : 1u),
-                              "fileOffsetsReady matches proof/ambiguity expectation");
-            if (rl && rl->fileOffsetsReady) {
-                failures += check(rl->proc_p_fd == gOffPfd && rl->proc_p_flag == gOffFlag &&
-                                  rl->proc_p_textvp == gOffTextvp && rl->ucred_cr_label == gOffLabel,
-                                  "proven p_fd/p_flag/p_textvp/cr_label match fixture");
-                failures += check(rl->fd_ofiles == gOffOfiles && rl->fd_cdir == gOffCdir &&
-                                  rl->fp_glob == gOffFpGlob && rl->fg_data == gOffFgData &&
-                                  rl->vnode_v_name == gOffVName && rl->vnode_v_data == gOffVData &&
-                                  rl->vnode_v_parent == gOffVParent,
-                                  "proven filedesc/vnode offsets match fixture");
-            }
-            // Snapshot-batched resolve budget including kstack and file proofs.
+            failures += check(rl != NULL && rl->fileOffsetsReady == 0u,
+                              "candidate-pointer file proof stays disabled");
+            // Structural/kstack resolve read budget.
             printf("%s: resolve kreadbuf calls = %ld\n", mode, gResolveReads);
             failures += check(gResolveReads <= 900, "resolve read budget (<= 900 kreadbuf calls)");
         }
@@ -615,7 +644,8 @@ class DynamicTweaksTests(unittest.TestCase):
         for name in ("m5", "m1", "variant", "firstnode", "bad_userstate",
                      "bad_allproc", "mirror_userstate", "mirror_userstate39",
                      "slide_618", "slide_6a0", "file_alt", "file_ambig",
-                     "extra_refs", "slide_494", "bad_kstack"):
+                     "extra_refs", "slide_494", "slide_page_edge",
+                     "bad_kstack"):
             self.run_scenario(name)
 
     def test_kstack_ptr_single_blocked_frame_and_lookalike(self):
@@ -630,6 +660,7 @@ class DynamicTweaksTests(unittest.TestCase):
 
     def test_listed_and_force_live_offsets_and_report(self):
         self.run_scenario("listed")
+        self.run_scenario("listed-noframes")
         # NSArgumentDomain argument: never touches on-disk preferences.
         self.run_scenario("listed-force", ["-CyanideTerminusForceDynamicOffsets", "YES"])
 
@@ -649,7 +680,16 @@ class DynamicTweaksTests(unittest.TestCase):
         self.assertIn("void terminus_backend_set_force_dynamic_offsets(bool enabled)", backend)
         self.assertIn("RCDemoCurrentTarget() == RCDemoTargetLegacy", backend)
         self.assertIn("TerminusCaptureLiveOffsetReport();", backend)
+        capture_start = backend.index("static void TerminusCaptureLiveOffsetReport")
+        capture_end = backend.index("\n}\n", capture_start)
+        capture = backend[capture_start:capture_end]
+        self.assertIn("terminus_backend_force_dynamic_offsets()", capture)
         self.assertIn('@"CyanideTerminusForceDynamicOffsets"', backend)
+        layout = (KRW / "rc_layout.m").read_text()
+        self.assertNotIn("RCResolveFileOffsets", layout)
+        self.assertIn("layout.fileOffsetsReady = 0;", layout)
+        self.assertIn("KRWDuoRemoteCallOffsetsForCurrentTarget() == NULL ||", layout)
+        self.assertIn("Live shadow comparison skipped", layout)
         offsets = (KEX / "offsets.m").read_text()
         self.assertIn("(KRWDuoRemoteCallOffsetsEffective() ?", offsets)
 

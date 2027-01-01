@@ -69,10 +69,12 @@ typedef struct {
     uint32_t ipc_entry_size;
     uint32_t ipc_port_kobject;
 
-    // File/vnode/sandbox offsets proven against live kernel objects
-    // (RCResolveFileOffsets). Consumed by offsets.m only when
-    // fileOffsetsReady != 0; every field is uniquely proven on this kernel
-    // against an independent ground truth before that flag is set.
+    // Reserved for a future safe file/vnode/sandbox proof. The old
+    // candidate-pointer proof was removed: a stale candidate caused a fatal
+    // kernel tag-check/data-abort instead of a recoverable read error. The flag
+    // therefore stays 0 and offsets.m keeps its vetted iOS 27 defaults. Any
+    // future proof must set the flag only after proving every field from
+    // objects already validated by the structural resolver.
     uint32_t fileOffsetsReady;
     uint32_t proc_p_fd;
     uint32_t proc_p_flag;
@@ -96,7 +98,9 @@ FOUNDATION_EXPORT BOOL RCDemoResolveTarget(
 FOUNDATION_EXPORT BOOL KRWDuoRemoteCallForceLiveOffsetsEnabled(void);
 // Read-only report comparing the live-only proven offsets with the static row
 // (or listing them when no static row exists). Safe to call any time; only
-// reads kernel memory when KRW is already active.
+// reads kernel memory when KRW is already active. On a listed target with
+// Force Dynamic Offsets off, it reports that the static row is active and
+// skips the live-only probes entirely.
 FOUNDATION_EXPORT NSString *KRWDuoRemoteCallLiveOffsetReport(void);
 FOUNDATION_EXPORT RCDemoTarget RCDemoCurrentTarget(void);
 FOUNDATION_EXPORT const RCDemoLayout * _Nullable RCDemoCurrentLayout(void);
