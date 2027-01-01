@@ -17,13 +17,18 @@ assert "restoreLayoutExtras || pagesMoved) &&\n                               !s
 def fn(sig):
     i = M.index("\n" + sig); return M[i:M.index("\n}\n", i) + 3]
 undo = fn("bool springboard_tweak_undo_in_session(DSTweak tweak)")
-assert "tweak == DSTweakTodayView && entries.count" in undo and "if (!ds_set_today_view_hidden(false)) return false;" in undo
+assert "tweak == DSTweakTodayView && entries.count" in undo and "if (!ds_set_today_view_hidden(false)) return false;\n        ds_update_dot_count();" in undo
 CODE = r"""
 #import <Foundation/Foundation.h>
 #include <assert.h>
 enum { DSTweakTodayView };
-enum { CLS = 1, IC, MGR, ROOT, PAGE };
 static int state, calls, marks; static bool old, none, stuck, lost;
+enum { CLS = 1, IC, MGR, ROOT, PAGE, VIEW };
+static int forced, counted;
+uint64_t ds_root_folder_view(void) { return VIEW; }
+bool ds_force_method_zero(const char *c, const char *s) {
+    assert(state == 1 && !strcmp(c, "SBRootFolderView") && !strcmp(s, "_countOfLeadingCustomViewsThatShouldNotBeIndicatedInPageControl"));
+    forced++; return true; }
 void log_user(const char *f, ...) {}
 void springboard_journal_begin(int t) {}
 void ds_journal_record(NSString *t, uint64_t a, uint64_t b, uint64_t c, int d, uint64_t e, uint64_t f) { if (!calls) marks++; }
@@ -36,12 +41,13 @@ uint64_t r_msg2_main(uint64_t o, const char *s, uint64_t a, uint64_t b, uint64_t
     if (!strcmp(s, "sharedInstance")) return IC;
     if (!strcmp(s, "iconManager")) return MGR;
     if (!strcmp(s, "rootFolderController")) return ROOT;
+    if (!strcmp(s, "_updatePageControlNumberOfPages")) { assert(o == VIEW && forced > counted); counted++; return 0; }
     assert(o == ROOT);
     if (!strcmp(s, "leadingCustomViewController")) return none ? 0 : PAGE;
     if (!strcmp(s, "isLeadingCustomViewPageHidden")) return state;
     assert(!strcmp(s, "setLeadingCustomViewPageHidden:") && a != state);
     calls++; if (!stuck) state = (int)a; return 0; }
-""" + "static bool g_ds_today_moved_pages = false;\n" + fn("bool springboard_tweak_today_view_moved_pages(void)") + fn("static bool ds_set_today_view_hidden(bool hidden)") + fn("bool springboard_tweak_disable_today_view_in_session(void)") + r"""
+""" + "static bool g_ds_today_moved_pages = false;\n" + fn("bool springboard_tweak_today_view_moved_pages(void)") + fn("static bool ds_set_today_view_hidden(bool hidden)") + fn("static void ds_update_dot_count(void)") + fn("static void ds_fix_dots_without_today_view(void)") + fn("bool springboard_tweak_disable_today_view_in_session(void)") + r"""
 #define on springboard_tweak_disable_today_view_in_session
 #define moved springboard_tweak_today_view_moved_pages
 int main(void) {
@@ -54,6 +60,7 @@ int main(void) {
     lost = true; assert(!on() && !calls); lost = false;
     none = true; assert(!on() && !calls && !moved());        // an overlay there, not a page
     assert(ds_set_today_view_hidden(false) && !calls);
+    assert(forced == 2 && counted == 2);                     // the dots: only after the page is gone
     puts("today view ok"); }
 """
 with tempfile.TemporaryDirectory() as tmp:

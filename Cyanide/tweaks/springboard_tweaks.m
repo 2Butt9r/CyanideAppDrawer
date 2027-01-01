@@ -1515,12 +1515,31 @@ static bool ds_set_today_view_hidden(bool hidden)
     return r_last_main_ok() && now == hidden;
 }
 
+static void ds_update_dot_count(void)
+{
+    uint64_t rootView = ds_root_folder_view();
+    if (rootView && r_responds_main(rootView, "_updatePageControlNumberOfPages"))
+        r_msg2_main(rootView, "_updatePageControlNumberOfPages", 0, 0, 0, 0);
+}
+
+// The Today View has no dot, so SpringBoard takes it off the page count for the
+// dots -- also when its page is hidden and not in that count anymore. Then there
+// is a dot too few, and the current one is a page off.
+static void ds_fix_dots_without_today_view(void)
+{
+    if (!ds_force_method_zero("SBRootFolderView", "_countOfLeadingCustomViewsThatShouldNotBeIndicatedInPageControl"))
+        printf("[DST:TODAY] the page dots can't be corrected on this iOS version\n");
+    ds_update_dot_count();
+}
+
 bool springboard_tweak_disable_today_view_in_session(void)
 {
     springboard_journal_begin(DSTweakTodayView);
     // Before the change, so an interrupted one can still be undone.
     ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
-    return ds_set_today_view_hidden(true);
+    if (!ds_set_today_view_hidden(true)) return false;
+    ds_fix_dots_without_today_view();
+    return true;
 }
 
 bool springboard_tweak_hide_new_app_dots_in_session(void)
@@ -2863,6 +2882,7 @@ bool springboard_tweak_undo_in_session(DSTweak tweak)
         if (restored > 0) ds_release_page_slider();
     } else if (tweak == DSTweakTodayView && entries.count) {
         if (!ds_set_today_view_hidden(false)) return false;
+        ds_update_dot_count();
     } else if (tweak == DSTweakAppLibrary && restored > 0) {
         uint64_t clsIC = r_class("SBIconController");
         uint64_t ctrl = r_is_objc_ptr(clsIC) ? r_msg2(clsIC, "sharedInstance", 0, 0, 0, 0) : 0;
