@@ -1898,6 +1898,7 @@ static const char *kAppDrawerJS =
     "var adOpen = false;\n"
     "var adOffset = -1;          // sheet frame y; topInset open, height closed\n"
     "var adDragging = null;      // 'open' | 'close' | null\n"
+    "var adDragStartMs = 0;\n"
     "var adDragStartOffset = 0;\n"
     "var adDragEngaged = false;\n"
     "var adAnim = null;          // {x, v, target, lastMs}\n"
@@ -2149,7 +2150,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 28,\n"
+    "    v: 29,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2789,20 +2790,35 @@ static const char *kAppDrawerJS =
     "  adBreadcrumb('stock-open-pre', true);\n"
     "  var mgr = (typeof adIconManager !== 'undefined') ? adIconManager : null;\n"
     "  var lib = (typeof adLibraryVC !== 'undefined') ? adLibraryVC : null;\n"
+    "  // v29: evidence (iOS 17 SBIconController.h) -- stock present\n"
+    "  // path is presentLibraryForIconManager:windowScene:animated:\n"
+    "  // on SBIconController, scene from mainDisplayWindowScene.\n"
+    "  // v28 overscroll: canPresent=0, nothing happened. No block.\n"
     "  try {\n"
-    "    if (mgr && mgr.setCanPresentOverscrollLibraryForPageTransition) {\n"
+    "    var ctrl = (typeof adIconController !== 'undefined')\n"
+    "      ? adIconController : null;\n"
+    "    var scene = ctrl ? ctrl.mainDisplayWindowScene : null;\n"
+    "    if (ctrl && mgr && scene &&\n"
+    "        ctrl.presentLibraryForIconManagerWindowSceneAnimated) {\n"
+    "      ctrl.presentLibraryForIconManagerWindowSceneAnimated(\n"
+    "        mgr, scene, true);\n"
+    "      adStockStep = 'present-library';\n"
+    "    }\n"
+    "  } catch (e) { adStockStep = 'present-library-failed'; }\n"
+    "  try {\n"
+    "    if (adStockStep !== 'present-library' && mgr && mgr.setCanPresentOverscrollLibraryForPageTransition) {\n"
     "      mgr.setCanPresentOverscrollLibraryForPageTransition(true);\n"
     "      adStockStep = 'can-present';\n"
     "    }\n"
     "  } catch (e) { adStockStep = 'can-present-failed'; }\n"
     "  try {\n"
-    "    if (mgr && mgr.setMainDisplayLibraryViewVisibleLibraryViewTransitioning) {\n"
+    "    if (adStockStep !== 'present-library' && mgr && mgr.setMainDisplayLibraryViewVisibleLibraryViewTransitioning) {\n"
     "      mgr.setMainDisplayLibraryViewVisibleLibraryViewTransitioning(true, false);\n"
     "      adStockStep = 'visible';\n"
     "    }\n"
     "  } catch (e) { adStockStep = 'visible-failed'; }\n"
     "  try {\n"
-    "    if (mgr && mgr._updateOverscrollModalLibraryForScrollToPresented) {\n"
+    "    if (adStockStep !== 'present-library' && mgr && mgr._updateOverscrollModalLibraryForScrollToPresented) {\n"
     "      mgr._updateOverscrollModalLibraryForScrollToPresented(true);\n"
     "      adStockStep = 'overscroll-presented';\n"
     "    }\n"
@@ -2860,6 +2876,7 @@ static const char *kAppDrawerJS =
     "    // v20: already open -> bottom swipe up closes (switcher\n"
     "    // gesture path); closed -> swipe up triggers open animation.\n"
     "    adDragging = adOpen ? 'close-home' : 'open';\n"
+    "    adDragStartMs = Date.now();\n"
     "    adDragEngaged = false;\n"
     "    adDragStartOffset = adOpen ? adOpenOffset() : adHeight();\n"
     "    adAnim = null;\n"
@@ -2950,6 +2967,7 @@ static const char *kAppDrawerJS =
     "      return 'ignored-context';\n"
     "    }\n"
     "    adDragging = 'close';\n"
+    "    adDragStartMs = Date.now();\n"
     "    adDragEngaged = false;\n"
     "    adDragStartOffset = adOpenOffset();\n"
     "    adAnim = null;\n"
@@ -3128,6 +3146,27 @@ static const char *kAppDrawerJS =
     "    else adFinishClosed();\n"
     "    adSetDisplayLinkPaused(true);\n"
     "  }\n"
+    "  // v29 watchdog: UIKit does NOT call action for .failed\n"
+    "  // (Apple gesture state machine), so a drag whose recognizer\n"
+    "  // reset would stick mid-way (Butter v28 home swipe stuck).\n"
+    "  if (adDragging && Date.now() - adDragStartMs > 600) {\n"
+    "    var panState = -1;\n"
+    "    try {\n"
+    "      var panObj = (adDragging === 'close') ? adDrawerPan : adHomePan;\n"
+    "      if (panObj) panState = panObj.state;\n"
+    "    } catch (e) {}\n"
+    "    if (panState !== 1 && panState !== 2) {\n"
+    "      adBreadcrumb('watchdog-settle-' + adDragging, true);\n"
+    "      adDragging = null;\n"
+    "      adPendingOffset = null;\n"
+    "      adDragFromHeader = false;\n"
+    "      adDragFromBottom = false;\n"
+    "      adEndScrub();\n"
+    "      if (adOpen) adFinishOpen(); else adFinishClosed();\n"
+    "      adSetDisplayLinkPaused(true);\n"
+    "      adLastGesture = 'watchdog-settle';\n"
+    "    }\n"
+    "  }\n"
     "  adHandleCommand();\n"
     "  adStockTick();\n"
     "  adProcessPendingLaunch();\n"
@@ -3239,16 +3278,17 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t homeWindow,
                                uint64_t ccWindow, uint64_t coverWindow,
                                uint64_t switcherState, uint64_t workspace,
-                               uint64_t libraryVC, uint64_t iconManager)
+                               uint64_t libraryVC, uint64_t iconManager,
+                               uint64_t iconController)
 {
     bool ok = true;
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView28" },
-        { "UIButton", "CyanideADJSButton28" },
-        { "UIScrollView", "CyanideADJSScroll28" },
-        { "UILabel", "CyanideADJSLabel28" },
+        { "UIView", "CyanideADJSView29" },
+        { "UIButton", "CyanideADJSButton29" },
+        { "UIScrollView", "CyanideADJSScroll29" },
+        { "UILabel", "CyanideADJSLabel29" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -3349,7 +3389,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp28",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp29",
                                         appCls, kAppProps, 2,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -3469,7 +3509,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow28",
+                                        "CyanideADJSWindow29",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -3509,10 +3549,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // v11: context windows (switcher/home/cc/cover) hidden/alpha.
     {
         struct { uint64_t obj; const char *proto; } ctxWins[] = {
-            { switcherWindow, "CyanideADJSSwitcherWin28" },
-            { homeWindow, "CyanideADJSHomeWin28" },
-            { ccWindow, "CyanideADJSCCWin28" },
-            { coverWindow, "CyanideADJSCoverWin28" },
+            { switcherWindow, "CyanideADJSSwitcherWin29" },
+            { homeWindow, "CyanideADJSHomeWin29" },
+            { ccWindow, "CyanideADJSCCWin29" },
+            { coverWindow, "CyanideADJSCoverWin29" },
         };
         static const ADJSPropSpec kCtxProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -3586,7 +3626,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan28",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan29",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 4);
         } else {
@@ -3606,7 +3646,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(swipeCls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSwipe28",
+                                        "CyanideADJSSwipe29",
                                         swipeCls, kSwipeProps, 1,
                                         kSwipeMethods, 2);
         }
@@ -3619,7 +3659,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink28",
+                                        "CyanideADJSDisplayLink29",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -3649,7 +3689,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setBeginTime:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSLayer28",
+                                        "CyanideADJSLayer29",
                                         layerCls, kLayerProps, 3,
                                         kLayerMethods, 5);
         }
@@ -3671,7 +3711,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         uint64_t basicCls = r_class("CABasicAnimation");
         if (r_is_objc_ptr(basicCls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSBasicAnim28",
+                                        "CyanideADJSBasicAnim29",
                                         basicCls, kAnimProps, 5,
                                         kAnimMethods, 5);
         }
@@ -3697,7 +3737,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setInitialVelocity:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSpringAnim28",
+                                        "CyanideADJSSpringAnim29",
                                         springCls, kSpringProps, 7,
                                         kSpringMethods, 6);
         }
@@ -3711,7 +3751,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace28", cls,
+                                        "CyanideADJSWorkspace29", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3754,7 +3794,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSLibrary28", cls,
+                                        "CyanideADJSLibrary29", cls,
                                         kLibProps, 4, kLibMethods, 1);
         }
         uint64_t container = r_responds(libraryVC, "containerViewController")
@@ -3775,7 +3815,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             };
             if (r_is_objc_ptr(ccls)) {
                 (void)ad_export_js_protocol(jsExportProto,
-                                            "CyanideADJSLibSearch28", ccls,
+                                            "CyanideADJSLibSearch29", ccls,
                                             kSearchProps, 3,
                                             kSearchMethods, 4);
             }
@@ -3808,9 +3848,37 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSIconMgr28", cls,
+                                        "CyanideADJSIconMgr29", cls,
                                         kMgrProps, 2, kMgrMethods, 3);
         }
+    }
+    // v29: SBIconController present path (iOS 17 header).
+    if (r_is_objc_ptr(iconController)) {
+        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                    iconController, 0, 0, 0, 0, 0, 0, 0);
+        static const ADJSPropSpec kCtrlProps[] = {
+            { "mainDisplayWindowScene", "@", NULL, NULL },
+            { "overlayLibraryViewController", "@", NULL, NULL },
+            { "isMainDisplayLibraryViewVisible", "B", NULL, NULL },
+        };
+        static const ADJSMethodSpec kCtrlMethods[] = {
+            { "presentLibraryForIconManager:windowScene:animated:",
+              "v36@0:8@16@24B32" },
+            { "dismissLibraryForIconManager:windowScene:animated:",
+              "v36@0:8@16@24B32" },
+        };
+        if (r_is_objc_ptr(cls)) {
+            (void)ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSIconCtrl29", cls,
+                                        kCtrlProps, 3, kCtrlMethods, 2);
+        }
+        printf("[AD] icon controller present=%d scene=%d\n",
+               r_responds(iconController,
+                   "presentLibraryForIconManager:windowScene:animated:")
+                   ? 1 : 0,
+               r_responds(iconController, "mainDisplayWindowScene")
+                   ? 1 : 0);
+        fflush(stdout);
     }
     return ok;
 }
@@ -4164,7 +4232,8 @@ bool appdrawer_apply_in_session(void)
                             dimmingWindow, drawerWindow,
                             spotlightView, spotlightHostView,
                             switcherWindow, homeWindow, ccWindow,
-                            coverWindow, switcherState, workspace, libraryVC, iconManager)) {
+                            coverWindow, switcherState, workspace, libraryVC, iconManager,
+                            iconController)) {
         printf("[AD] JSExport installation incomplete\n");
     }
 
@@ -4228,6 +4297,7 @@ bool appdrawer_apply_in_session(void)
     ad_js_set_global(ctx, "adWorkspace", workspace);
     ad_js_set_global(ctx, "adLibraryVC", libraryVC);
     ad_js_set_global(ctx, "adIconManager", iconManager);
+    ad_js_set_global(ctx, "adIconController", iconController);
     // v19: tells JS the native background-thread launch is
     // armed, so it must not open synchronously itself.
     if (r_is_objc_ptr(workspace)) {
