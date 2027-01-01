@@ -4164,7 +4164,7 @@ bool appdrawer_apply_in_session(void)
                             dimmingWindow, drawerWindow,
                             spotlightView, spotlightHostView,
                             switcherWindow, homeWindow, ccWindow,
-                            coverWindow, switcherState, workspace)) {
+                            coverWindow, switcherState, workspace, libraryVC, iconManager)) {
         printf("[AD] JSExport installation incomplete\n");
     }
 
