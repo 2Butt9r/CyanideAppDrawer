@@ -5,6 +5,7 @@ RELEASE_NOTES_BETA_12.md.
 
 - Beta 12 is for iOS 27.0 to 27.2.1 only. A tweak run can still crash or restart your device, so back up anything important first.
 - Don't update to iOS 27.3 or newer. Apple patched Terminus in this version.
+- More devices: the iPad Air 11-inch (M3) on iOS 27.0 beta 4, and file tools on the iPhone 11 Pro, 11 Pro Max and SE (2020) with the 27.0 release candidate. Tweaks can also turn on for some iOS betas.
 - Cyanide's old Control Center buttons are gone. Turn on CC Toggles, run Cyanide once, then add the new buttons in Control Center.
 - CC Toggles switch Location Services, respring or reboot at once, without opening Cyanide.
 - Force 120 Hz asks for 120 Hz whenever something moves, in apps and, if you like, on the Home Screen.

@@ -44,16 +44,25 @@ The app shows this beta as version 2.0.14. Beta 11 was 2.0.13.
 - **Disable Today View:** the page dots show the right number of pages again ([#411](https://github.com/kolbicz/Cyanide-terminus/issues/411)). Not confirmed on a device yet.
 - **Locked App Previews** now finds your locked apps on iOS 27 ([#397](https://github.com/kolbicz/Cyanide-terminus/issues/397)). Not confirmed on a device yet.
 - **Tendies Wallpapers:** new wallpapers only appear after PosterBoard restarts. That is now a step of its own ([#299](https://github.com/kolbicz/Cyanide-terminus/issues/299)). Not confirmed on a device yet.
-- **A run that hangs at "Opening Duo SpringBoard session"** now says so in the log after three minutes, and what helps. The cause isn't fixed yet ([#399](https://github.com/kolbicz/Cyanide-terminus/issues/399)).
+- **iPhone 14 Pro and 14 Pro Max:** a run should no longer stop with "guard exception fields were not monotonic" when Cyanide connects to the Home Screen ([#28](https://github.com/kolbicz/Cyanide-terminus/issues/28), [#317](https://github.com/kolbicz/Cyanide-terminus/issues/317)). Not confirmed on a device yet. If it still happens, restart the iPhone and send us the log.
+- **iOS 27.0 beta 4 (`24A5390f`):** kernel access should work on more models, such as the iPhone 16 Pro ([#409](https://github.com/kolbicz/Cyanide-terminus/issues/409)) and the iPhone SE (3rd generation) ([#371](https://github.com/kolbicz/Cyanide-terminus/issues/371)). Not confirmed on a device yet.
+- **QuickLoader and repo scripts** no longer report success when a script tried something that iOS 27 doesn't allow ([#345](https://github.com/kolbicz/Cyanide-terminus/issues/345)).
+- **A second run that hangs at "Opening Duo SpringBoard session":** Cyanide now tries the connection again, and if it still doesn't get through, the run stops with an error instead of hanging. The log shows each step ([#399](https://github.com/kolbicz/Cyanide-terminus/issues/399)). Not confirmed on a device yet.
 
 ## Supported devices
 
-The same as in Beta 11. Both the model and the exact iOS build must match. The [support matrix](https://github.com/kolbicz/Cyanide-terminus/blob/main/SUPPORT-MATRIX.md) lists every device and build. Any combination not shown there as Supported or Experimental can't run tweaks. In Experimental mode, a run may fail or restart the device.
+New in this beta:
+
+- **iPad Air 11-inch, M3, Wi-Fi (`iPad15,3`) on 27.0 beta 4 (`24A5390f`)** is listed as Supported ([#425](https://github.com/kolbicz/Cyanide-terminus/pull/425)). Not confirmed on a device yet.
+- **iPhone 11 Pro, 11 Pro Max and SE (2020) on the 27.0 release candidate (`24A435`)** are no longer blocked. They get kernel access and the tools that change files; tweaks are off at first. Not confirmed on a device yet.
+- **iPhone 12 mini and iPad Pro 11-inch, M1 (`iPad13,4`), on 27.2.1:** tweaks worked there with test builds of this beta.
+- **iOS 27 betas and builds we don't list:** Cyanide can now work out what it needs on the device. Tweaks only turn on if its check during the run passes. This is new, so a run may stop early or restart the device.
+
+Both the model and the exact iOS build must match, except where Cyanide can work out the values itself. The [support matrix](https://github.com/kolbicz/Cyanide-terminus/blob/main/SUPPORT-MATRIX.md) lists every device and build. iPads with an A12, A12X or A12Z chip still don't work. In Experimental mode, a run may fail or restart the device.
 
 ## Known problems
 
-- **iPhone 13 on 27.2.1:** a second run without closing Cyanide can hang at "Opening Duo SpringBoard session" ([#399](https://github.com/kolbicz/Cyanide-terminus/issues/399)).
-- **iPhone 14 Pro and 14 Pro Max:** a run can stop when Cyanide connects to the Home Screen, with "guard exception fields were not monotonic" in the log ([#28](https://github.com/kolbicz/Cyanide-terminus/issues/28), [#317](https://github.com/kolbicz/Cyanide-terminus/issues/317)). Restart the iPhone and try again.
+- **iPhone 13 on 27.2.1:** a second run without closing Cyanide may still fail to connect to the Home Screen ([#399](https://github.com/kolbicz/Cyanide-terminus/issues/399)). Close Cyanide, open it again and run your tweaks once more. If it happens, please send us the log.
 - **iPad Pro 11-inch, M2, Wi-Fi (`iPad14,3`) on 27.0 (`24A437`):** Cyanide can restart the iPad when it tries to get kernel access ([#378](https://github.com/kolbicz/Cyanide-terminus/issues/378)). Please don't run it there for now.
 - **iPhone 11 on 27.2.1:** one user got kernel access with Beta 9, but no Home Screen tweak would start ([#372](https://github.com/kolbicz/Cyanide-terminus/issues/372)).
 - **iPhone 14 on 27.2.1:** App Switcher Grid leaves the App Switcher empty ([#123](https://github.com/kolbicz/Cyanide-terminus/issues/123)).
@@ -68,7 +77,7 @@ The same as in Beta 11. Both the model and the exact iOS build must match. The [
 
 ## Help us confirm this beta
 
-These need testing most: Clear Backgrounds, the Dock color, Landscape Lock, importing an icon layout, badges with a size of their own, CC Reboot, CarPlay without Siri in a car, the new Circle Icons and iPad Dock options, Locked App Previews, Tendies Wallpapers, and Cylinder and PlsDontCrack on the iPhone Duo. Reports from iPads in Experimental mode still help a lot; start there with a single tweak from SBCustomizer. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
+These need testing most: Clear Backgrounds, the Dock color, Landscape Lock, importing an icon layout, badges with a size of their own, CC Reboot, CarPlay without Siri in a car, the new Circle Icons and iPad Dock options, Locked App Previews, Tendies Wallpapers, and Cylinder and PlsDontCrack on the iPhone Duo. Reports from the newly supported devices, from iOS 27 betas and from iPads in Experimental mode still help a lot; start there with a single tweak from SBCustomizer. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
 
 ## Credits
 
@@ -76,6 +85,8 @@ Thank you to everyone who sent code or findings for this beta:
 
 - [ossieandco](https://github.com/ossieandco): PlsDontCrack and the Cylinder fixes for the iPhone Duo. Cylinder's approach and its SpringBoard side are also adapted from their Cylinder Live ([#407](https://github.com/kolbicz/Cyanide-terminus/pull/407)).
 - [elixss](https://github.com/elixss) and [SamZong233](https://github.com/SamZong233): the work Force 120 Hz is based on ([#239](https://github.com/kolbicz/Cyanide-terminus/pull/239), [#117](https://github.com/kolbicz/Cyanide-terminus/pull/117))
+- [OnyxAxisOwO](https://github.com/OnyxAxisOwO): support for the iPad Air 11-inch, M3 ([#425](https://github.com/kolbicz/Cyanide-terminus/pull/425))
+- [AshwinNarayanan2011](https://github.com/AshwinNarayanan2011): the work the iPhone 14 Pro fix is based on
 - [deltaII](https://github.com/deltaII), [AymenKcm1](https://github.com/AymenKcm1), [simba4](https://github.com/simba4), [z4chzzz](https://github.com/z4chzzz), [KilIswitch](https://github.com/KilIswitch), [susk0802-debug](https://github.com/susk0802-debug), [TEKHD](https://github.com/TEKHD) and [Xuu96](https://github.com/Xuu96): the reports and ideas behind the changes above
 
 Thank you also to everyone who tested Beta 11 and sent logs.
