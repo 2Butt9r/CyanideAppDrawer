@@ -433,8 +433,8 @@ static const NSInteger kSecFloatingDock     = SectionFloatingDock;
 
         Package *appDrawer = [[Package alloc] initWithIdentifier:@"com.butter.app-drawer"
                                            name:@"App Drawer"
-                               shortDescription:@"Android-style app drawer on pull-down"
-                                longDescription:@"Pull down on the Home Screen and get an Android-style app drawer instead of Spotlight: every app in 5 columns matching your home screen, sorted by last used, with long-press to pin favorites to the front.\n\nThe drawer engine lives in SpringBoard's memory, so Cyanide can close after Run. Nothing is written to system files; a respring restores stock Spotlight until the next run. Pinned apps and last-used order are remembered across resprings."
+                               shortDescription:@"Android-style app drawer from the Dock"
+                                longDescription:@"Swipe up from the Dock on the Home Screen to open an Android-style app drawer that follows your finger: every app in 5 columns matching your home screen, sorted by last used, with long-press to pin favorites to the front.\n\nThe drawer engine lives in SpringBoard's memory, so Cyanide can close after Run. Nothing is written to system files; a respring restores stock until the next run. Pinned apps and last-used order are remembered across resprings."
                                         version:@"1.0"
                                          author:@"Butter"
                                        category:@"SpringBoard"
@@ -443,7 +443,7 @@ static const NSInteger kSecFloatingDock     = SectionFloatingDock;
                                      enabledKey:kSettingsAppDrawerEnabled
                                           isNew:YES];
         appDrawer.settingsSection = kSecAppDrawer;
-        appDrawer.unstableWarning = @"Beta: custom drawer logic runs inside SpringBoard and may crash it or glitch pull-down search on unsupported builds. Respring restores stock; re-run after any respring.";
+        appDrawer.unstableWarning = @"Beta: custom drawer logic runs inside SpringBoard and may crash it on unsupported builds. Respring restores stock; re-run after any respring.";
 
         Package *circleIcons = [[Package alloc] initWithIdentifier:@"com.cyanide.circleicons"
                                            name:@"Circle Icons"

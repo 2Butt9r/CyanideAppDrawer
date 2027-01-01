@@ -2,7 +2,10 @@
 //  appdrawer.m
 //  Cyanide
 //
-//  App Drawer: Android-style app drawer replacing pull-down Spotlight.
+//  App Drawer: Android-style app drawer opened by swiping up from
+//  the Dock (v12; pull-down Spotlight triggering abandoned after
+//  v11 device evidence -- stock search showed first and the drawer
+//  popped up over switcher/apps).
 //
 //  Spec (Butter, 2026-12-31): 5 columns matching the home screen,
 //  default sort by last-used time (most recent first), pinned apps
@@ -78,10 +81,16 @@ static const char *kADCoverWinKey = "cyanideAppDrawerCoverWin";
 static const char *kADSwitcherStateKey = "cyanideAppDrawerSwitcherState";
 static const char *kADSpotViewKey = "cyanideAppDrawerSpotView";
 static const char *kADSpotHostKey = "cyanideAppDrawerSpotHost";
-// v6: drawer's own UIWindow level. 1900 is the axonlite standalone
-// overlay level (taps verified there), below alert level (2000) and
-// far above the dimming window (-1) / home window Spotlight covers.
-#define AD_WINDOW_LEVEL 1900.0
+static const char *kADPanKey = "cyanideAppDrawerPans";
+static const char *kADAnimTimerKey = "cyanideAppDrawerAnimTimer";
+static const char *kADAnimInvKey = "cyanideAppDrawerAnimInv";
+// v12: drawer window level 4 -- above home (-2) and dimming (-1),
+// below the switcher window (5), cover sheet (1050) and control
+// center (1080), so the system naturally covers the drawer in
+// switcher/CC/cover instead of the drawer (level 1900 in v6-v11)
+// popping up over them. Only ever shown from the Dock pan on the
+// home screen; tick gates hide it if context leaves home.
+#define AD_WINDOW_LEVEL 4.0
 
 static bool gADApplied = false;
 static uint64_t gADHostObject = 0;
@@ -1207,6 +1216,19 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
                         0, 0, 0);
             r_msg2_main(drawer, "addSubview:", blurView, 0, 0, 0);
             ad_release(blurView);
+            // v12: deepen the frost -- v11 blur let underlying
+            // content read through. Black tint over the blur,
+            // under the tiles.
+            uint64_t tint = ad_make_view("UIView",
+                                         (ADRect){0, 0, screenW, screenH});
+            if (r_is_objc_ptr(tint)) {
+                ad_set_background_white_alpha(tint, 0.0, 0.45);
+                r_msg2_main(tint, "setAutoresizingMask:", 0, 0, 0, 0);
+                r_msg2_main(tint, "setUserInteractionEnabled:", 0,
+                            0, 0, 0);
+                r_msg2_main(drawer, "addSubview:", tint, 0, 0, 0);
+                ad_release(tint);
+            }
             printf("[AD] drawer blur background installed\n");
         } else {
             ad_set_background_white_alpha(drawer, 0.08, 0.97);
@@ -1478,66 +1500,42 @@ static const char *kAppDrawerJS =
     "//\n"
     "// Runs inside SpringBoard in a JSContext installed by appdrawer.m at Run\n"
     "// time (FastLockX Lite pattern). Cyanide may close afterwards; this script\n"
-    "// is ticked by an NSTimer invocation kept alive with associated objects\n"
+    "// is ticked by NSTimer invocations kept alive with associated objects\n"
     "// until respring. It is NOT a QuickLoader script: there is no r_class /\n"
     "// r_msg bridge here, only the objects appdrawer.m exports via JSExport:\n"
     "//\n"
-    "//   adDrawer        UIView   drawer container (hidden toggled here)\n"
-    "//   adDrawerWindow  UIWindow drawer's own window (level 1900); hidden\n"
-    "//                            toggled with the drawer. May be undefined\n"
-    "//                            if window creation failed at install, in\n"
-    "//                            which case the drawer falls back to the\n"
-    "//                            home view (v5 hosting, covered by\n"
-    "//                            Spotlight -- see below).\n"
+    "//   adDrawer        UIView   drawer container (frame y = slide offset)\n"
+    "//   adDrawerWindow  UIWindow drawer's own window (level 4, below the\n"
+    "//                            switcher window at 5 so the system covers\n"
+    "//                            it naturally); may be undefined on failure\n"
     "//   adScroll        UIScrollView\n"
     "//   adTiles         NSArray of tile UIControls, index-aligned with adData\n"
     "//   adMarkers       NSArray of pin-marker UIViews, index-aligned\n"
-    "//   adSpotlightView UIView   SBHomeScreenSpotlightViewController's view\n"
-    "//   adSpotlightHostView UIView SBSpotlightPresentableViewController's view\n"
-    "//                            (may be undefined)\n"
-    "//   adDimmingWindow UIWindow HomeScreenDimming window (level -1); its\n"
-    "//                            hidden flag flips with pull-down search\n"
-    "//                            (probe-verified 2026-12-31). May be\n"
-    "//                            undefined if not found at install.\n"
-    "// The drawer lives in its own UIWindow at level 1900 (v6 fix).\n"
-    "// v2-v5 hosted it on SBHomeScreenViewController's view: v5 device\n"
-    "// evidence (2026-12-31 23:55) showed detection finally flipping\n"
-    "// (dimmingHidden:false, presented:true) while the screen still showed\n"
-    "// stock Spotlight -- Spotlight presents in a different window above\n"
-    "// the home view, so a shown drawer there stays covered. Level 1900\n"
-    "// is the axonlite standalone-overlay level (taps verified there),\n"
-    "// below alert level (2000). v6 toggled hidden via writable-property\n"
-    "// setters only and never made the window key; on device\n"
-    "// (2027-01-01 00:12) detection flipped and state claimed shown\n"
-    "// while drawer/window stayed hidden and stock Spotlight showed.\n"
-    "// v7 unhides via exported setHidden:/setAlpha: METHODS (the proven\n"
-    "// JSExport path), makes the window key on the show transition, and\n"
-    "// re-asserts the unhide every tick while presented. Dismissing\n"
-    "// Spotlight (dimming signal flips back) hides us again.\n"
-    "// v11 (Butter: replace the search UI itself, translucent frosted\n"
-    "// background like stock): hosting inside the spotlight VC's view\n"
-    "// was evaluated and rejected on device evidence -- v1 hosted\n"
-    "// there and pull-down showed nothing; v4 heartbeat (tick=880)\n"
-    "// proved content/host alpha stays 0 and out of window through\n"
-    "// pull-down, i.e. the presented search UI does not live in that\n"
-    "// view hierarchy on iOS 27. Closest equivalent: own window with\n"
-    "// a UIVisualEffectView material-dark blur (native, appdrawer.m),\n"
-    "// tick keeps the spotlight content/host views hidden while shown,\n"
-    "// fade-in on show, and context gates (switcher / foreground app /\n"
-    "// cover sheet / control center) hide the drawer. v10 front gate\n"
-    "// never fired: heartbeat front was always \"\" because\n"
-    "// bundleIdentifier was exported on SBApplication but JSExport\n"
-    "// inheritance is not assumed and the frontmost object's concrete\n"
-    "// class differs; v11 exports it on the concrete class too.\n"
-    "//   adSpotlightVC   SBSpotlightPresentableViewController (candidate\n"
-    "//                   presented-state properties, only existing ones exported)\n"
-    "//   adHomeVC        SBHomeScreenViewController (presentedViewController)\n"
+    "//   adHomePan       UIPanGestureRecognizer on SBHomeScreenWindow\n"
+    "//   adDrawerPan     UIPanGestureRecognizer on the drawer view\n"
+    "//   adHomeWindow    SBHomeScreenWindow (pan translation reference)\n"
+    "//   adSwitcherWindow / adControlCenterWindow / adCoverSheetWindow\n"
+    "//                   context windows for hide gates (scalar hidden/alpha)\n"
     "//   adDefaults      NSUserDefaults (SpringBoard's own domain)\n"
     "//   adApp           UIApplication (frontMostApp -> SBApplication)\n"
     "//   adCmd           UIView   command panel; .tag carries the command code\n"
     "//   adPending       UILabel  .text carries the pending bundle id\n"
     "//   adData          NSString JSON {apps:[{bid,name,recentRank}]}\n"
-    "//   adLayout        NSString JSON {cols,tileW,tileH,headerH,width}\n"
+    "//   adLayout        NSString JSON {cols,tileW,tileH,headerH,width,height}\n"
+    "//\n"
+    "// v12 direction change (Butter, 2027-01-01): pull-down Spotlight\n"
+    "// triggering is abandoned -- v11 showed stock search first and the\n"
+    "// drawer popping up over switcher/apps. The drawer now opens with a\n"
+    "// swipe up starting on the Dock, following the finger 1:1 with iOS\n"
+    "// rubber-band damping past the ends, snapping open/closed on release\n"
+    "// by distance + velocity (damped-spring animation). Swipe down on\n"
+    "// the open drawer (list at top) follows the finger back down.\n"
+    "// Gesture recognizers target NSInvocations that call adHomePanEvent /\n"
+    "// adDrawerPanEvent here on every movement event, so tracking is\n"
+    "// event-driven, not tick-polled. Pan translation/velocity/location\n"
+    "// are CGPoint struct returns via JSExport (officially supported\n"
+    "// conversion; v2/v3's crash suspect was convertRect:toView: with a\n"
+    "// CGRect arg+return, never a plain CGPoint return).\n"
     "//\n"
     "// Spec (Butter, 2026-12-31): 5 columns matching the home screen, default\n"
     "// sort by last-used time (most recent first), pinned apps fixed at the\n"
@@ -1573,23 +1571,19 @@ static const char *kAppDrawerJS =
     "var adLayoutCfg = { cols: 5, tileW: 72, tileH: 88, headerH: 56, width: 360, height: 780 };\n"
     "var adState = { pinned: [], lastUsed: {} };\n"
     "var adQuery = '';\n"
-    "var adWasPresented = false;\n"
-    "// v10: only show after the presented signal has been seen OFF at\n"
-    "// least once. v9 device evidence: dimming read presented:true at\n"
-    "// install and in-app, so the drawer showed immediately and its\n"
-    "// opaque window became a black layer over apps. A signal that\n"
-    "// never flips off can no longer trap the user; pull-down must\n"
-    "// produce a real off->on transition.\n"
-    "var adSeenNotPresented = false;\n"
-    "var adSuppressed = false;\n"
+    "var adOpen = false;\n"
+    "var adOffset = -1;          // drawer frame y; 0 open, height closed\n"
+    "var adDragging = null;      // 'open' | 'close' | null\n"
+    "var adDragStartOffset = 0;\n"
+    "var adDragEngaged = false;\n"
+    "var adAnim = null;          // {x, v, target, lastMs}\n"
+    "var adLastGesture = '';\n"
     "var adLastFrontBid = '';\n"
     "var adLastPinBid = '';\n"
     "var adLastPinMs = 0;\n"
     "var adDebugWritten = '';\n"
     "var adTickCount = 0;\n"
     "var adLastSignals = {};\n"
-    "var adBaselineCfg = {};\n"
-    "var adFadeAlpha = 1;\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
     "  try {\n"
@@ -1707,194 +1701,34 @@ static const char *kAppDrawerJS =
     "  } catch (e) {}\n"
     "}\n"
     "\n"
-    "// Spotlight-presented detection (v2 hosting fix, v4 crash fix, v5\n"
-    "// signal fix, v6 window fix): the drawer has its own window (v1 hosted it\n"
-    "// inside the spotlight content view and pull-down showed nothing).\n"
-    "// v4 device evidence (2026-12-31 23:12): tick alive (tick=880) but\n"
-    "// content/host alpha stayed 0 and out of window through pull-down --\n"
-    "// those views are simply the wrong detection target on iOS 27. The\n"
-    "// primary signal is now the HomeScreenDimming window (level -1),\n"
-    "// whose hidden flag the QuickLoader probes watched flip with\n"
-    "// pull-down search (probe v0/v2/v4). Detection accepts any of:\n"
-    "//   0. dimming window not hidden with alpha > 0.05 (primary),\n"
-    "//   1. candidate presented-state properties on the presentable VC,\n"
-    "//   2. homeVC.presentedViewController,\n"
-    "//   3. effective visibility of the spotlight content/host view: walk\n"
-    "//      the superview chain multiplying alpha; any hidden ancestor or\n"
-    "//      no window means not visible.\n"
-    "// v2/v3 also checked the view's bounds converted to window coordinates\n"
-    "// (convertRectToView) and the app window count. On device (2026-12-31\n"
-    "// 22:55, verbose log OFF) SpringBoard died during the init tick, after\n"
-    "// evaluateScript succeeded and before the tick timer was installed;\n"
-    "// the only new bridge surface exercised there was struct-returning\n"
-    "// JSExport (bounds getter / convertRect:toView:), which v1 never used\n"
-    "// (v1 only set struct properties). v4 removes every struct-returning\n"
-    "// export and the windows signal, keeping only scalar/id properties of\n"
-    "// the kinds v1 proved resident. Signals + a tick heartbeat are logged\n"
-    "// to defaults (AD_DEBUG_KEY) so the next Cyanide Run can report\n"
-    "// whether the tick is alive and which signal fired.\n"
-    "function adEffectiveVisibility(view) {\n"
-    "  var alpha = 1;\n"
-    "  var node = view;\n"
-    "  var depth = 0;\n"
-    "  while (node && depth < 16) {\n"
-    "    try {\n"
-    "      if (node.hidden) return { visible: false, alpha: 0, inWindow: false };\n"
-    "      var a = node.alpha;\n"
-    "      if (typeof a === 'number') alpha *= a;\n"
-    "    } catch (e) { break; }\n"
-    "    var parent = null;\n"
-    "    try { parent = node.superview; } catch (e) {}\n"
-    "    if (!parent) break;\n"
-    "    node = parent;\n"
-    "    depth++;\n"
-    "  }\n"
-    "  var inWindow = false;\n"
-    "  try { inWindow = !!view.window; } catch (e) {}\n"
-    "  return { visible: inWindow && alpha > 0.05, alpha: alpha,\n"
-    "           inWindow: inWindow };\n"
+    "// Heartbeat signals (scalar reads only): drawer state for the next\n"
+    "// Run's resident report. Written on change or every 40 ticks; never\n"
+    "// synchronize()d (v3 lesson: defaults write+sync 4x/s on the main\n"
+    "// thread dragged SpringBoard down).\n"
+    "function adWinHidden(obj) {\n"
+    "  if (typeof obj === 'undefined' || !obj) return null;\n"
+    "  try { return !!obj.hidden; } catch (e) { return null; }\n"
     "}\n"
     "\n"
-    "function adSpotlightPresented() {\n"
-    "  var signals = { tick: adTickCount };\n"
-    "  var presented = false;\n"
-    "  var candidates = ['isPresented', 'isSpotlightPresented',\n"
-    "                    'spotlightPresented', 'isVisible'];\n"
-    "  if (typeof adSpotlightVC !== 'undefined' && adSpotlightVC) {\n"
-    "    for (var i = 0; i < candidates.length; i++) {\n"
-    "      try {\n"
-    "        var v = adSpotlightVC[candidates[i]];\n"
-    "        if (typeof v !== 'undefined') {\n"
-    "          signals[candidates[i]] = !!v;\n"
-    "          if (v) presented = true;\n"
-    "        }\n"
-    "      } catch (e) {}\n"
-    "    }\n"
-    "  }\n"
-    "  if (typeof adHomeVC !== 'undefined' && adHomeVC) {\n"
-    "    try {\n"
-    "      var pvc = adHomeVC.presentedViewController;\n"
-    "      signals.presentedViewController = !!pvc;\n"
-    "      if (pvc) presented = true;\n"
-    "    } catch (e) {}\n"
-    "  }\n"
-    "  var views = [];\n"
-    "  if (typeof adSpotlightView !== 'undefined' && adSpotlightView) {\n"
-    "    views.push(['content', adSpotlightView]);\n"
-    "  }\n"
-    "  if (typeof adSpotlightHostView !== 'undefined' && adSpotlightHostView) {\n"
-    "    views.push(['host', adSpotlightHostView]);\n"
-    "  }\n"
-    "  for (var j = 0; j < views.length; j++) {\n"
-    "    var eff = adEffectiveVisibility(views[j][1]);\n"
-    "    signals[views[j][0] + 'Alpha'] = Math.round(eff.alpha * 100) / 100;\n"
-    "    signals[views[j][0] + 'InWindow'] = eff.inWindow;\n"
-    "    if (eff.visible) presented = true;\n"
-    "  }\n"
-    "  if (typeof adDimmingWindow !== 'undefined' && adDimmingWindow) {\n"
-    "    try {\n"
-    "      var dimHidden = !!adDimmingWindow.hidden;\n"
-    "      var dimAlpha = adDimmingWindow.alpha;\n"
-    "      signals.dimmingHidden = dimHidden;\n"
-    "      signals.dimmingAlpha = (typeof dimAlpha === 'number')\n"
-    "        ? Math.round(dimAlpha * 100) / 100 : -1;\n"
-    "      if (!dimHidden && typeof dimAlpha === 'number' &&\n"
-    "          dimAlpha > 0.05) {\n"
-    "        presented = true;\n"
-    "      }\n"
-    "    } catch (e) {\n"
-    "      signals.dimmingError = true;\n"
-    "    }\n"
-    "  } else {\n"
-    "    signals.dimmingHidden = null;\n"
-    "  }\n"
-    "  signals.front = adLastFrontBid;\n"
-    "  signals.presented = presented;\n"
-    "  // v6 display-layer diagnostics (scalar reads only): whether the\n"
-    "  // drawer view and its window are actually unhidden. Read here, so\n"
-    "  // they reflect the state left by the previous tick.\n"
-    "  try { signals.drawerHidden = !!adDrawer.hidden; } catch (e) {\n"
-    "    signals.drawerHidden = null;\n"
-    "  }\n"
-    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
-    "    try { signals.windowHidden = !!adDrawerWindow.hidden; } catch (e) {\n"
-    "      signals.windowHidden = null;\n"
-    "    }\n"
-    "  } else {\n"
-    "    signals.windowHidden = null;\n"
-    "  }\n"
-    "  signals.drawerShown = signals.drawerHidden === false &&\n"
-    "    signals.windowHidden === false;\n"
-    "  // v9 diagnostics (scalar reads only, no frame/bounds struct):\n"
-    "  // alpha of drawer/window and how many tiles are unhidden, so a\n"
-    "  // shown-but-invisible drawer can be told apart from a frame\n"
-    "  // problem (Butter saw only an edge sliver on rotate in v8).\n"
-    "  try { signals.drawerAlpha = adDrawer.alpha; } catch (e) {\n"
-    "    signals.drawerAlpha = null;\n"
-    "  }\n"
-    "  try {\n"
-    "    signals.windowAlpha = (typeof adDrawerWindow !== 'undefined' &&\n"
-    "      adDrawerWindow) ? adDrawerWindow.alpha : null;\n"
-    "  } catch (e) { signals.windowAlpha = null; }\n"
-    "  // v11 context signals (scalar reads only): windows whose state\n"
-    "  // tells switcher / in-app / cover / control-center apart from\n"
-    "  // home pull-down. Baselines captured natively at install (home\n"
-    "  // screen, nothing presented) arrive as adBaseline JSON.\n"
-    "  function winSig(name, obj) {\n"
-    "    if (typeof obj === 'undefined' || !obj) {\n"
-    "      signals[name + 'Hidden'] = null;\n"
-    "      return;\n"
-    "    }\n"
-    "    try {\n"
-    "      signals[name + 'Hidden'] = !!obj.hidden;\n"
-    "      var wa = obj.alpha;\n"
-    "      signals[name + 'Alpha'] = (typeof wa === 'number')\n"
-    "        ? Math.round(wa * 100) / 100 : -1;\n"
-    "    } catch (e) { signals[name + 'Hidden'] = null; }\n"
-    "  }\n"
-    "  winSig('switcherWin',\n"
-    "    typeof adSwitcherWindow !== 'undefined' ? adSwitcherWindow : null);\n"
-    "  winSig('homeWin',\n"
-    "    typeof adHomeWindow !== 'undefined' ? adHomeWindow : null);\n"
-    "  winSig('ccWin',\n"
-    "    typeof adControlCenterWindow !== 'undefined'\n"
-    "      ? adControlCenterWindow : null);\n"
-    "  winSig('coverWin',\n"
-    "    typeof adCoverSheetWindow !== 'undefined'\n"
-    "      ? adCoverSheetWindow : null);\n"
-    "  try {\n"
-    "    signals.drawerKey = (typeof adDrawerWindow !== 'undefined' &&\n"
-    "      adDrawerWindow) ? !!adDrawerWindow.isKeyWindow : null;\n"
-    "  } catch (e) { signals.drawerKey = null; }\n"
-    "  signals.switcherVisible = null;\n"
-    "  if (typeof adSwitcherState !== 'undefined' && adSwitcherState) {\n"
-    "    var swCands = ['isMainSwitcherVisible', 'mainSwitcherVisible',\n"
-    "                   'isSwitcherVisible', 'isAppSwitcherShowing',\n"
-    "                   'appSwitcherShowing', 'isVisible'];\n"
-    "    for (var si = 0; si < swCands.length; si++) {\n"
-    "      try {\n"
-    "        var sv = adSwitcherState[swCands[si]];\n"
-    "        if (typeof sv !== 'undefined') {\n"
-    "          signals['switcher_' + swCands[si]] = !!sv;\n"
-    "          if (sv) signals.switcherVisible = true;\n"
-    "          else if (signals.switcherVisible === null) {\n"
-    "            signals.switcherVisible = false;\n"
-    "          }\n"
-    "        }\n"
-    "      } catch (e) {}\n"
-    "    }\n"
-    "  }\n"
-    "  signals.tileCount = adApps.length;\n"
-    "  var visTiles = 0;\n"
-    "  for (var ti = 0; ti < adApps.length; ti++) {\n"
-    "    try { if (!adTiles[ti].hidden) visTiles++; } catch (e) {}\n"
-    "  }\n"
-    "  signals.visibleTileCount = visTiles;\n"
-    "  // v3 fix: v2 compared a JSON string that included the tick count,\n"
-    "  // so it \"changed\" every tick and wrote + synchronize()d defaults\n"
-    "  // 4x/second on SpringBoard's main thread. Compare without the tick,\n"
-    "  // heartbeat every 40 ticks (~10 s), and never synchronize the debug\n"
-    "  // key (the next Run reads it from the same process's defaults).\n"
+    "function adWriteSignals() {\n"
+    "  var signals = {\n"
+    "    tick: adTickCount,\n"
+    "    state: adDragging ? 'drag-' + adDragging\n"
+    "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
+    "    offset: Math.round(adOffset),\n"
+    "    front: adLastFrontBid,\n"
+    "    lastGesture: adLastGesture,\n"
+    "    drawerHidden: adWinHidden(adDrawer),\n"
+    "    windowHidden: (typeof adDrawerWindow !== 'undefined')\n"
+    "      ? adWinHidden(adDrawerWindow) : null,\n"
+    "    homeWinHidden: (typeof adHomeWindow !== 'undefined')\n"
+    "      ? adWinHidden(adHomeWindow) : null,\n"
+    "    ccWinHidden: (typeof adControlCenterWindow !== 'undefined')\n"
+    "      ? adWinHidden(adControlCenterWindow) : null,\n"
+    "    coverWinHidden: (typeof adCoverSheetWindow !== 'undefined')\n"
+    "      ? adWinHidden(adCoverSheetWindow) : null,\n"
+    "    tileCount: adApps.length\n"
+    "  };\n"
     "  adLastSignals = signals;\n"
     "  var debugObj = {};\n"
     "  for (var dk in signals) {\n"
@@ -1904,11 +1738,10 @@ static const char *kAppDrawerJS =
     "  if (debug !== adDebugWritten || adTickCount % 40 === 0) {\n"
     "    adDebugWritten = debug;\n"
     "    try {\n"
-    "      adDefaults.setObjectForKey(\n"
-    "        JSON.stringify(signals), AD_DEBUG_KEY);\n"
+    "      adDefaults.setObjectForKey(JSON.stringify(signals), AD_DEBUG_KEY);\n"
     "    } catch (e) {}\n"
     "  }\n"
-    "  return presented;\n"
+    "  return signals;\n"
     "}\n"
     "\n"
     "function adRecordUse(bid) {\n"
@@ -1962,63 +1795,253 @@ static const char *kAppDrawerJS =
     "  try { obj.hidden = hidden; } catch (e) {}\n"
     "}\n"
     "\n"
-    "function adSetSpotlightContentHidden(hidden) {\n"
-    "  // v11: while the drawer is shown, keep stock search content\n"
-    "  // hidden so the two UIs never stack; restored when pull-down\n"
-    "  // ends so stock search works again if the drawer is removed.\n"
-    "  var views = [];\n"
-    "  if (typeof adSpotlightView !== 'undefined' && adSpotlightView) {\n"
-    "    views.push(adSpotlightView);\n"
-    "  }\n"
-    "  if (typeof adSpotlightHostView !== 'undefined' &&\n"
-    "      adSpotlightHostView) {\n"
-    "    views.push(adSpotlightHostView);\n"
-    "  }\n"
-    "  for (var i = 0; i < views.length; i++) {\n"
-    "    adSetHidden(views[i], hidden);\n"
-    "  }\n"
+    "// --- Drawer presentation: offset-driven, finger-following --------\n"
+    "// adOffset is the drawer frame's y: 0 fully open, height fully\n"
+    "// closed (below the screen). Dragging sets it 1:1 from the pan\n"
+    "// translation; past either end iOS rubber-band damping applies\n"
+    "// (the scroll-view overscroll curve, c = 0.55):\n"
+    "//   damped(x) = sign(x) * (|x| * d * c) / (d + c * |x|)\n"
+    "// Release snaps with a damped spring (stiffness 180, damping ratio\n"
+    "// 0.86) seeded with the gesture velocity, integrated in adAnimTick\n"
+    "// at 60 Hz; the housekeeping tick stays at 4 Hz.\n"
+    "\n"
+    "function adHeight() { return adLayoutCfg.height || 780; }\n"
+    "\n"
+    "function adRubberBand(x, dimension) {\n"
+    "  var c = 0.55;\n"
+    "  var ax = Math.abs(x);\n"
+    "  var damped = (ax * dimension * c) / (dimension + c * ax);\n"
+    "  return x < 0 ? -damped : damped;\n"
     "}\n"
     "\n"
-    "function adHideDrawer() {\n"
-    "  adSetHidden(adDrawer, true);\n"
-    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
-    "    // v9: a hidden-but-present level-1900 window must never eat\n"
-    "    // touches (control center buttons were dead in v8).\n"
-    "    try { adDrawerWindow.setUserInteractionEnabled(false); } catch (e) {}\n"
-    "    adSetHidden(adDrawerWindow, true);\n"
-    "  }\n"
+    "// Raw (undamped) offset -> displayed offset with damping past ends.\n"
+    "function adDampedOffset(raw) {\n"
+    "  var h = adHeight();\n"
+    "  if (raw < 0) return adRubberBand(raw, h);\n"
+    "  if (raw > h) return h + adRubberBand(raw - h, h);\n"
+    "  return raw;\n"
     "}\n"
     "\n"
-    "function adShowDrawer(makeKey) {\n"
-    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
+    "function adApplyOffset(displayOffset) {\n"
+    "  adOffset = displayOffset;\n"
+    "  var frame = { x: 0, y: displayOffset,\n"
+    "                width: adLayoutCfg.width, height: adHeight() };\n"
+    "  try { adDrawer.setFrame(frame); }\n"
+    "  catch (e) { try { adDrawer.frame = frame; } catch (e2) {} }\n"
+    "}\n"
+    "\n"
+    "function adSetWindowVisible(visible, interactive) {\n"
+    "  if (typeof adDrawerWindow === 'undefined' || !adDrawerWindow) return;\n"
+    "  if (visible) {\n"
     "    adSetHidden(adDrawerWindow, false);\n"
-    "    if (makeKey) {\n"
-    "      // Belt and braces: a windowScene window that was created\n"
-    "      // hidden may need to become key once to actually present.\n"
-    "      // Only on the show transition / failed-unhide retry, never\n"
-    "      // every tick, so we do not fight Spotlight's keyboard focus\n"
-    "      // continuously. The drawer replaces Spotlight, so taking key\n"
-    "      // (and dropping its keyboard) is the desired end state.\n"
-    "      try { adDrawerWindow.makeKeyAndVisible(); } catch (e) {}\n"
-    "      adSetHidden(adDrawerWindow, false);\n"
-    "    }\n"
-    "  }\n"
-    "  adSetSpotlightContentHidden(true);\n"
-    "  try { adDrawer.setAlpha(adFadeAlpha); } catch (e) {}\n"
-    "  try { adDrawer.alpha = adFadeAlpha; } catch (e) {}\n"
-    "  adSetHidden(adDrawer, false);\n"
-    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
     "    try { adDrawerWindow.setAlpha(1); } catch (e) {}\n"
-    "    try { adDrawerWindow.setUserInteractionEnabled(true); } catch (e) {}\n"
     "  }\n"
+    "  try {\n"
+    "    adDrawerWindow.setUserInteractionEnabled(!!interactive);\n"
+    "  } catch (e) {}\n"
+    "  if (!visible) adSetHidden(adDrawerWindow, true);\n"
     "}\n"
     "\n"
-    "function adDrawerIsHidden() {\n"
-    "  try { if (adDrawer.hidden) return true; } catch (e) {}\n"
-    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
-    "    try { if (adDrawerWindow.hidden) return true; } catch (e) {}\n"
+    "function adBeginPresenting() {\n"
+    "  adLayoutTiles();\n"
+    "  try { adScroll.contentOffset = { x: 0, y: 0 }; } catch (e) {}\n"
+    "  adSetHidden(adDrawer, false);\n"
+    "  try { adDrawer.setAlpha(1); } catch (e) {}\n"
+    "  adSetWindowVisible(true, false);\n"
+    "}\n"
+    "\n"
+    "function adFinishClosed() {\n"
+    "  adOpen = false;\n"
+    "  adAnim = null;\n"
+    "  adDragging = null;\n"
+    "  adApplyOffset(adHeight());\n"
+    "  adSetHidden(adDrawer, true);\n"
+    "  adSetWindowVisible(false, false);\n"
+    "  try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
+    "}\n"
+    "\n"
+    "function adFinishOpen() {\n"
+    "  adOpen = true;\n"
+    "  adAnim = null;\n"
+    "  adDragging = null;\n"
+    "  adApplyOffset(0);\n"
+    "  adSetHidden(adDrawer, false);\n"
+    "  adSetWindowVisible(true, true);\n"
+    "  try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
+    "}\n"
+    "\n"
+    "// Snap decision on release: distance past 140pt or a fling faster\n"
+    "// than 450pt/s in the opening/closing direction wins; otherwise\n"
+    "// settle back to whichever end is nearer.\n"
+    "function adSnapTarget(dragKind, translationY, velocityY, rawOffset) {\n"
+    "  if (dragKind === 'open') {\n"
+    "    if (translationY < -140 || velocityY < -450) return 0;\n"
+    "    if (translationY > -40 && velocityY > -120) return adHeight();\n"
+    "  } else {\n"
+    "    if (translationY > 140 || velocityY > 450) return adHeight();\n"
+    "    if (translationY < 40 && velocityY < 120) return 0;\n"
     "  }\n"
-    "  return false;\n"
+    "  return rawOffset < adHeight() / 2 ? 0 : adHeight();\n"
+    "}\n"
+    "\n"
+    "function adStartSnap(target, velocityY) {\n"
+    "  adDragging = null;\n"
+    "  adAnim = { x: adOffset, v: velocityY || 0, target: target,\n"
+    "             lastMs: Date.now() };\n"
+    "  if (target === 0) adBeginPresenting();\n"
+    "}\n"
+    "\n"
+    "function adAnimTick() {\n"
+    "  if (!adAnim) return 'idle';\n"
+    "  var now = Date.now();\n"
+    "  var dt = (now - adAnim.lastMs) / 1000;\n"
+    "  adAnim.lastMs = now;\n"
+    "  if (dt <= 0) dt = 1 / 60;\n"
+    "  if (dt > 0.05) dt = 0.05;\n"
+    "  // Damped spring: x'' = -k (x - target) - c x'\n"
+    "  var k = 180;\n"
+    "  var c = 2 * Math.sqrt(k) * 0.86;\n"
+    "  var steps = 4;\n"
+    "  var h = dt / steps;\n"
+    "  for (var i = 0; i < steps; i++) {\n"
+    "    var accel = -k * (adAnim.x - adAnim.target) - c * adAnim.v;\n"
+    "    adAnim.v += accel * h;\n"
+    "    adAnim.x += adAnim.v * h;\n"
+    "  }\n"
+    "  if (Math.abs(adAnim.x - adAnim.target) < 0.5 &&\n"
+    "      Math.abs(adAnim.v) < 12) {\n"
+    "    if (adAnim.target === 0) adFinishOpen();\n"
+    "    else adFinishClosed();\n"
+    "    return 'settled';\n"
+    "  }\n"
+    "  adApplyOffset(adDampedOffset(adAnim.x));\n"
+    "  return 'animating';\n"
+    "}\n"
+    "\n"
+    "function adPanPoint(pan, selector, view) {\n"
+    "  try {\n"
+    "    var p = pan[selector](view);\n"
+    "    if (p && typeof p.y === 'number') {\n"
+    "      return { x: (typeof p.x === 'number') ? p.x : 0, y: p.y };\n"
+    "    }\n"
+    "  } catch (e) {}\n"
+    "  return null;\n"
+    "}\n"
+    "\n"
+    "function adHomePanEvent() {\n"
+    "  if (typeof adHomePan === 'undefined' || !adHomePan) return 'no-pan';\n"
+    "  var state = 0;\n"
+    "  try { state = adHomePan.state; } catch (e) {}\n"
+    "  var view = (typeof adHomeWindow !== 'undefined' && adHomeWindow)\n"
+    "    ? adHomeWindow : adDrawer;\n"
+    "  if (state === 1) {  // began\n"
+    "    if (adOpen || adDragging) return 'ignored-open';\n"
+    "    if (adLastFrontBid &&\n"
+    "        adLastFrontBid !== 'com.apple.springboard') {\n"
+    "      return 'ignored-front';\n"
+    "    }\n"
+    "    var loc = adPanPoint(adHomePan, 'locationInView', view);\n"
+    "    // Dock zone: bottom 150pt. Taps and horizontal page swipes\n"
+    "    // starting higher never engage the drawer.\n"
+    "    if (loc && loc.y < adHeight() - 150) return 'ignored-zone';\n"
+    "    adDragging = 'open';\n"
+    "    adDragEngaged = false;\n"
+    "    adDragStartOffset = adHeight();\n"
+    "    adAnim = null;\n"
+    "    adLastGesture = 'home-began';\n"
+    "    return 'began';\n"
+    "  }\n"
+    "  if (adDragging !== 'open') return 'ignored';\n"
+    "  var tr = adPanPoint(adHomePan, 'translationInView', view);\n"
+    "  if (!tr) return 'no-translation';\n"
+    "  if (state === 2) {  // changed: follow the finger 1:1\n"
+    "    if (!adDragEngaged) {\n"
+    "      if (Math.abs(tr.x) > Math.abs(tr.y) && Math.abs(tr.x) > 24) {\n"
+    "        adDragging = null;\n"
+    "        adLastGesture = 'home-horizontal-abort';\n"
+    "        return 'aborted-horizontal';\n"
+    "      }\n"
+    "      if (tr.y > -12) return 'waiting';\n"
+    "      adDragEngaged = true;\n"
+    "      adBeginPresenting();\n"
+    "      adApplyOffset(adHeight());\n"
+    "    }\n"
+    "    adApplyOffset(adDampedOffset(adDragStartOffset + tr.y));\n"
+    "    return 'dragging';\n"
+    "  }\n"
+    "  if (state === 3 || state === 4 || state === 5) {  // ended/cancelled\n"
+    "    var vel = adPanPoint(adHomePan, 'velocityInView', view);\n"
+    "    var vy = vel ? vel.y : 0;\n"
+    "    if (!adDragEngaged) {\n"
+    "      adDragging = null;\n"
+    "      return 'tap-through';\n"
+    "    }\n"
+    "    var target = adSnapTarget('open', tr.y, vy,\n"
+    "                              adDragStartOffset + tr.y);\n"
+    "    adLastGesture = 'home-ended target=' + target;\n"
+    "    adStartSnap(target, vy);\n"
+    "    return target === 0 ? 'snap-open' : 'snap-closed';\n"
+    "  }\n"
+    "  return 'state-' + state;\n"
+    "}\n"
+    "\n"
+    "function adScrollOffsetY() {\n"
+    "  try {\n"
+    "    var v = adScroll.valueForKeyPath('contentOffset.y');\n"
+    "    if (typeof v === 'number') return v;\n"
+    "  } catch (e) {}\n"
+    "  try {\n"
+    "    var o = adScroll.contentOffset;\n"
+    "    if (o && typeof o.y === 'number') return o.y;\n"
+    "  } catch (e) {}\n"
+    "  return 0;\n"
+    "}\n"
+    "\n"
+    "function adDrawerPanEvent() {\n"
+    "  if (typeof adDrawerPan === 'undefined' || !adDrawerPan) return 'no-pan';\n"
+    "  var state = 0;\n"
+    "  try { state = adDrawerPan.state; } catch (e) {}\n"
+    "  if (state === 1) {  // began\n"
+    "    if (!adOpen || adDragging) return 'ignored';\n"
+    "    adDragging = 'close';\n"
+    "    adDragEngaged = false;\n"
+    "    adDragStartOffset = 0;\n"
+    "    adAnim = null;\n"
+    "    adLastGesture = 'drawer-began';\n"
+    "    return 'began';\n"
+    "  }\n"
+    "  if (adDragging !== 'close') return 'ignored';\n"
+    "  var tr = adPanPoint(adDrawerPan, 'translationInView', adDrawer);\n"
+    "  if (!tr) return 'no-translation';\n"
+    "  if (state === 2) {  // changed\n"
+    "    if (!adDragEngaged) {\n"
+    "      // Only take over when the list is at the top and the finger\n"
+    "      // moves down (close) or pulls up past open (damping demo);\n"
+    "      // otherwise the scroll view owns the gesture.\n"
+    "      if (adScrollOffsetY() > 1) return 'scrolling';\n"
+    "      if (Math.abs(tr.y) < 12) return 'waiting';\n"
+    "      adDragEngaged = true;\n"
+    "      try { adScroll.setScrollEnabled(false); } catch (e) {}\n"
+    "      adSetWindowVisible(true, true);\n"
+    "    }\n"
+    "    adApplyOffset(adDampedOffset(adDragStartOffset + tr.y));\n"
+    "    return 'dragging';\n"
+    "  }\n"
+    "  if (state === 3 || state === 4 || state === 5) {\n"
+    "    var vel = adPanPoint(adDrawerPan, 'velocityInView', adDrawer);\n"
+    "    var vy = vel ? vel.y : 0;\n"
+    "    try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
+    "    if (!adDragEngaged) {\n"
+    "      adDragging = null;\n"
+    "      return 'scroll-through';\n"
+    "    }\n"
+    "    var target = adSnapTarget('close', tr.y, vy,\n"
+    "                              adDragStartOffset + tr.y);\n"
+    "    adLastGesture = 'drawer-ended target=' + target;\n"
+    "    adStartSnap(target, vy);\n"
+    "    return target === 0 ? 'snap-open' : 'snap-closed';\n"
+    "  }\n"
+    "  return 'state-' + state;\n"
     "}\n"
     "\n"
     "function adHandleCommand() {\n"
@@ -2030,10 +2053,7 @@ static const char *kAppDrawerJS =
     "  try { bid = String(adPending.text || ''); } catch (e) {}\n"
     "  if (cmd === AD_CMD_LAUNCH) {\n"
     "    adRecordUse(bid);\n"
-    "    // Stay hidden until Spotlight is dismissed and pulled down again;\n"
-    "    // the app is coming to the foreground over us.\n"
-    "    adSuppressed = true;\n"
-    "    adHideDrawer();\n"
+    "    adFinishClosed();\n"
     "  } else if (cmd === AD_CMD_PIN) {\n"
     "    // Long-press recognizers fire repeatedly (began/changed/ended);\n"
     "    // debounce so one press toggles once.\n"
@@ -2043,8 +2063,7 @@ static const char *kAppDrawerJS =
     "    adLastPinMs = now;\n"
     "    if (bid) adTogglePin(bid);\n"
     "  } else if (cmd === AD_CMD_CLOSE) {\n"
-    "    adSuppressed = true;\n"
-    "    adHideDrawer();\n"
+    "    adStartSnap(adHeight(), 0);\n"
     "  }\n"
     "}\n"
     "\n"
@@ -2065,97 +2084,30 @@ static const char *kAppDrawerJS =
     "  }\n"
     "}\n"
     "\n"
+    "// Housekeeping tick (4 Hz): commands, last-used observation, and\n"
+    "// context gates. The drawer only ever opens from the Dock pan on\n"
+    "// the home screen; if context leaves home while open (app, cover\n"
+    "// sheet, control center), hide immediately. Switcher/CC/cover\n"
+    "// windows are above the drawer's level 4 anyway, so the system\n"
+    "// covers it even if a gate misses.\n"
     "function adTick() {\n"
     "  adTickCount++;\n"
     "  adHandleCommand();\n"
     "  adObserveFrontmost();\n"
-    "  var presented = adSpotlightPresented();\n"
-    "  var sig = adLastSignals;\n"
-    "  // v11 context gates: switcher / cover sheet / control center /\n"
-    "  // home window gone (in-app) must never show the drawer, even\n"
-    "  // though the dimming signal can stay presented:true there\n"
-    "  // (v10: drawer showed in switcher and over apps).\n"
-    "  var coverShown = sig.coverWinHidden === false &&\n"
-    "    typeof sig.coverWinAlpha === 'number' && sig.coverWinAlpha > 0.05;\n"
-    "  var ccShown = sig.ccWinHidden === false &&\n"
-    "    typeof sig.ccWinAlpha === 'number' && sig.ccWinAlpha > 0.05;\n"
+    "  var sig = adWriteSignals();\n"
+    "  if (!adOpen && !adDragging && !adAnim) return 'closed';\n"
+    "  var coverShown = sig.coverWinHidden === false;\n"
+    "  var ccShown = sig.ccWinHidden === false;\n"
     "  var homeGone = sig.homeWinHidden === true;\n"
-    "  var switcherShown = sig.switcherVisible === true;\n"
-    "  if (!switcherShown && sig.switcherWinHidden !== null &&\n"
-    "      typeof adBaselineCfg.switcherAlpha === 'number') {\n"
-    "    if ((adBaselineCfg.switcherHidden &&\n"
-    "         sig.switcherWinHidden === false) ||\n"
-    "        (typeof sig.switcherWinAlpha === 'number' &&\n"
-    "         sig.switcherWinAlpha > adBaselineCfg.switcherAlpha + 0.05)) {\n"
-    "      switcherShown = true;\n"
-    "    }\n"
-    "  }\n"
-    "  if (coverShown || ccShown || homeGone) {\n"
-    "    adWasPresented = false;\n"
-    "    adSuppressed = true;\n"
-    "    adHideDrawer();\n"
+    "  var frontApp = adLastFrontBid &&\n"
+    "    adLastFrontBid !== 'com.apple.springboard';\n"
+    "  if (coverShown || ccShown || homeGone || frontApp) {\n"
+    "    adFinishClosed();\n"
     "    return coverShown ? 'hidden-cover'\n"
-    "      : (ccShown ? 'hidden-cc' : 'hidden-home');\n"
+    "      : (ccShown ? 'hidden-cc'\n"
+    "        : (homeGone ? 'hidden-home' : 'hidden-front'));\n"
     "  }\n"
-    "  if (switcherShown) {\n"
-    "    adWasPresented = false;\n"
-    "    adHideDrawer();\n"
-    "    return 'hidden-switcher';\n"
-    "  }\n"
-    "  // v9: never cover a foreground app or control center over one.\n"
-    "  // The dimming signal reads presented:true even in-app (v8 edge\n"
-    "  // sliver seen inside Muse, control center untappable), so gate\n"
-    "  // on the frontmost app: only SpringBoard (home/pull-down) or\n"
-    "  // unknown may show the drawer.\n"
-    "  if (adLastFrontBid &&\n"
-    "      adLastFrontBid !== 'com.apple.springboard') {\n"
-    "    // v10: foreground app -> hide immediately, every tick, no\n"
-    "    // waiting for a presented transition (v9 black layer).\n"
-    "    adWasPresented = false;\n"
-    "    adSuppressed = true;\n"
-    "    adHideDrawer();\n"
-    "    return 'hidden-front';\n"
-    "  }\n"
-    "  if (!presented) {\n"
-    "    adSeenNotPresented = true;\n"
-    "    adSuppressed = false;\n"
-    "    if (adWasPresented) {\n"
-    "      adWasPresented = false;\n"
-    "      adHideDrawer();\n"
-    "    }\n"
-    "    adSetSpotlightContentHidden(false);\n"
-    "    return 'hidden';\n"
-    "  }\n"
-    "  if (!adSeenNotPresented) {\n"
-    "    adHideDrawer();\n"
-    "    return 'waiting-signal';\n"
-    "  }\n"
-    "  if (adSuppressed) return 'suppressed';\n"
-    "  if (!adWasPresented) {\n"
-    "    adWasPresented = true;\n"
-    "    adFadeAlpha = 0;\n"
-    "    adLayoutTiles();\n"
-    "    try { adScroll.contentOffset = { x: 0, y: 0 }; } catch (e) {}\n"
-    "    adShowDrawer(true);\n"
-    "    return 'shown';\n"
-    "  }\n"
-    "  // v7: re-assert the unhide every tick while presented. v6 only\n"
-    "  // unhid once on the transition; if that single unhide did not\n"
-    "  // take (see adSetHidden note), the drawer stayed hidden forever\n"
-    "  // while state claimed shown. Checking the scalar hidden flags\n"
-    "  // each tick is cheap and self-healing.\n"
-    "  if (adDrawerIsHidden()) {\n"
-    "    adShowDrawer(true);\n"
-    "    return 'reshown';\n"
-    "  }\n"
-    "  // v11 fade-in + keep stock search content hidden (the system\n"
-    "  // may unhide it while presented).\n"
-    "  if (adFadeAlpha < 1) {\n"
-    "    adFadeAlpha = Math.min(1, adFadeAlpha + 0.5);\n"
-    "    try { adDrawer.setAlpha(adFadeAlpha); } catch (e) {}\n"
-    "  }\n"
-    "  adSetSpotlightContentHidden(true);\n"
-    "  return 'visible';\n"
+    "  return adOpen ? 'open' : 'moving';\n"
     "}\n"
     "\n"
     "(function adInit() {\n"
@@ -2167,12 +2119,9 @@ static const char *kAppDrawerJS =
     "  if (cfg && typeof cfg === 'object') {\n"
     "    for (var k in cfg) adLayoutCfg[k] = cfg[k];\n"
     "  }\n"
-    "  var base = adParseJSON(\n"
-    "    typeof adBaseline !== 'undefined' ? adBaseline : null, null);\n"
-    "  if (base && typeof base === 'object') adBaselineCfg = base;\n"
     "  adLoadState();\n"
     "  adLayoutTiles();\n"
-    "  adHideDrawer();\n"
+    "  adFinishClosed();\n"
     "})();\n";
 /*AD_JS_END*/
 
@@ -2192,6 +2141,28 @@ static const ADJSPropSpec kADViewProps[] = {
 };
 #define AD_VIEW_PROP_COUNT (sizeof(kADViewProps) / sizeof(kADViewProps[0]))
 
+// v12: pan recognizer targeting an NSInvocation that calls a JS
+// function (same invocation-as-target pattern as tile actions and
+// long-press pin). cancelsTouchesInView/delays off so Dock icon
+// taps and page swipes keep working; the script decides by start
+// location and direction whether to engage.
+static uint64_t ad_make_pan_recognizer(uint64_t inv)
+{
+    uint64_t cls = ad_class_cached("UIPanGestureRecognizer");
+    uint64_t alloc = r_is_objc_ptr(cls)
+        ? r_msg2_main(cls, "alloc", 0, 0, 0, 0) : 0;
+    uint64_t gr = r_is_objc_ptr(alloc)
+        ? r_msg2_main(alloc, "initWithTarget:action:",
+                      inv, ad_invoke_sel(), 0, 0)
+        : 0;
+    if (!r_is_objc_ptr(gr)) return 0;
+    r_msg2_main(gr, "setCancelsTouchesInView:", 0, 0, 0, 0);
+    r_msg2_main(gr, "setDelaysTouchesBegan:", 0, 0, 0, 0);
+    r_msg2_main(gr, "setDelaysTouchesEnded:", 0, 0, 0, 0);
+    r_msg2_main(gr, "setMaximumNumberOfTouches:", 1, 0, 0, 0);
+    return gr;
+}
+
 static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t spotlightVC, uint64_t homeVC,
                                uint64_t uiApp, uint64_t dimmingWindow,
@@ -2207,10 +2178,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView6" },
-        { "UIButton", "CyanideADJSButton6" },
-        { "UIScrollView", "CyanideADJSScroll6" },
-        { "UILabel", "CyanideADJSLabel6" },
+        { "UIView", "CyanideADJSView7" },
+        { "UIButton", "CyanideADJSButton7" },
+        { "UIScrollView", "CyanideADJSScroll7" },
+        { "UILabel", "CyanideADJSLabel7" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2245,8 +2216,22 @@ static bool ad_install_exports(uint64_t jsExportProto,
         if (strcmp(viewClasses[i].cls, "UILabel") == 0) {
             props[n++] = (ADJSPropSpec){ "text", "@", NULL, "setText:" };
         }
-        ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                    cls, props, n, kViewMethods, 5);
+        if (strcmp(viewClasses[i].cls, "UIScrollView") == 0) {
+            static const ADJSMethodSpec kScrollMethods[] = {
+                { "bringSubviewToFront:", "v24@0:8@16" },
+                { "setHidden:", "v24@0:8B16" },
+                { "setAlpha:", "v24@0:8d16" },
+                { "setUserInteractionEnabled:", "v24@0:8B16" },
+                { "setFrame:", "v48@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16" },
+                { "setScrollEnabled:", "v24@0:8B16" },
+                { "valueForKeyPath:", "@24@0:8@16" },
+            };
+            ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
+                                        cls, props, n, kScrollMethods, 7);
+        } else {
+            ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
+                                        cls, props, n, kViewMethods, 5);
+        }
     }
 
     uint64_t defaultsCls = r_class("NSUserDefaults");
@@ -2391,7 +2376,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow7",
+                                        "CyanideADJSWindow8",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -2484,6 +2469,31 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                         cls, props, n, NULL, 0);
         }
     }
+    // v12: pan recognizers. state is scalar; translation/velocity/
+    // location are CGPoint struct returns (JSExport's officially
+    // supported conversion). v2/v3's crash suspect was
+    // convertRect:toView: (CGRect arg + return) in the init tick;
+    // a plain CGPoint return with one id argument is the narrowest
+    // struct surface that makes finger-following possible, and it
+    // is only exercised during a user gesture.
+    {
+        uint64_t panCls = r_class("UIPanGestureRecognizer");
+        static const ADJSPropSpec kPanProps[] = {
+            { "state", "q", NULL, NULL },
+        };
+        static const ADJSMethodSpec kPanMethods[] = {
+            { "translationInView:", "{CGPoint=dd}24@0:8@16" },
+            { "velocityInView:", "{CGPoint=dd}24@0:8@16" },
+            { "locationInView:", "{CGPoint=dd}24@0:8@16" },
+        };
+        if (r_is_objc_ptr(panCls)) {
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan1",
+                                        panCls, kPanProps, 1,
+                                        kPanMethods, 3);
+        } else {
+            ok = false;
+        }
+    }
     if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
         uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
                                     homeVC, 0, 0, 0, 0, 0, 0, 0);
@@ -2498,14 +2508,14 @@ static bool ad_install_exports(uint64_t jsExportProto,
     return ok;
 }
 
-static bool ad_schedule_tick_timer(uint64_t owner, uint64_t tickInv)
+static bool ad_schedule_tick_timer(uint64_t owner, uint64_t tickInv,
+                                   double interval, const char *assocKey)
 {
     uint64_t NSTimer = r_class("NSTimer");
     if (!r_is_objc_ptr(NSTimer) ||
         !r_responds(NSTimer, "scheduledTimerWithTimeInterval:invocation:repeats:")) {
         return false;
     }
-    double interval = 0.25;
     uint8_t repeats = 1;
     uint64_t timer = r_msg2_main_raw(NSTimer,
         "scheduledTimerWithTimeInterval:invocation:repeats:",
@@ -2515,7 +2525,8 @@ static bool ad_schedule_tick_timer(uint64_t owner, uint64_t tickInv)
         NULL, 0);
     if (!r_is_objc_ptr(timer)) return false;
     if (r_responds(timer, "setTolerance:")) {
-        ad_send_double(timer, "setTolerance:", 0.1);
+        ad_send_double(timer, "setTolerance:",
+                       interval < 0.05 ? 0.0 : 0.1);
     }
     uint64_t NSRunLoop = r_class("NSRunLoop");
     uint64_t loop = r_is_objc_ptr(NSRunLoop) &&
@@ -2527,7 +2538,7 @@ static bool ad_schedule_tick_timer(uint64_t owner, uint64_t tickInv)
         r_msg2_main(loop, "addTimer:forMode:", timer, commonMode, 0, 0);
     }
     ad_release(commonMode);
-    return ad_set_assoc_object(owner, kADTimerKey, timer);
+    return ad_set_assoc_object(owner, assocKey, timer);
 }
 
 static void ad_log_debug_signals(const char *when)
@@ -2845,6 +2856,54 @@ bool appdrawer_apply_in_session(void)
            stateBuf[0] ? stateBuf : "?");
     fflush(stdout);
 
+    // v12: Dock pan (home window) + drawer pan, event-driven into
+    // JS. Recognizers/invocations retained in an array associated
+    // with homeVC; removed again in stop.
+    uint64_t panTargets = r_msg2_main(
+        ad_class_cached("NSMutableArray"), "array", 0, 0, 0, 0);
+    struct { const char *fn; const char *global; uint64_t host; }
+        panSpecs[2] = {
+            { "adHomePanEvent", "adHomePan", homeWindow },
+            { "adDrawerPanEvent", "adDrawerPan", ui.drawer },
+        };
+    for (int pi = 0; pi < 2; pi++) {
+        uint64_t fnKey2 = r_nsstr_retained(panSpecs[pi].fn);
+        uint64_t panFn = r_is_objc_ptr(fnKey2)
+            ? r_msg2_main(ctx, "objectForKeyedSubscript:", fnKey2,
+                          0, 0, 0) : 0;
+        ad_release(fnKey2);
+        if (!r_is_objc_ptr(panFn) || !r_is_objc_ptr(panSpecs[pi].host)) {
+            printf("[AD] pan %s unavailable (fn=%#llx host=%#llx)\n",
+                   panSpecs[pi].fn, (unsigned long long)panFn,
+                   (unsigned long long)panSpecs[pi].host);
+            continue;
+        }
+        ADInvocationArg panArg = { &emptyArr, sizeof(emptyArr) };
+        uint64_t panInv = ad_invocation(panFn, "callWithArguments:",
+                                        &panArg, 1);
+        uint64_t pan = r_is_objc_ptr(panInv)
+            ? ad_make_pan_recognizer(panInv) : 0;
+        if (!r_is_objc_ptr(pan)) {
+            printf("[AD] pan %s creation failed\n", panSpecs[pi].fn);
+            ad_release(panInv);
+            continue;
+        }
+        ad_js_set_global(ctx, panSpecs[pi].global, pan);
+        r_msg2_main(panSpecs[pi].host, "addGestureRecognizer:",
+                    pan, 0, 0, 0);
+        if (r_is_objc_ptr(panTargets)) {
+            r_msg2_main(panTargets, "addObject:", pan, 0, 0, 0);
+            r_msg2_main(panTargets, "addObject:", panInv, 0, 0, 0);
+            r_msg2_main(panTargets, "addObject:", panSpecs[pi].host,
+                        0, 0, 0);
+        }
+        printf("[AD] pan installed %s host=%#llx\n", panSpecs[pi].fn,
+               (unsigned long long)panSpecs[pi].host);
+        ad_release(panInv);
+        ad_release(pan);
+    }
+    fflush(stdout);
+
     ADInvocationArg tickArg = { &emptyArr, sizeof(emptyArr) };
     uint64_t tickInv = ad_invocation(jsFn, "callWithArguments:",
                                      &tickArg, 1);
@@ -2852,7 +2911,7 @@ bool appdrawer_apply_in_session(void)
            r_is_objc_ptr(tickInv) ? "created" : "failed");
     fflush(stdout);
     if (!r_is_objc_ptr(tickInv) ||
-        !ad_schedule_tick_timer(homeVC, tickInv)) {
+        !ad_schedule_tick_timer(homeVC, tickInv, 0.25, kADTimerKey)) {
         printf("[AD] tick timer installation failed\n");
         ad_release(tickInv);
         r_msg2_main(ui.drawer, "removeFromSuperview", 0, 0, 0, 0);
@@ -2867,6 +2926,27 @@ bool appdrawer_apply_in_session(void)
     // whether the tick or the detection signal was at fault).
     printf("[AD] phase: timer scheduled\n");
     fflush(stdout);
+    // v12: 60 Hz animation timer for snap spring; JS returns
+    // immediately when idle.
+    uint64_t animKey = r_nsstr_retained("adAnimTick");
+    uint64_t animFn = r_is_objc_ptr(animKey)
+        ? r_msg2_main(ctx, "objectForKeyedSubscript:", animKey, 0, 0, 0)
+        : 0;
+    ad_release(animKey);
+    uint64_t animInv = 0;
+    if (r_is_objc_ptr(animFn)) {
+        ADInvocationArg animArg = { &emptyArr, sizeof(emptyArr) };
+        animInv = ad_invocation(animFn, "callWithArguments:",
+                                &animArg, 1);
+        if (r_is_objc_ptr(animInv) &&
+            ad_schedule_tick_timer(homeVC, animInv, 1.0 / 60.0,
+                                   kADAnimTimerKey)) {
+            printf("[AD] phase: anim timer scheduled\n");
+        } else {
+            printf("[AD] anim timer installation failed\n");
+        }
+        fflush(stdout);
+    }
     usleep(600000);
     ad_log_debug_signals("heartbeat");
 
@@ -2875,6 +2955,13 @@ bool appdrawer_apply_in_session(void)
     // fastlockx_lite. Our alloc/init references are released after.
     ad_set_assoc_object(homeVC, kADJSContextKey, ctx);
     ad_set_assoc_object(homeVC, kADTickInvKey, tickInv);
+    if (r_is_objc_ptr(panTargets)) {
+        ad_set_assoc_object(homeVC, kADPanKey, panTargets);
+    }
+    if (r_is_objc_ptr(animInv)) {
+        ad_set_assoc_object(homeVC, kADAnimInvKey, animInv);
+        ad_release(animInv);
+    }
     ad_set_assoc_object(homeVC, kADDrawerKey, ui.drawer);
     ad_set_assoc_object(homeVC, kADTilesKey, ui.tiles);
     ad_set_assoc_object(homeVC, kADMarkersKey, ui.markers);
@@ -2923,7 +3010,7 @@ bool appdrawer_apply_in_session(void)
            stateBuf[0] ? stateBuf : "?", appCount);
     log_user("[AD] App Drawer installed (%d apps, 5 columns, "
              "last-used order, long-press to pin). "
-             "Pull down on the home screen. Respring restores stock.\n",
+             "Swipe up from the Dock. Respring restores stock.\n",
              appCount);
     return true;
 }
@@ -2940,6 +3027,27 @@ bool appdrawer_stop_in_session(void)
     if (r_is_objc_ptr(timer) && r_responds(timer, "invalidate")) {
         r_msg2_main(timer, "invalidate", 0, 0, 0, 0);
     }
+    uint64_t animTimer = ad_assoc_object(homeVC, kADAnimTimerKey);
+    if (r_is_objc_ptr(animTimer) &&
+        r_responds(animTimer, "invalidate")) {
+        r_msg2_main(animTimer, "invalidate", 0, 0, 0, 0);
+    }
+    // v12: remove pan recognizers (targets array holds
+    // pan, invocation, host triples).
+    uint64_t panTargets = ad_assoc_object(homeVC, kADPanKey);
+    if (r_is_objc_ptr(panTargets)) {
+        uint64_t panCount = r_msg2_main(panTargets, "count", 0, 0, 0, 0);
+        for (uint64_t pi = 0; pi + 2 < panCount; pi += 3) {
+            uint64_t pan = r_msg2_main(panTargets, "objectAtIndex:",
+                                       pi, 0, 0, 0);
+            uint64_t host = r_msg2_main(panTargets, "objectAtIndex:",
+                                        pi + 2, 0, 0, 0);
+            if (r_is_objc_ptr(host) && r_is_objc_ptr(pan)) {
+                r_msg2_main(host, "removeGestureRecognizer:",
+                            pan, 0, 0, 0);
+            }
+        }
+    }
     uint64_t drawer = ad_assoc_object(homeVC, kADDrawerKey);
     if (r_is_objc_ptr(drawer)) {
         r_msg2_main(drawer, "setHidden:", 1, 0, 0, 0);
@@ -2950,6 +3058,9 @@ bool appdrawer_stop_in_session(void)
         r_msg2_main(drawerWindow, "setHidden:", 1, 0, 0, 0);
     }
     ad_set_assoc_object(homeVC, kADTimerKey, 0);
+    ad_set_assoc_object(homeVC, kADAnimTimerKey, 0);
+    ad_set_assoc_object(homeVC, kADAnimInvKey, 0);
+    ad_set_assoc_object(homeVC, kADPanKey, 0);
     ad_set_assoc_object(homeVC, kADTickInvKey, 0);
     ad_set_assoc_object(homeVC, kADDrawerKey, 0);
     ad_set_assoc_object(homeVC, kADTilesKey, 0);
