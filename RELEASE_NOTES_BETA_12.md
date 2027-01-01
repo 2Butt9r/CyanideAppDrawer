@@ -31,6 +31,7 @@ The app shows this beta as version 2.0.14. Beta 11 was 2.0.13.
 - **Home Layout Extras:** badges now grow and shrink with your icons. To set their size yourself, separately for the Home Screen and the Dock, turn off **Badges match icon scale** ([#416](https://github.com/kolbicz/Cyanide-terminus/issues/416)). The iPhone 17 Pro Max with 27.0.1 accepted the matching size; how it looks there isn't confirmed yet. Your own sizes are only tested in the iOS 26 simulator.
 - **Circle Icons:** choose where icons are round: on the Home Screen, in the Dock, in open folders and in the App Library ([#415](https://github.com/kolbicz/Cyanide-terminus/issues/415)). Not confirmed on a device yet.
 - **iPad Dock:** set its distance from the bottom of the screen ([#413](https://github.com/kolbicz/Cyanide-terminus/issues/413)). This is for the iPad Dock tweak on iPhones. Not confirmed on a device yet.
+- **Powercuff** is now a tool of its own in Settings → System. Choose a level, then tap **Apply Powercuff** or **Turn Off Powercuff**. It can't run together with Home Screen tweaks, so it's no longer in Packages and no longer causes a warning after other runs ([#349](https://github.com/kolbicz/Cyanide-terminus/issues/349)). It stays on until you turn it off or restart. Not confirmed on a device yet.
 - **System Info** no longer asks for kernel access when you open it. It asks only when you tap **Read Battery Info** and the battery can't be read without it.
 - **CarPlay without Siri** keeps CarPlay running after you disconnect, so the next connections should work too, until you restart the iPhone. Not tested in a car yet. If the message about Siri comes back, lift it again.
 
@@ -74,7 +75,7 @@ Both the model and the exact iOS build must match, except where Cyanide can work
 - **LiveWP:** your normal wallpaper can show for a moment in Today View, in folders and when you swipe down in an app ([#367](https://github.com/kolbicz/Cyanide-terminus/issues/367)).
 - **Not available on iOS 27 yet:** Location Simulator and Force Quit in the Process Viewer.
 - **Font Overwrite:** if the Home Screen keeps crashing with a new font, force-restart the device. That brings Apple's font back.
-- **Powercuff:** apply it on its own. An earlier version hung on an iPhone 16 Pro. If that happens, restart the iPhone.
+- **Powercuff:** if you just ran Home Screen tweaks, you may have to close Cyanide and open it again first. An earlier version hung on an iPhone 16 Pro. If that happens, restart the iPhone.
 
 ## Help us confirm this beta
 

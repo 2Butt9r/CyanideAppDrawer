@@ -121,7 +121,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 
 | Tweak | What it does |
 | --- | --- |
-| **Powercuff** | Underclock the CPU/GPU thermal pressure |
+| **Powercuff** | Slows the CPU and GPU down by simulating heat. A manual tool in Settings → System, not part of a run; stays on until you turn it off or restart |
 | **Location Simulator** | CoreLocation static point simulation, plus a Location Services on/off switch |
 | **Supervision** | Mark the device as supervised (organization "Cyanide"), so supervised-only profile restrictions can be installed |
 | **Hotspot TTL / Hop Limit** | Experimental in-memory IPv4 TTL / IPv6 hop-limit controls and diagnostics. The globals are resolved from each exact kernelcache via its sysctl table, so the tool follows kernel changes without a per-build address table |
@@ -304,7 +304,8 @@ SpringBoard and related daemons to break things on other releases.
 ### Performance
 
 - **Powercuff**: CPU/GPU underclocking through simulated `thermalmonitord`
-  pressure levels (off, nominal, light, moderate, heavy). Lasts until reboot.
+  pressure levels (nominal, light, moderate, heavy). Apply it or turn it off in
+  Settings → System; it is never queued. Lasts until reboot.
   Port of [`rpetrich/Powercuff`](https://github.com/rpetrich/Powercuff).
 
 ### SpringBoard Tweaks

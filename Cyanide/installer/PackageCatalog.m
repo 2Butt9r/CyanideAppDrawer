@@ -95,6 +95,8 @@ static NSString *catalog_ios27_reason(Package *pkg)
             NSString *rawScript = [d stringForKey:repotweaks_script_defaults_key(url, tweakID)];
             NSString *unsupportedReason = repotweaks_unsupported_reason(tweak) ?:
                 ios27_unavailable_key(pkg.repoNativeEnabledKey ?: kSettingsQuickLoaderEnabled);
+            if (!unsupportedReason && [pkg.repoNativeEnabledKey isEqualToString:kSettingsPowercuffEnabled])
+                unsupportedReason = @"Powercuff is a manual tool now: you find it in Settings.";
             if (unsupportedReason.length > 0) {
                 pkg.installDisabledReason = unsupportedReason;
                 pkg.unstableWarning = unsupportedReason;
@@ -121,7 +123,6 @@ static const NSInteger kSecSBC              = SectionSBC;
 static const NSInteger kSecStatBar          = SectionStatBar;
 static const NSInteger kSecNSBar            = SectionNSBar;
 static const NSInteger kSecNiceBarLite      = SectionNiceBarLite;
-static const NSInteger kSecPowercuff        = SectionPowercuff;
 static const NSInteger kSecDragCoefficient  = SectionDragCoefficient;
 static const NSInteger kSecPageDots         = SectionPageDots;
 static const NSInteger kSecDockBackground   = SectionDockBackground;
@@ -221,19 +222,6 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
                                           isNew:NO];
         sbc.settingsSection = kSecSBC;
 
-        Package *powercuff = [[Package alloc] initWithIdentifier:@"com.cyanide.powercuff"
-                                           name:@"Powercuff"
-                               shortDescription:@"Underclock the CPU/GPU thermal pressure"
-                                longDescription:@"Drives thermalmonitord with synthetic thermal pressure to underclock the CPU and GPU. Useful for cooling-sensitive workloads or extending runtime under load. Effects persist until reboot.\n\nNominal is the daily-use default. Light, Moderate, and Heavy intentionally underclock the CPU more, so lag and slower app launches mean it is working as intended. Those levels can be too slow for comfortable day-to-day use, especially on older devices.\n\nPick a level in the Settings tab."
-                                        version:version
-                                         author:@"rpetrich"
-                                       category:@"System"
-                                     symbolName:@"bolt.slash.fill"
-                                           kind:PackageInstallKindToggle
-                                     enabledKey:kSettingsPowercuffEnabled
-                                          isNew:NO];
-        powercuff.settingsSection = kSecPowercuff;
-
         // Manual tool (DirectTool), like OTA Updates: nothing to install or
         // keep applied. The CarPlay process only exists once a car connected, so
         // the lift is a one-time action at that moment.
@@ -264,7 +252,6 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
         axon.unstableWarning = @"Experimental: work-in-progress. Expect SpringBoard crashes, dropped notifications, layout glitches, and breakage between Cyanide builds. Don't rely on it for anything important.";
 
 #if CYANIDE_EXPERIMENTAL_TWEAKS_AVAILABLE
-
 
 
         Package *stageStrip = [[Package alloc] initWithIdentifier:@"com.cyanide.stagestrip"
@@ -564,7 +551,6 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
             niceBarLite,
             sbc,
             layoutExtras,
-            powercuff,
 
             disableAppLibrary,
 
@@ -716,7 +702,6 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
                 drag.settingsSection = kSecDragCoefficient;
                 drag;
             }),
-
 
             // Higher-risk/manual packages last so their warnings sit below core tweaks.
 #if CYANIDE_EXPERIMENTAL_TWEAKS_AVAILABLE

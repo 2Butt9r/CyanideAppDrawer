@@ -5846,6 +5846,28 @@ Use Nominal for daily use, then raise it only when you want stronger throttling.
 		<string>隐藏自动化横幅</string>
 		<key>Show Automation Banners</key>
 		<string>显示自动化横幅</string>
+		<key>Now</key>
+		<string>当前状态</string>
+		<key>Nominal</key>
+		<string>正常</string>
+		<key>Light</key>
+		<string>轻度</string>
+		<key>Moderate</key>
+		<string>中度</string>
+		<key>Heavy</key>
+		<string>重度</string>
+		<key>Apply Powercuff</key>
+		<string>应用 Powercuff</string>
+		<key>Turn Off Powercuff</key>
+		<string>关闭 Powercuff</string>
+		<key>Powercuff is on.</key>
+		<string>Powercuff 已开启。</string>
+		<key>Powercuff is off.</key>
+		<string>Powercuff 已关闭。</string>
+		<key>Choose a level, then tap Apply Powercuff. It stays on until you turn it off or restart the device. It can't run together with Home Screen tweaks. After a run with them, you may have to close Cyanide and open it again first.</key>
+		<string>先选择级别，再轻点“应用 Powercuff”。它会一直生效，直到你将其关闭或重启设备。它不能与主屏幕插件同时运行。运行过主屏幕插件后，你可能需要先关闭 Cyanide 并重新打开。</string>
+		<key>Powercuff is a manual tool now: you find it in Settings.</key>
+		<string>Powercuff 现在是手动工具：你可以在“设置”中找到它。</string>
 		<key>Lift CarPlay Lock-out</key>
 		<string>解除 CarPlay 车载限制</string>
 		<key>Highest watchOS pairing generation this iPhone will accept. 99 raises the phone-side ceiling for newer watchOS releases.</key>

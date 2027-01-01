@@ -495,12 +495,11 @@ NSString * const kSettingsSBCDockAppBundleID = @"SBCDockAppBundleID";
 NSString * const kSettingsPowercuffEnabled = @"PowercuffEnabled";
 NSString * const kSettingsCarPlayWithoutSiriEnabled = @"CarPlayWithoutSiriEnabled";
 NSString * const kSettingsPowercuffLevel   = @"PowercuffLevel";
+// Powercuff is a manual tool. Its key only names the applied marker, and
+// whether an older version had it in the queue.
 // Level thermalmonitord was last set to by Powercuff (absent: never / "off").
-// Turning Powercuff off sends "off" while this is set: thermalmonitord keeps
-// a simulated level until it restarts.
+// thermalmonitord keeps a simulated level until it restarts.
 static NSString * const kSettingsPowercuffAppliedLevel = @"PowercuffAppliedLevel";
-// Boot that level belongs to: thermalmonitord starts without one.
-static NSString * const kSettingsPowercuffAppliedBoot = @"PowercuffAppliedBootSession";
 static NSString * const kSettingsPowercuffNominalNoticeShown = @"cyanide.powercuff.nominalDefaultNoticeShown.v1";
 
 NSString * const kSettingsDSDisableAppLibrary = @"DSDisableAppLibrary";
@@ -2107,7 +2106,6 @@ static NSArray<NSString *> *settings_rc_backed_tweak_keys(void)
     dispatch_once(&once, ^{
         NSMutableArray<NSString *> *allKeys = [NSMutableArray arrayWithArray:@[
             kSettingsSBCEnabled,
-            kSettingsPowercuffEnabled,
             kSettingsDSDisableAppLibrary,
             kSettingsDSDisableTodayView,
             kSettingsDSNoSpotlightReturn,
@@ -3250,7 +3248,11 @@ static void settings_show_respring_overlay(UIViewController *fallback)
 }
 
 static NSArray<NSString *> *powercuff_levels(void) {
-    return @[ @"off", @"nominal", @"light", @"moderate", @"heavy" ];
+    return @[ @"nominal", @"light", @"moderate", @"heavy" ];
+}
+
+static NSString *powercuff_level_title(NSString *level) {
+    return CyanideLocalized(@{ @"light": @"Light", @"moderate": @"Moderate", @"heavy": @"Heavy" }[level ?: @""] ?: @"Nominal");
 }
 
 // The window tint is the real accent colour: while a modal (the activity log)
@@ -5092,15 +5094,12 @@ static BOOL settings_enabled_tweak_should_run(NSUserDefaults *d, NSString *key, 
     return !pendingOnly || settings_tweak_needs_apply(key);
 }
 
-// On the one-connection iOS 27 path, Powercuff and CarPlay need another
-// process as the RemoteCall target. A run already scoped to one of them must
-// not pull enabled SpringBoard tweaks in merely because they are active.
-static BOOL settings_run_is_process_only(BOOL oneConnection, BOOL runCarPlaySiri,
-                                         NSSet<NSString *> *onlyKeys)
+// On the one-connection iOS 27 path, CarPlay needs another process as the
+// RemoteCall target. Its run must not pull enabled SpringBoard tweaks in
+// merely because they are active.
+static BOOL settings_run_is_process_only(BOOL oneConnection, BOOL runCarPlaySiri)
 {
-    return oneConnection &&
-           (runCarPlaySiri ||
-            [onlyKeys isEqualToSet:[NSSet setWithObject:kSettingsPowercuffEnabled]]);
+    return oneConnection && runCarPlaySiri;
 }
 
 // Icon labels belong to the Home Screen layout. A run limited to other tweaks
@@ -6758,6 +6757,38 @@ static BOOL settings_apply_landscape_lock(LandscapeLock lock)
             ok = landscape_lock_set_in_session(lock);
             settings_close_springboard_session_locked("Landscape Lock");
         }
+        return ok;
+    } @finally {
+        settings_release_actions_lock();
+    }
+}
+
+// Powercuff: a one-time change inside thermalmonitord, so it can't be part of
+// a run with SpringBoard tweaks. nil turns it off.
+static BOOL settings_apply_powercuff(NSString *level)
+{
+    if (!settings_try_claim_actions_lock("Powercuff apply",
+                                         "[POWERCUFF] Another action is already running.")) {
+        return NO;
+    }
+    @try {
+        if (!settings_ensure_kexploit_for_read() || !kernel_session_ready()) {
+            log_user("[POWERCUFF] Failed: there is no kernel access.\n");
+            return NO;
+        }
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        BOOL ok = NO;
+        @synchronized (settings_rc_lock()) {
+            settings_destroy_springboard_remote_call_locked_internal("switching to thermalmonitord", NO);
+            log_user("[POWERCUFF] %s\n", level ? "Setting the level. This can take a minute." : "Turning off. This can take a minute.");
+            ok = powercuff_apply(level ? level.UTF8String : "off");
+            // A failed "off" leaves the old level in place, so its marker stays.
+            if (ok || level) settings_mark_tweak_applied(kSettingsPowercuffEnabled, ok && level);
+            if (ok && level) [d setObject:level forKey:kSettingsPowercuffAppliedLevel];
+            else if (ok) [d removeObjectForKey:kSettingsPowercuffAppliedLevel];
+        }
+        log_user("%s Powercuff %s.\n", ok ? "[OK]" : "[WARN]",
+                 !ok ? "didn't change" : level ? "is on" : "is off");
         return ok;
     } @finally {
         settings_release_actions_lock();
@@ -9635,7 +9666,6 @@ static NSString *settings_tweak_key_for_option(NSString *key)
             kSettingsDockRecentsShowRecents: kSettingsFloatingDockEnabled,
             kSettingsDockRecentsShowLibrary: kSettingsFloatingDockEnabled,
             kSettingsFloatingDockDistance:   kSettingsFloatingDockEnabled,
-            kSettingsPowercuffLevel:         kSettingsPowercuffEnabled,
         };
     });
     return key ? tweaks[key] : nil;
@@ -11228,6 +11258,11 @@ void settings_register_defaults(void)
         [defaults synchronize];
         printf("[SETTINGS] SpringBoard Tools turned off (not adapted to iOS 27 yet)\n");
     }
+    // Powercuff left the queue. What is active stays active until a restart or Turn Off.
+    if ([defaults boolForKey:kSettingsPowercuffEnabled]) {
+        [defaults setBool:NO forKey:kSettingsPowercuffEnabled];
+        printf("[SETTINGS] Powercuff taken out of the queue\n");
+    }
     // One-time: the single "Dock extra horizontal" padding became separate
     // left/right sliders. Seed both new keys from any persisted old value so an
     // existing symmetric setting carries over. One-shot flag, so later per-side
@@ -11400,20 +11435,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             // scoped right-away runs must still restore it. The resolved
             // sysctl guard is enforced at the write site below.
             BOOL runHotspotTTL63 = [d boolForKey:kSettingsHotspotTTL63Enabled];
-            BOOL runPowercuff = settings_enabled_tweak_should_run(d, kSettingsPowercuffEnabled, pendingOnly);
-            // Removed after it was applied: put thermalmonitord back to "off".
-            BOOL resetPowercuff = !runPowercuff && !ios27_unavailable_key(kSettingsPowercuffEnabled) &&
-                                  ![d boolForKey:kSettingsPowercuffEnabled] &&
-                                  [d stringForKey:kSettingsPowercuffAppliedLevel].length > 0;
-            // A restart already turned it off, so don't spend a connection on it.
-            NSString *powercuffBoot = [d stringForKey:kSettingsPowercuffAppliedBoot];
-            NSString *currentBoot = settings_boot_session_uuid();
-            if (resetPowercuff && powercuffBoot.length && currentBoot.length &&
-                ![powercuffBoot isEqualToString:currentBoot]) {
-                resetPowercuff = NO;
-                [d removeObjectForKey:kSettingsPowercuffAppliedLevel];
-                [d removeObjectForKey:kSettingsPowercuffAppliedBoot];
-            }
             // CarPlay without Siri is a manual tool: it patches the running
             // CarPlay process (it starts for each connection) only in a run
             // scoped to it (Settings button, Control Center, Shortcuts, link).
@@ -11422,13 +11443,11 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runCarPlaySiri = [carPlayOnlyKeys containsObject:kSettingsCarPlayWithoutSiriEnabled] &&
                                   !ios27_unavailable_key(kSettingsCarPlayWithoutSiriEnabled);
             // iOS 27: one connection per launch, to one process. A run for
-            // CarPlay or Powercuff alone leaves SpringBoard's leftovers for
+            // CarPlay leaves SpringBoard's leftovers for
             // later, even if a SpringBoard live tweak is still enabled.
             BOOL oneConnection = TerminusDuoRemoteCallSupported() || TerminusA13LegacyDevice();
-            BOOL processOnlyRun = settings_run_is_process_only(oneConnection,
-                                                               runCarPlaySiri,
-                                                               carPlayOnlyKeys);
-            BOOL forceSpringBoardRefresh = (runPowercuff || runCarPlaySiri) &&
+            BOOL processOnlyRun = settings_run_is_process_only(oneConnection, runCarPlaySiri);
+            BOOL forceSpringBoardRefresh = runCarPlaySiri &&
                                            settings_has_persistent_springboard_remote_call_user() &&
                                            !processOnlyRun;
             BOOL springBoardPendingOnly = pendingOnly && !forceSpringBoardRefresh;
@@ -11500,34 +11519,20 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 cleanupDisabledSpringBoardTweaks = NO;
                 undoSpringBoardTweaks = NO;
                 forceSpringBoardRefresh = NO;
-                if (runCarPlaySiri) resetPowercuff = NO;
             }
             BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runFoldFX || runCircleIcons || runCCToggles || runClearBackgrounds || runForce120 || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
-            if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
-                runPowercuff = NO;   // a full run; it's still in effect
-                log_user("[POWERCUFF] Powercuff is still active, so it isn't applied again.\n");
-            }
-            if (oneConnection && needsSpringBoard && (runPowercuff || resetPowercuff)) {
-                runPowercuff = NO;
-                resetPowercuff = NO;
-                [runWarnings addObject:@"Powercuff (close and reopen Cyanide, then apply it on its own)"];
-                log_user("[POWERCUFF] Powercuff can't share a run with Home Screen tweaks on iOS 27. "
-                         "Close Cyanide, open it again and apply Powercuff on its own.\n");
-            }
-
-            BOOL hasRunWork = runPowercuff || resetPowercuff || runCarPlaySiri || runHotspotTTL63 || needsSpringBoard || terminusSelfTest;
+            BOOL hasRunWork = runCarPlaySiri || runHotspotTTL63 || needsSpringBoard || terminusSelfTest;
             BOOL skipKernelForVPhoneSpringBoardOnly =
                 cyanide_vphone_debug_build() &&
                 needsSpringBoard &&
 
-                !runPowercuff && !resetPowercuff && !runCarPlaySiri && !runHotspotTTL63;
+                !runCarPlaySiri && !runHotspotTTL63;
             BOOL needsKernelPrimitiveStage = hasRunWork && !skipKernelForVPhoneSpringBoardOnly;
             const BOOL betaLiveProofPending =
                 needsKernelPrimitiveStage && settings_beta_live_proof_pending();
             NSUInteger total = needsKernelPrimitiveStage ? 1 : 0;
 
-            if (runPowercuff || resetPowercuff) total++;
             if (runCarPlaySiri) total++;
             if (runHotspotTTL63) total++;
             if (needsSpringBoard) total++;
@@ -11590,7 +11595,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runIconLayout) [enabledTweaks addObject:restoreIconLayout ? @"icon-layout-restore" : @"icon-layout-backup"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
-            if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
             if (runSpringBoardTweaks) [enabledTweaks addObject:@"springboard-tweaks"];
             if (runThemer) [enabledTweaks addObject:@"themer"];
             if (runSnowBoardLite) [enabledTweaks addObject:@"snowboardlite"];
@@ -11635,7 +11639,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
             }
-            if ((runCarPlaySiri || runPowercuff || resetPowercuff) &&
+            if (runCarPlaySiri &&
                 settings_springboard_session_blocked() && !betaLiveProofPending) {
                 runCompletionMessage = settings_springboard_unsupported_message();
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
@@ -11650,7 +11654,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
             }
-            if ((runCarPlaySiri || runPowercuff || resetPowercuff) &&
+            if (runCarPlaySiri &&
                 (terminus_backend_needs_reopen() ||
                  (TerminusDuoRemoteCallSupported() && TerminusDuoGeneralSessionActive()))) {
                 runCompletionMessage = settings_springboard_session_failure_message(
@@ -11686,8 +11690,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             // If the forced proof did not unlock this build, fail before any
             // SpringBoard work. The early gate above deliberately deferred
             // this check for betaLiveProofPending so the proof could run.
-            if ((needsSpringBoard || runCarPlaySiri || runPowercuff ||
-                 resetPowercuff) && settings_springboard_session_blocked()) {
+            if ((needsSpringBoard || runCarPlaySiri) && settings_springboard_session_blocked()) {
                 runCompletionMessage = settings_springboard_unsupported_message();
                 log_user("[RUN] %s\n", runCompletionMessage.UTF8String);
                 return;
@@ -12108,33 +12111,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             }
 
 
-            if (runPowercuff || resetPowercuff) {
-                settings_progress(&step, total, resetPowercuff ? "Turning Powercuff off via thermalmonitord"
-                                                               : "Applying Powercuff via thermalmonitord");
-                if (g_springboard_rc_ready || settings_any_registered_live_loop_running()) {
-                    settings_request_all_live_loops_stop("Powercuff process switch");
-                    settings_wait_live_loops_stopped_for_switch("Powercuff process switch");
-                }
-                @synchronized (settings_rc_lock()) {
-                    // This is only a transient RemoteCall target switch. Do
-                    // not run SpringBoard tweak stop paths or clear applied
-                    // package state; enabled tweaks are reapplied below.
-                    settings_destroy_springboard_remote_call_locked_internal("switching to thermalmonitord", NO);
-                    NSString *lvl = resetPowercuff ? @"off" : ([d stringForKey:kSettingsPowercuffLevel] ?: @"nominal");
-                    bool ok = powercuff_apply(lvl.UTF8String);
-                    settings_mark_tweak_applied(kSettingsPowercuffEnabled,
-                                                ok && [d boolForKey:kSettingsPowercuffEnabled]);
-                    if (ok) {
-                        if ([lvl isEqualToString:@"off"]) [d removeObjectForKey:kSettingsPowercuffAppliedLevel];
-                        else [d setObject:lvl forKey:kSettingsPowercuffAppliedLevel];
-                        [d setObject:settings_boot_session_uuid() forKey:kSettingsPowercuffAppliedBoot];
-                    }
-                    log_user("%s Powercuff %s through thermalmonitord (%s).\n",
-                             ok ? "[OK]" : "[WARN]",
-                             ok ? (resetPowercuff ? "turned off" : "applied") : "did not apply cleanly", lvl.UTF8String);
-                    if (!ok) [runWarnings addObject:@"Powercuff"];
-                }
-            }
             if (runCarPlaySiri && !carplaysiri_connected()) {
                 // Nothing to patch: keep the SpringBoard channel as it is.
                 settings_progress(&step, total, "CarPlay not connected");
@@ -12148,7 +12124,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     settings_wait_live_loops_stopped_for_switch("CarPlay process switch");
                 }
                 @synchronized (settings_rc_lock()) {
-                    // Transient RemoteCall target switch, as for Powercuff:
+                    // Transient RemoteCall target switch:
                     // enabled SpringBoard tweaks are reapplied below.
                     settings_destroy_springboard_remote_call_locked_internal("switching to CarPlay", NO);
                     CarPlaySiriResult result = carplaysiri_apply();
@@ -18157,8 +18133,13 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
 
 - (NSArray<NSDictionary *> *)powercuffRows
 {
+    NSString *level = settings_tweak_is_applied(kSettingsPowercuffEnabled)
+        ? [NSUserDefaults.standardUserDefaults stringForKey:kSettingsPowercuffAppliedLevel] : nil;
     return @[
+        @{ @"kind": @"info", @"title": @"Now", @"subtitle": level ? powercuff_level_title(level) : CyanideLocalized(@"Off") },
         @{ @"kind": @"segmented", @"key": kSettingsPowercuffLevel,   @"title": @"Level" },
+        @{ @"kind": @"button", @"title": @"Apply Powercuff",    @"action": @"powercuff-apply" },
+        @{ @"kind": @"button", @"title": @"Turn Off Powercuff", @"action": @"powercuff-off" },
     ];
 }
 
@@ -19116,8 +19097,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         [out addObject:@{@"title": @"Blockers",
                          @"value": @"In progress"}];
     } else if (section == SectionPowercuff) {
-        NSString *lvl = [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal";
-        [out addObject:@{@"title": @"Level", @"value": lvl}];
+        [out addObject:@{@"title": @"Level", @"value": powercuff_level_title([d stringForKey:kSettingsPowercuffLevel])}];
     } else if (section == SectionDockBackground) {
         [out addObject:@{@"title": @"Color", @"value": [d boolForKey:kSettingsDSDockColorOn] ? @"On" : @"Off"}];
     } else if (section == SectionPageDots) {
@@ -19263,7 +19243,6 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
         @{ @"title": @"QuickLoader",        @"icon": @"bolt.fill",                           @"color": [UIColor systemYellowColor], @"section": @(SectionQuickLoader) },
         @{ @"title": @"RepoTweaks",         @"icon": @"tray.and.arrow.down.fill",            @"color": [UIColor systemBlueColor],   @"section": @(SectionRepoTweaks) },
-        @{ @"title": @"Powercuff",          @"icon": @"bolt.slash.fill",                     @"color": [UIColor systemOrangeColor], @"section": @(SectionPowercuff) },
         @{ @"title": @"Drag Coefficient",   @"icon": @"dial.medium.fill",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionDragCoefficient) },
         @{ @"title": @"Hide Dock Background", @"icon": @"dock.rectangle",                    @"color": [UIColor systemTealColor],   @"section": @(SectionDockBackground) },
         @{ @"title": @"Icon Layout Backup", @"icon": @"square.grid.3x3.square",              @"color": [UIColor systemBlueColor],   @"section": @(SectionIconLayoutBackup) },
@@ -19360,6 +19339,7 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
 {
     return @[
         @{ @"title": @"Supervision",       @"icon": @"building.2.fill",      @"color": [UIColor systemIndigoColor], @"section": @(SectionSupervision) },
+        @{ @"title": @"Powercuff",         @"icon": @"bolt.slash.fill",      @"color": [UIColor systemOrangeColor], @"section": @(SectionPowercuff) },
         @{ @"title": @"CarPlay without Siri", @"icon": @"car.fill",           @"color": [UIColor systemGreenColor],  @"section": @(SectionCarPlay) },
         @{ @"title": @"Hotspot TTL / Hop Limit",       @"icon": @"wifi",                  @"color": [UIColor systemBlueColor],   @"section": @(-1), @"custom": @"hotspottll" },
         // Process Viewer: shipped in 1.7.0 after the rounds 23–42 stability work
@@ -19736,7 +19716,9 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
                @"Respring or reboot after applying before you try to pair.");
     }
     if (s == SectionPowercuff) {
-        return CyanideLocalized(@"Underclocks the CPU/GPU via thermalmonitord by simulating thermal pressure. Nominal is the daily-use default. Light, Moderate, and Heavy intentionally underclock the CPU more and can make the device feel laggy, especially on older hardware.");
+        return [CyanideLocalized(@"Underclocks the CPU/GPU via thermalmonitord by simulating thermal pressure. Nominal is the daily-use default. Light, Moderate, and Heavy intentionally underclock the CPU more and can make the device feel laggy, especially on older hardware.") stringByAppendingFormat:@"\n\n%@",
+               CyanideLocalized(@"Choose a level, then tap Apply Powercuff. It stays on until you turn it off or restart the device. "
+               @"It can't run together with Home Screen tweaks. After a run with them, you may have to close Cyanide and open it again first.")];
     }
     if (s == SectionStatBar) {
         return CyanideLocalized(@"Live overlay. When enabled, StatBar keeps a SpringBoard RemoteCall session open. Refresh rate applies when Cyanide is minimized but the screen is still awake; StatBar pauses while the screen is locked or asleep.");
@@ -22647,7 +22629,9 @@ void cyanide_present_contact(UIViewController *host)
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.text = nil;
         for (UIView *v in [cell.contentView.subviews copy]) [v removeFromSuperview];
-        UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:powercuff_levels()];
+        NSMutableArray<NSString *> *titles = [NSMutableArray array];
+        for (NSString *level in powercuff_levels()) [titles addObject:powercuff_level_title(level)];
+        UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:titles];
         seg.translatesAutoresizingMaskIntoConstraints = NO;
         NSString *cur = [d stringForKey:row[@"key"]] ?: @"nominal";
         NSUInteger idx = [powercuff_levels() indexOfObject:cur];
@@ -23351,6 +23335,41 @@ void cyanide_present_contact(UIViewController *host)
         return;
     }
     runLift();
+}
+
+- (void)runPowercuffOn:(BOOL)on
+{
+    if (!settings_device_supported()) return;
+    NSString *blocked = nil;
+    if (settings_springboard_session_blocked()) blocked = settings_springboard_unsupported_message();
+    else if (terminus_backend_needs_restart()) blocked = kSettingsRunNeedsRestartMessage;
+    else if (terminus_backend_needs_reopen() ||
+             (TerminusDuoRemoteCallSupported() && TerminusDuoGeneralSessionActive()))
+        blocked = settings_springboard_session_failure_message(kSettingsRunNeedsReopenMessage);
+    if (blocked) {
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Powercuff" message:blocked
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+        [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        settings_present_controller(ac, self);
+        return;
+    }
+    NSString *level = nil;
+    if (on) {
+        level = [NSUserDefaults.standardUserDefaults stringForKey:kSettingsPowercuffLevel];
+        if (![powercuff_levels() containsObject:level ?: @""]) level = @"nominal";
+    }
+    __weak typeof(self) weakSelf = self;
+    settings_ensure_explicit_krw_async(self, @"Powercuff", ^(BOOL ready) {
+        if (!ready) return;
+        [weakSelf runOneShotTweakNamed:@"Powercuff"
+                    promptsForRespring:NO
+                           successText:on ? @"Powercuff is on." : @"Powercuff is off."
+                                  work:^BOOL{
+            BOOL ok = settings_apply_powercuff(level);
+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf.tableView reloadData]; });
+            return ok;
+        }];
+    });
 }
 
 - (void)presentHotspotTTLControls
@@ -24068,12 +24087,6 @@ void cyanide_present_contact(UIViewController *host)
     if (sender.selectedSegmentIndex < 0 || sender.selectedSegmentIndex >= (NSInteger)levels.count) return;
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     [d setObject:levels[sender.selectedSegmentIndex] forKey:kSettingsPowercuffLevel];
-    // A new level is new desired state: without this, an Apply after the
-    // first one skipped Powercuff (already applied) and the old level stayed.
-    if ([d boolForKey:kSettingsPowercuffEnabled]) {
-        settings_note_package_configuration_changed(kSettingsPowercuffLevel);
-        log_user("[POWERCUFF] Level set to %s; apply to use it.\n", levels[sender.selectedSegmentIndex].UTF8String);
-    }
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
@@ -24334,6 +24347,12 @@ void cyanide_present_contact(UIViewController *host)
         } else {
             [self runOTAAction:indexPath.row == 0];
         }
+        return;
+    }
+
+    if (indexPath.section == SectionPowercuff) {
+        NSString *action = [self rowsForSection:indexPath.section][indexPath.row][@"action"];
+        if (action) [self runPowercuffOn:[action isEqualToString:@"powercuff-apply"]];
         return;
     }
 
