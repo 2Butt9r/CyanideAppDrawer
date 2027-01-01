@@ -6468,6 +6468,18 @@ Cyanide 会修改 CallServices 系统文件，并尽可能保留备份。你可�
 </string>
 		<key>Install .tendies Files…</key>
 		<string>安装 .tendies 文件…</string>
+		<key>Restart PosterBoard</key>
+		<string>重新启动 PosterBoard</string>
+		<key>Restarting PosterBoard…</key>
+		<string>正在重新启动 PosterBoard…</string>
+		<key>PosterBoard restarted. The wallpapers are in the gallery now.</key>
+		<string>PosterBoard 已重新启动。墙纸现已出现在图库中。</string>
+		<key>The gallery changes after PosterBoard restarts. A respring isn't enough: tap Restart PosterBoard, or restart your device.</key>
+		<string>图库会在 PosterBoard 重新启动后更新。仅注销不够：请轻点“重新启动 PosterBoard”，或重启设备。</string>
+		<key>Removes the wallpaper. The gallery changes after PosterBoard restarts. If it is your current Lock Screen, choose another one first. Apple's wallpapers aren't touched.</key>
+		<string>移除此墙纸。图库会在 PosterBoard 重新启动后更新。如果它是当前的锁定屏幕墙纸，请先换用其他墙纸。Apple 的墙纸不受影响。</string>
+		<key>Adds .tendies wallpapers to the Lock Screen wallpaper gallery. They show up after PosterBoard restarts: use Restart PosterBoard, or restart your device. A respring isn't enough. Install a few at a time: PosterBoard gets slow with many custom wallpapers.</key>
+		<string>将 .tendies 墙纸添加到锁定屏幕的墙纸图库。墙纸会在 PosterBoard 重新启动后出现：请使用“重新启动 PosterBoard”，或重启设备。仅注销不够。每次请只安装几张：自定义墙纸过多会使 PosterBoard 变慢。</string>
 		<key>Remove All Added</key>
 		<string>移除所有已添加的墙纸</string>
 		<key>SpringBoard: no memory for the paths</key>
