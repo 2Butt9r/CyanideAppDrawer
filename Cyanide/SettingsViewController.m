@@ -646,6 +646,7 @@ NSString * const kSettingsFloatingDockEnabled = @"FloatingDockEnabled";
 NSString * const kSettingsDockRecentsCount = @"DockRecentsCount";
 NSString * const kSettingsDockRecentsShowRecents = @"DockRecentsShowRecents";
 NSString * const kSettingsDockRecentsShowLibrary = @"DockRecentsShowLibrary";
+NSString * const kSettingsFloatingDockDistance = @"FloatingDockDistance";
 static NSString * const kSettingsDockRecentsTouched = @"DockRecentsTouched";
 NSString * const kSettingsLockedPreviewsEnabled = @"LockedPreviewsEnabled";
 NSString * const kSettingsSwitcherAutoCloseEnabled = @"SwitcherAutoCloseEnabled";
@@ -9490,6 +9491,7 @@ static NSString *settings_tweak_key_for_option(NSString *key)
             kSettingsDockRecentsCount:       kSettingsFloatingDockEnabled,
             kSettingsDockRecentsShowRecents: kSettingsFloatingDockEnabled,
             kSettingsDockRecentsShowLibrary: kSettingsFloatingDockEnabled,
+            kSettingsFloatingDockDistance:   kSettingsFloatingDockEnabled,
             kSettingsPowercuffLevel:         kSettingsPowercuffEnabled,
         };
     });
@@ -9637,6 +9639,8 @@ static BOOL settings_key_is_dockrecents(NSString *key)
 static bool settings_apply_floatingdock(NSUserDefaults *d)
 {
     bool ok = floatingdock_apply_in_session();
+    // Its place on the screen is no reason to call the Dock missing.
+    if (ok) (void)floatingdock_set_distance_in_session([d integerForKey:kSettingsFloatingDockDistance]);
     if (ok && [d boolForKey:kSettingsDockRecentsTouched]) {
         ok = dockrecents_apply_in_session([d integerForKey:kSettingsDockRecentsCount],
                                           [d boolForKey:kSettingsDockRecentsShowRecents],
@@ -10348,8 +10352,8 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
-    if (settings_key_is_dockrecents(key)) {
-        [d setBool:YES forKey:kSettingsDockRecentsTouched];
+    if (settings_key_is_dockrecents(key) || [key isEqualToString:kSettingsFloatingDockDistance]) {
+        if (settings_key_is_dockrecents(key)) [d setBool:YES forKey:kSettingsDockRecentsTouched];
         if (![d boolForKey:kSettingsFloatingDockEnabled]) return;
         if (!g_springboard_rc_ready) return;
         // The stepper sends one change per tap; only the last one is applied.
@@ -10953,6 +10957,7 @@ void settings_register_defaults(void)
         kSettingsDockRecentsCount: @(DOCK_RECENTS_DEFAULT),
         kSettingsDockRecentsShowRecents: @YES,
         kSettingsDockRecentsShowLibrary: @YES,
+        kSettingsFloatingDockDistance: @(FLOATING_DOCK_DISTANCE_DEFAULT),
         kSettingsIconLayoutBackupEnabled: @NO,
         kSettingsCircleIconsRoundness: @(CIRCLE_ICONS_ROUNDNESS_MAX),
         kSettingsCircleIconsHome: @YES,
@@ -18528,6 +18533,9 @@ static const NSInteger kPasscodePreviewRow = 1;
            @"min": @(DOCK_RECENTS_MIN), @"max": @(DOCK_RECENTS_MAX), @"default": @(DOCK_RECENTS_DEFAULT) },
         @{ @"kind": @"toggle", @"key": kSettingsDockRecentsShowRecents, @"title": @"Show recent apps" },
         @{ @"kind": @"toggle", @"key": kSettingsDockRecentsShowLibrary, @"title": @"App Library button" },
+        @{ @"kind": @"slider", @"key": kSettingsFloatingDockDistance, @"title": @"Distance from bottom",
+           @"min": @(FLOATING_DOCK_DISTANCE_MIN), @"max": @(FLOATING_DOCK_DISTANCE_MAX), @"step": @1, @"unit": @"pt",
+           @"default": @(FLOATING_DOCK_DISTANCE_DEFAULT) },
     ];
 }
 
@@ -18721,6 +18729,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         BOOL shown = [d boolForKey:kSettingsDockRecentsShowRecents];
         [out addObject:@{@"title": @"Recent apps", @"value": shown ? [NSString stringWithFormat:@"%ld", (long)[d integerForKey:kSettingsDockRecentsCount]] : @"Off"}];
         [out addObject:@{@"title": @"App Library button", @"value": [d boolForKey:kSettingsDockRecentsShowLibrary] ? @"On" : @"Off"}];
+        [out addObject:@{@"title": @"Distance from bottom", @"value": [NSString stringWithFormat:@"%ldpt", (long)[d integerForKey:kSettingsFloatingDockDistance]]}];
     } else if (section == SectionGravityLite) {
         [out addObject:@{@"title": @"Dock",         @"value": [d boolForKey:kSettingsGravityLiteDockEnabled] ? @"Included" : @"Home only"}];
         [out addObject:@{@"title": @"Strength",     @"value": [NSString stringWithFormat:@"%ld%%", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]}];
@@ -19148,7 +19157,8 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
                 stringByAppendingFormat:@"\n\n%@", CyanideLocalized(@"Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.")];
     }
     if (s == SectionFloatingDock) {
-        return CyanideLocalized(@"More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.");
+        return [CyanideLocalized(@"More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.")
+                stringByAppendingFormat:@"\n\n%@", CyanideLocalized(@"A larger distance moves the Dock up, away from the bottom edge and its round corners.")];
     }
     if (s == SectionCarrierAlias) {
         return @"Shows your own names for your carriers. A name follows the carrier, not the SIM slot, so it stays right when eSIMs trade places. "

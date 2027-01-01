@@ -385,8 +385,12 @@ O salvamento para com um respring ou reinício e recomeça na próxima execuçã
 		<string>Pastas abertas</string>
 		<key>App Library</key>
 		<string>Biblioteca de Apps</string>
+		<key>Distance from bottom</key>
+		<string>Distância da parte inferior</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>Escolha onde os ícones são redondos. Os ícones pequenos nas pastas fechadas e nos grupos da Biblioteca de Apps mantêm o formato normal.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>Uma distância maior move o Dock para cima, longe da borda inferior e de seus cantos arredondados.</string>
 		<key>Recent apps</key>
 		<string>Apps recentes</string>
 		<key>Show recent apps</key>

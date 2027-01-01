@@ -385,8 +385,12 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>المجلدات المفتوحة</string>
 		<key>App Library</key>
 		<string>مكتبة التطبيقات</string>
+		<key>Distance from bottom</key>
+		<string>المسافة من الأسفل</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>اختر أين تكون الأيقونات دائرية. الأيقونات الصغيرة على المجلدات المغلقة وفي مجموعات مكتبة التطبيقات تحتفظ بشكلها المعتاد.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>المسافة الأكبر ترفع Dock إلى أعلى، بعيدًا عن الحافة السفلية وزواياها الدائرية.</string>
 		<key>Recent apps</key>
 		<string>التطبيقات الأخيرة</string>
 		<key>Show recent apps</key>

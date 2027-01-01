@@ -385,8 +385,12 @@ respringや再起動の後にアイコンが動いていたら、ほかのもの
 		<string>開いたフォルダ</string>
 		<key>App Library</key>
 		<string>アプリライブラリ</string>
+		<key>Distance from bottom</key>
+		<string>下端からの距離</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>アイコンを丸くする場所を選べます。閉じたフォルダやアプリライブラリのグループ内の小さなアイコンは通常の形のままです。</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>距離を大きくすると、Dockが上に移動し、画面下端とその丸い角から離れます。</string>
 		<key>Recent apps</key>
 		<string>最近使ったアプリ</string>
 		<key>Show recent apps</key>

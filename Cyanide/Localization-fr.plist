@@ -385,8 +385,12 @@ L’enregistrement s’arrête avec un respring ou un redémarrage et reprend à
 		<string>Dossiers ouverts</string>
 		<key>App Library</key>
 		<string>Bibliothèque d’apps</string>
+		<key>Distance from bottom</key>
+		<string>Distance du bas</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>Choisissez où les icônes sont rondes. Les petites icônes des dossiers fermés et des groupes de la bibliothèque d’apps gardent leur forme habituelle.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>Une plus grande distance remonte le Dock, loin du bord inférieur et de ses coins arrondis.</string>
 		<key>Recent apps</key>
 		<string>Apps récentes</string>
 		<key>Show recent apps</key>

@@ -368,7 +368,7 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
         Package *floatingDock = [[Package alloc] initWithIdentifier:@"com.cyanide.floatingdock"
                                            name:@"iPad Dock"
                                shortDescription:@"iPad-style Dock with App Library"
-                                longDescription:@"Turns the Dock into SpringBoard's own iPad-style Dock, including the App Library button, for the current SpringBoard session.\n\nIn its options you can choose how many recent apps it shows, from 1 to 8, and turn off the recent apps or the App Library button.\n\nWrites no system files. Turning it off brings the stock Dock back; so does a respring. Works together with Disable App Library: the App Library is then only in the Dock.\n\nPorted from hxhlb/cyanide."
+                                longDescription:@"Turns the Dock into SpringBoard's own iPad-style Dock, including the App Library button, for the current SpringBoard session.\n\nIn its options you can choose how many recent apps it shows, from 1 to 8, turn off the recent apps or the App Library button, and set how far the Dock is from the bottom of the screen.\n\nWrites no system files. Turning it off brings the stock Dock back; so does a respring. Works together with Disable App Library: the App Library is then only in the Dock.\n\nPorted from hxhlb/cyanide."
                                         version:version
                                          author:@"Banana"
                                        category:@"SpringBoard"

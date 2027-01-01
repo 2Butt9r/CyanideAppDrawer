@@ -166,6 +166,7 @@ extern NSString * const kSettingsCircleIconsEnabled;
 extern NSString * const kSettingsDockRecentsCount;
 extern NSString * const kSettingsDockRecentsShowRecents;
 extern NSString * const kSettingsDockRecentsShowLibrary;
+extern NSString * const kSettingsFloatingDockDistance;
 extern NSString * const kSettingsIconLayoutBackupEnabled;
 extern NSString * const kSettingsCircleIconsRoundness;
 extern NSString * const kSettingsCircleIconsHome;

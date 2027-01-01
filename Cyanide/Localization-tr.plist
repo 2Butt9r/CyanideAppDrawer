@@ -385,8 +385,12 @@ Kaydetme, respring veya yeniden başlatmayla durur ve bir sonraki Cyanide çalı
 		<string>Açık klasörler</string>
 		<key>App Library</key>
 		<string>Uygulama Arşivi</string>
+		<key>Distance from bottom</key>
+		<string>Alttan uzaklık</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>Simgelerin nerede yuvarlak olacağını seçin. Kapalı klasörlerdeki ve Uygulama Arşivi gruplarındaki küçük simgeler normal şeklini korur.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>Daha büyük bir uzaklık Dock'u yukarı, alt kenardan ve yuvarlak köşelerinden uzağa taşır.</string>
 		<key>Recent apps</key>
 		<string>Son uygulamalar</string>
 		<key>Show recent apps</key>

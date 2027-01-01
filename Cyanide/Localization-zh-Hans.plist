@@ -2025,8 +2025,12 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>打开的文件夹</string>
 		<key>App Library</key>
 		<string>App 资源库</string>
+		<key>Distance from bottom</key>
+		<string>与底部的距离</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>选择哪些位置的图标变为圆形。关闭的文件夹上和 App 资源库分组中的小图标保持原本的形状。</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>距离越大，程序坞的位置越高，离屏幕底部边缘及其圆角越远。</string>
 		<key>Recent apps</key>
 		<string>最近使用的 App</string>
 		<key>Show recent apps</key>
@@ -4104,14 +4108,14 @@ Ported from d1y/cyanide-ios.</key>
 		<string>带 App 资源库的 iPad 样式程序坞</string>
 		<key>Turns the Dock into SpringBoard's own iPad-style Dock, including the App Library button, for the current SpringBoard session.
 
-In its options you can choose how many recent apps it shows, from 1 to 8, and turn off the recent apps or the App Library button.
+In its options you can choose how many recent apps it shows, from 1 to 8, turn off the recent apps or the App Library button, and set how far the Dock is from the bottom of the screen.
 
 Writes no system files. Turning it off brings the stock Dock back; so does a respring. Works together with Disable App Library: the App Library is then only in the Dock.
 
 Ported from hxhlb/cyanide.</key>
 		<string>在当前 SpringBoard 会话中，将程序坞变为 SpringBoard 自带的 iPad 样式程序坞，包含 App 资源库按钮。
 
-可在选项中设置显示多少个最近使用的 App（1 到 8 个），也可关闭最近使用的 App 或 App 资源库按钮。
+可在选项中设置显示多少个最近使用的 App（1 到 8 个），关闭最近使用的 App 或 App 资源库按钮，并设置程序坞与屏幕底部的距离。
 
 不写入系统文件。关闭后恢复系统自带的程序坞，注销同样会恢复。可与“停用 App 资源库”配合使用：这样 App 资源库就只出现在程序坞中。
 

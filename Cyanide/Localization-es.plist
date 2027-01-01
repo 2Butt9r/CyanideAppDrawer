@@ -385,8 +385,12 @@ El guardado se detiene con un respring o un reinicio y vuelve a empezar con la s
 		<string>Carpetas abiertas</string>
 		<key>App Library</key>
 		<string>Biblioteca de apps</string>
+		<key>Distance from bottom</key>
+		<string>Distancia desde abajo</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>Elige dónde son redondos los iconos. Los iconos pequeños de las carpetas cerradas y de los grupos de la biblioteca de apps conservan su forma habitual.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>Una distancia mayor sube el Dock y lo aleja del borde inferior y sus esquinas redondeadas.</string>
 		<key>Recent apps</key>
 		<string>Apps recientes</string>
 		<key>Show recent apps</key>

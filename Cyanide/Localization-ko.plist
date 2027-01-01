@@ -385,8 +385,12 @@ respring이나 재시동 후 아이콘이 옮겨졌다면 다른 것을 적용�
 		<string>열린 폴더</string>
 		<key>App Library</key>
 		<string>앱 보관함</string>
+		<key>Distance from bottom</key>
+		<string>하단과의 거리</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>아이콘을 둥글게 할 위치를 선택하세요. 닫힌 폴더와 앱 보관함 그룹의 작은 아이콘은 원래 모양을 유지합니다.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>거리를 늘리면 Dock이 위로 올라가 화면 하단과 둥근 모서리에서 멀어집니다.</string>
 		<key>Recent apps</key>
 		<string>최근 앱</string>
 		<key>Show recent apps</key>

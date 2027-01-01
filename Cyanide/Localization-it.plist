@@ -385,8 +385,12 @@ Il salvataggio si interrompe con un respring o un riavvio e riprende con la succ
 		<string>Cartelle aperte</string>
 		<key>App Library</key>
 		<string>Libreria app</string>
+		<key>Distance from bottom</key>
+		<string>Distanza dal basso</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>Scegli dove le icone sono rotonde. Le icone piccole sulle cartelle chiuse e nei gruppi della Libreria app mantengono la forma abituale.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>Una distanza maggiore sposta il Dock verso l’alto, lontano dal bordo inferiore e dai suoi angoli arrotondati.</string>
 		<key>Recent apps</key>
 		<string>App recenti</string>
 		<key>Show recent apps</key>

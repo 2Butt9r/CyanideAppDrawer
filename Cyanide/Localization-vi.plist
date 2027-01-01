@@ -385,8 +385,12 @@ Việc lưu dừng lại khi respring hoặc khởi động lại và bắt đ�
 		<string>Thư mục đang mở</string>
 		<key>App Library</key>
 		<string>Thư viện ứng dụng</string>
+		<key>Distance from bottom</key>
+		<string>Khoảng cách từ cạnh dưới</string>
 		<key>Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.</key>
 		<string>Chọn nơi biểu tượng có hình tròn. Các biểu tượng nhỏ trên thư mục đóng và trong các nhóm của Thư viện ứng dụng giữ hình dạng thường.</string>
+		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
+		<string>Khoảng cách lớn hơn đưa Dock lên cao, xa cạnh dưới và các góc bo tròn của màn hình.</string>
 		<key>Recent apps</key>
 		<string>Ứng dụng gần đây</string>
 		<key>Show recent apps</key>
