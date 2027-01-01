@@ -1527,6 +1527,28 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
                     ad_int_invocation(spotlightView, "endEditing:", 1),
                     targets);
             }
+            // v19: launch on a detached background thread.
+            // workspace openApplicationWithBundleID: waits
+            // ~11s synchronously (v16/v18 home freeze); on a
+            // background thread that wait is harmless and the
+            // activation XPC still lands on SpringBoard's main
+            // run loop. Added last so hide actions run first.
+            if (r_is_objc_ptr(workspace)) {
+                uint64_t threadCls = ad_class_cached("NSThread");
+                uint64_t launchSel = r_sel("openApplicationWithBundleID:");
+                if (r_is_objc_ptr(threadCls) && launchSel) {
+                    ADInvocationArg detachArgs[3] = {
+                        { &launchSel, sizeof(launchSel) },
+                        { &workspace, sizeof(workspace) },
+                        { &bidStr, sizeof(bidStr) },
+                    };
+                    ad_add_invocation_action(tile,
+                        ad_invocation(threadCls,
+                            "detachNewThreadSelector:toTarget:withObject:",
+                            detachArgs, 3),
+                        targets);
+                }
+            }
             // v16: NO native launch here. v1-v15 scheduled
             // performSelector:openApplicationWithBundleID:
             // afterDelay:0.4 from the tap and the screen froze
@@ -1660,6 +1682,21 @@ static const char *kAppDrawerJS =
     "// FBSSystemService openApplication:options:withResult: (async,\n"
     "// result block nil), workspace only as fallback; crumbs carry\n"
     "// dt ms from tap-pre so the next log times each step.\n"
+    "// v19: background OK (Butter). Tap still froze home ~11s and\n"
+    "// slide still felt 60 Hz. 11s matches v16 exactly, so the v18\n"
+    "// launchApplicationWithIdentifier:suspended: either returned\n"
+    "// false or blocks the same way, and the workspace sync fallback\n"
+    "// then froze the main thread. v19: native tile action detaches\n"
+    "// a background thread running workspace\n"
+    "// openApplicationWithBundleID: (the sync wait happens off the\n"
+    "// main thread; activation XPC still lands on SpringBoard's main\n"
+    "// run loop), JS no longer opens synchronously at all, crumbs\n"
+    "// record the path. Anim: CADisplayLink 80-120 Hz (paused when\n"
+    "// idle) replaces the 1/120 NSTimer -- timer + JSValue call every\n"
+    "// 8.3ms forever likely coalesced/saturated; display link is\n"
+    "// vsync-driven and only runs during snap. FPS counters in\n"
+    "// signals. Tile layout only when order dirty (149 setFrame on\n"
+    "// every engage was start-of-slide jank).\n"
     "// v18: v17 still grey (native passed style 16, not 2) and tap\n"
     "// respringed via FBS. Native now truly UIBlurEffectStyleDark\n"
     "// (2), dim max 0.05 here; launch via SpringBoard's own\n"
@@ -1761,6 +1798,13 @@ static const char *kAppDrawerJS =
     "var adTapStartMs = 0; // v17 launch timing crumbs\n"
     "var adLaunchCooldownUntil = 0;\n"
     "var adLastSignals = {};\n"
+    "var adLayoutDirty = true;\n"
+    "var adAnimFps = 0;\n"
+    "var adAnimFrames = 0;\n"
+    "var adAnimFpsStartMs = 0;\n"
+    "var adPanFps = 0;\n"
+    "var adPanFrames = 0;\n"
+    "var adPanFpsStartMs = 0;\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
     "  try {\n"
@@ -1842,6 +1886,7 @@ static const char *kAppDrawerJS =
     "}\n"
     "\n"
     "function adLayoutTiles() {\n"
+    "  adLayoutDirty = false;\n"
     "  var order = adDisplayOrder();\n"
     "  var visible = {};\n"
     "  var cols = adLayoutCfg.cols;\n"
@@ -1889,7 +1934,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 18,\n"
+    "    v: 19,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -1905,7 +1950,9 @@ static const char *kAppDrawerJS =
     "      ? adWinHidden(adControlCenterWindow) : null,\n"
     "    coverWinHidden: (typeof adCoverSheetWindow !== 'undefined')\n"
     "      ? adWinHidden(adCoverSheetWindow) : null,\n"
-    "    tileCount: adApps.length\n"
+    "    tileCount: adApps.length,\n"
+    "    animFps: adAnimFps,\n"
+    "    panFps: adPanFps\n"
     "  };\n"
     "  adLastSignals = signals;\n"
     "  var debugObj = {};\n"
@@ -1933,7 +1980,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 18,\n"
+    "      v: 19,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -1949,11 +1996,13 @@ static const char *kAppDrawerJS =
     "\n"
     "function adRecordUse(bid) {\n"
     "  if (!bid) return;\n"
+    "  adLayoutDirty = true;\n"
     "  adState.lastUsed[bid] = Date.now();\n"
     "  adSaveState();\n"
     "}\n"
     "\n"
     "function adTogglePin(bid) {\n"
+    "  adLayoutDirty = true;\n"
     "  var at = adState.pinned.indexOf(bid);\n"
     "  if (at >= 0) adState.pinned.splice(at, 1);\n"
     "  else adState.pinned.push(bid);\n"
@@ -1963,6 +2012,7 @@ static const char *kAppDrawerJS =
     "\n"
     "// Stage 5 interface: search field will call this on every keystroke.\n"
     "function adSetSearchQuery(query) {\n"
+    "  adLayoutDirty = true;\n"
     "  adQuery = query ? String(query) : '';\n"
     "  adLayoutTiles();\n"
     "}\n"
@@ -1970,6 +2020,7 @@ static const char *kAppDrawerJS =
     "// Stage 6 interface: drag-reorder applies to the pinned section (the\n"
     "// unpinned section is always last-used order by spec).\n"
     "function adMovePinned(bid, toIndex) {\n"
+    "  adLayoutDirty = true;\n"
     "  var from = adState.pinned.indexOf(bid);\n"
     "  if (from < 0) return;\n"
     "  adState.pinned.splice(from, 1);\n"
@@ -2076,7 +2127,7 @@ static const char *kAppDrawerJS =
     "}\n"
     "\n"
     "function adBeginPresenting() {\n"
-    "  adLayoutTiles();\n"
+    "  if (adLayoutDirty) adLayoutTiles();\n"
     "  try { adScroll.contentOffset = { x: 0, y: 0 }; } catch (e) {}\n"
     "  adSetHidden(adDrawer, false);\n"
     "  try { adDrawer.setAlpha(1); } catch (e) {}\n"
@@ -2118,15 +2169,37 @@ static const char *kAppDrawerJS =
     "  return rawOffset < (open + adHeight()) / 2 ? open : adHeight();\n"
     "}\n"
     "\n"
+    "function adSetDisplayLinkPaused(paused) {\n"
+    "  try {\n"
+    "    if (typeof adDisplayLink !== 'undefined' && adDisplayLink) {\n"
+    "      adDisplayLink.setPaused(!!paused);\n"
+    "    }\n"
+    "  } catch (e) {}\n"
+    "}\n"
+    "\n"
     "function adStartSnap(target, velocityY) {\n"
     "  adDragging = null;\n"
+    "  adAnimFrames = 0;\n"
+    "  adAnimFpsStartMs = Date.now();\n"
+    "  adSetDisplayLinkPaused(false);\n"
     "  adAnim = { x: adOffset, v: velocityY || 0, target: target,\n"
     "             lastMs: Date.now() };\n"
     "  if (target === adOpenOffset()) adBeginPresenting();\n"
     "}\n"
     "\n"
     "function adAnimTick() {\n"
-    "  if (!adAnim || adDragging) return 'idle';\n"
+    "  if (!adAnim || adDragging) {\n"
+    "    adSetDisplayLinkPaused(true);\n"
+    "    return 'idle';\n"
+    "  }\n"
+    "  adAnimFrames++;\n"
+    "  var fpsNow = Date.now();\n"
+    "  if (adAnimFpsStartMs && fpsNow - adAnimFpsStartMs >= 500) {\n"
+    "    adAnimFps = Math.round(adAnimFrames * 1000 /\n"
+    "                           (fpsNow - adAnimFpsStartMs));\n"
+    "    adAnimFrames = 0;\n"
+    "    adAnimFpsStartMs = fpsNow;\n"
+    "  }\n"
     "  var now = Date.now();\n"
     "  var dt = (now - adAnim.lastMs) / 1000;\n"
     "  adAnim.lastMs = now;\n"
@@ -2146,6 +2219,7 @@ static const char *kAppDrawerJS =
     "      Math.abs(adAnim.v) < 12) {\n"
     "    if (adAnim.target === adOpenOffset()) adFinishOpen();\n"
     "    else adFinishClosed();\n"
+    "    adSetDisplayLinkPaused(true);\n"
     "    return 'settled';\n"
     "  }\n"
     "  adApplyOffset(adDampedOffset(adAnim.x));\n"
@@ -2206,6 +2280,15 @@ static const char *kAppDrawerJS =
     "      adApplyOffset(adHeight());\n"
     "    }\n"
     "    adApplyOffset(adDampedOffset(adDragStartOffset + tr.y));\n"
+    "    adPanFrames++;\n"
+    "    var panNow = Date.now();\n"
+    "    if (!adPanFpsStartMs) adPanFpsStartMs = panNow;\n"
+    "    if (panNow - adPanFpsStartMs >= 500) {\n"
+    "      adPanFps = Math.round(adPanFrames * 1000 /\n"
+    "                            (panNow - adPanFpsStartMs));\n"
+    "      adPanFrames = 0;\n"
+    "      adPanFpsStartMs = panNow;\n"
+    "    }\n"
     "    adBreadcrumb('changed');\n"
     "    return 'dragging';\n"
     "  }\n"
@@ -2272,6 +2355,15 @@ static const char *kAppDrawerJS =
     "      adSetWindowVisible(true, true);\n"
     "    }\n"
     "    adApplyOffset(adDampedOffset(adDragStartOffset + tr.y));\n"
+    "    adPanFrames++;\n"
+    "    var panNow = Date.now();\n"
+    "    if (!adPanFpsStartMs) adPanFpsStartMs = panNow;\n"
+    "    if (panNow - adPanFpsStartMs >= 500) {\n"
+    "      adPanFps = Math.round(adPanFrames * 1000 /\n"
+    "                            (panNow - adPanFpsStartMs));\n"
+    "      adPanFrames = 0;\n"
+    "      adPanFpsStartMs = panNow;\n"
+    "    }\n"
     "    adBreadcrumb('changed');\n"
     "    return 'dragging';\n"
     "  }\n"
@@ -2334,16 +2426,20 @@ static const char *kAppDrawerJS =
     "  adPendingLaunch = null;\n"
     "  adLaunchCooldownUntil = Date.now() + 1500;\n"
     "  adBreadcrumb('open-pre', true, bid);\n"
+    "  // v19: native tile action already detached a background\n"
+    "  // thread running workspace openApplicationWithBundleID: --\n"
+    "  // the ~11s sync wait is off the main thread now. JS must NOT\n"
+    "  // open again (double launch) and must never fall back to the\n"
+    "  // synchronous workspace call that froze home in v16/v18.\n"
+    "  if (typeof adNativeLaunch !== 'undefined' && adNativeLaunch) {\n"
+    "    adBreadcrumb('open-done-bg', true, bid);\n"
+    "    return;\n"
+    "  }\n"
     "  var ok = false;\n"
     "  try {\n"
     "    if (typeof adApp !== 'undefined' && adApp &&\n"
     "        adApp.launchApplicationWithIdentifierSuspended) {\n"
-    "      // v18: SpringBoard's own launch path (async activation,\n"
-    "      // no FBS -- that respringed on iOS 27 in v17).\n"
     "      ok = !!adApp.launchApplicationWithIdentifierSuspended(bid, false);\n"
-    "    }\n"
-    "    if (!ok && typeof adWorkspace !== 'undefined' && adWorkspace) {\n"
-    "      ok = !!adWorkspace.openApplicationWithBundleID(bid);\n"
     "    }\n"
     "  } catch (e) {}\n"
     "  adBreadcrumb(ok ? 'open-done' : 'open-failed', true, bid);\n"
@@ -2471,10 +2567,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView12" },
-        { "UIButton", "CyanideADJSButton12" },
-        { "UIScrollView", "CyanideADJSScroll12" },
-        { "UILabel", "CyanideADJSLabel12" },
+        { "UIView", "CyanideADJSView13" },
+        { "UIButton", "CyanideADJSButton13" },
+        { "UIScrollView", "CyanideADJSScroll13" },
+        { "UILabel", "CyanideADJSLabel13" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2562,7 +2658,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp18",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp19",
                                         appCls, kAppProps, 1,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -2682,7 +2778,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow13",
+                                        "CyanideADJSWindow14",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -2793,11 +2889,24 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "locationInView:", "{CGPoint=dd}24@0:8@16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan7",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan8",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 3);
         } else {
             ok = false;
+        }
+    }
+    // v19: CADisplayLink setPaused: for 120 Hz snap animation.
+    {
+        uint64_t dlCls = r_class("CADisplayLink");
+        if (r_is_objc_ptr(dlCls)) {
+            static const ADJSMethodSpec kDisplayLinkMethods[] = {
+                { "setPaused:", "v24@0:8B16" },
+            };
+            (void)ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSDisplayLink19",
+                                        dlCls, NULL, 0,
+                                        kDisplayLinkMethods, 1);
         }
     }
     // v16: launch from the JS tick (breadcrumbs around it).
@@ -2809,7 +2918,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace18", cls,
+                                        "CyanideADJSWorkspace19", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3153,6 +3262,18 @@ bool appdrawer_apply_in_session(void)
         ad_release(baselineStr);
     }
     ad_js_set_global(ctx, "adWorkspace", workspace);
+    // v19: tells JS the native background-thread launch is
+    // armed, so it must not open synchronously itself.
+    if (r_is_objc_ptr(workspace)) {
+        uint64_t numCls = ad_class_cached("NSNumber");
+        uint64_t yesNum = r_is_objc_ptr(numCls)
+            ? r_msg2_main(numCls, "numberWithBool:", 1, 0, 0, 0) : 0;
+        if (r_is_objc_ptr(yesNum)) {
+            ad_js_set_global(ctx, "adNativeLaunch", yesNum);
+        }
+        printf("[AD] native background launch armed\n");
+        fflush(stdout);
+    }
     ad_js_set_global(ctx, "adCmd", ui.cmdPanel);
     ad_js_set_global(ctx, "adPending", ui.pendingLabel);
     ad_js_set_global(ctx, "adData", dataStr);
@@ -3277,9 +3398,11 @@ bool appdrawer_apply_in_session(void)
     // whether the tick or the detection signal was at fault).
     printf("[AD] phase: timer scheduled\n");
     fflush(stdout);
-    // v18: 120 Hz animation timer for snap spring (Butter: 60 Hz
-    // felt half-rate on the 120 Hz panel); JS returns
-    // immediately when idle.
+    // v19: CADisplayLink 80-120 Hz for snap spring. v18's
+    // 1/120 NSTimer still felt 60 Hz (timer coalescing + a
+    // JSValue call every 8.3ms forever). Display link is
+    // vsync-driven, preferredFrameRateRange 80/120/120, and
+    // paused while idle (JS unpauses on snap start).
     uint64_t animKey = r_nsstr_retained("adAnimTick");
     uint64_t animFn = r_is_objc_ptr(animKey)
         ? r_msg2_main(ctx, "objectForKeyedSubscript:", animKey, 0, 0, 0)
@@ -3290,12 +3413,36 @@ bool appdrawer_apply_in_session(void)
         ADInvocationArg animArg = { &emptyArr, sizeof(emptyArr) };
         animInv = ad_invocation(animFn, "callWithArguments:",
                                 &animArg, 1);
-        if (r_is_objc_ptr(animInv) &&
-            ad_schedule_tick_timer(homeVC, animInv, 1.0 / 120.0,
-                                   kADAnimTimerKey)) {
-            printf("[AD] phase: anim timer scheduled\n");
+        uint64_t dlCls = ad_class_cached("CADisplayLink");
+        uint64_t displayLink = (r_is_objc_ptr(animInv) &&
+                                r_is_objc_ptr(dlCls))
+            ? r_msg2_main(dlCls, "displayLinkWithTarget:selector:",
+                          animInv, ad_invoke_sel(), 0, 0) : 0;
+        if (r_is_objc_ptr(displayLink)) {
+            // CAFrameRateRange {float min, max, preferred}
+            float range[3] = { 80.0f, 120.0f, 120.0f };
+            ADInvocationArg rangeArg = { range, sizeof(range) };
+            uint64_t rangeInv = ad_invocation(displayLink,
+                "setPreferredFrameRateRange:", &rangeArg, 1);
+            if (r_is_objc_ptr(rangeInv)) {
+                r_msg2_main(rangeInv, "invoke", 0, 0, 0, 0);
+                ad_release(rangeInv);
+            }
+            r_msg2_main(displayLink, "setPaused:", 1, 0, 0, 0);
+            uint64_t NSRunLoop = ad_class_cached("NSRunLoop");
+            uint64_t loop = r_is_objc_ptr(NSRunLoop)
+                ? r_msg2_main(NSRunLoop, "mainRunLoop", 0, 0, 0, 0) : 0;
+            uint64_t commonMode = r_nsstr_retained("kCFRunLoopCommonModes");
+            if (r_is_objc_ptr(loop) && r_is_objc_ptr(commonMode)) {
+                r_msg2_main(displayLink, "addToRunLoop:forMode:",
+                            loop, commonMode, 0, 0);
+            }
+            ad_release(commonMode);
+            ad_js_set_global(ctx, "adDisplayLink", displayLink);
+            ad_set_assoc_object(homeVC, kADAnimTimerKey, displayLink);
+            printf("[AD] phase: display link 120Hz installed\n");
         } else {
-            printf("[AD] anim timer installation failed\n");
+            printf("[AD] display link installation failed\n");
         }
         fflush(stdout);
     }
