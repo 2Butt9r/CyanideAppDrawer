@@ -501,11 +501,42 @@ class DuoWorkerSessionTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("general session bounded wait checks done bad=0x0", r.stdout)
 
+    def test_default_logger_hides_per_call_lines(self):
+        start = SELFTEST.index("static BOOL TerminusDuoSessionLineIsNotable(")
+        end = SELFTEST.index("static void TerminusDuoCloseWorkerSocket(")
+        src = ("#import <Foundation/Foundation.h>\n"
+               "typedef void (^krw_log_block_t)(NSString *line);\n" + SELFTEST[start:end] + r"""
+int main(void) { @autoreleasepool {
+    krw_log_block_t log = TerminusDuoSessionLoggerOrDefault(nil);
+    NSString *in = [[NSString alloc] initWithData:[NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile]
+                                         encoding:NSUTF8StringEncoding];
+    for (NSString *l in [in componentsSeparatedByString:@"\n"]) if (l.length) log(l);
+} return 0; }
+""")
+        call = [
+            "RC DUO IO phase=transport-quiesce state=begin label=state-reply-general-session:call-name timeout_ms=45000",
+            "RC DUO IO phase=transport-quiesce state=done label=state-reply-general-session:call-name",
+            "RC DUO STATE_REPLY phase=general-session:call-name policy=mach-exception-bit-clear options=0x1",
+            "RC DUO CALL call=general-session:call-name mode=no-ptrauth function=0x1 return=0x0 exception=1 code1=0x401 valid=1",
+            "RC DUO GENERAL_CMD kind=call-name name=free bytes=0 ok=1 dispatches=3 total_ms=0.4",
+        ]
+        wait = "RC DUO START waiting for ready elapsed_s=15"
+        bad = "RC DUO IO phase=transport-quiesce state=failed label=x error=closed"
+        with tempfile.TemporaryDirectory() as tmp:
+            m, exe = pathlib.Path(tmp) / "t.m", pathlib.Path(tmp) / "t"
+            m.write_text(src)
+            subprocess.run(["clang", "-fobjc-arc", "-framework", "Foundation", str(m), "-o", str(exe)], check=True)
+            run = lambda lines: subprocess.run([str(exe)], input="\n".join(lines), text=True,
+                                               capture_output=True, check=True).stdout.splitlines()
+            self.assertEqual(run(call * 50), [])
+            # A wait or a failure also says what came right before it.
+            self.assertEqual(run(call + [wait, bad] + call), [call[-1], wait, bad])
+
     def test_source_wiring_and_no_fd_leaks(self):
         # Worker lifecycle events reach log_write through printf in selftest.
         self.assertIn("RCDuoWorkerIOSetLogSink(TerminusDuoWorkerLogSink)", SELFTEST)
         self.assertIn("printf(\"[DUO-WORKER] %s\\n\", line)", SELFTEST)
-        # Default logger forwards milestones to shareable log (not no-op).
+        # Default logger forwards problems and waits to shareable log (not no-op).
         self.assertIn("TerminusDuoSessionLoggerOrDefault(logger)", SELFTEST)
         self.assertIn("printf(\"%s\\n\", line.UTF8String)", SELFTEST)
         for head in ("BOOL TerminusDuoGeneralSessionStartWithLogger(",
