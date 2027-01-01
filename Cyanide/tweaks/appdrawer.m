@@ -1255,7 +1255,7 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
         uint64_t blurCls = ad_class_cached("UIBlurEffect");
         uint64_t effect = 0;
         if (r_is_objc_ptr(blurCls)) {
-            effect = r_msg2_main(blurCls, "effectWithStyle:", 16, 0, 0, 0); // UIBlurEffectStyleDark classic pure blur (v17, switcher-like, no grey material)
+            effect = r_msg2_main(blurCls, "effectWithStyle:", 2, 0, 0, 0); // v18: UIBlurEffectStyleDark truly (v17 passed 16 ultra-thin material = grey)
             if (!r_is_objc_ptr(effect)) {
                 effect = r_msg2_main(blurCls, "effectWithStyle:", 2,
                                      0, 0, 0);
@@ -1303,7 +1303,7 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
                 out->tint = tint;
             }
             ad_log_frame("drawer blur", blurView);
-            printf("[AD] drawer blur background installed style=2 tint=0 dim=0.10 drawerbg=clear\n");
+            printf("[AD] drawer blur background installed style=2 tint=0 dim=0.05 drawerbg=clear\n");
         } else {
             ad_set_background_white_alpha(drawer, 0.08, 0.97);
             printf("[AD] drawer blur unavailable; dark tint fallback\n");
@@ -1660,6 +1660,12 @@ static const char *kAppDrawerJS =
     "// FBSSystemService openApplication:options:withResult: (async,\n"
     "// result block nil), workspace only as fallback; crumbs carry\n"
     "// dt ms from tap-pre so the next log times each step.\n"
+    "// v18: v17 still grey (native passed style 16, not 2) and tap\n"
+    "// respringed via FBS. Native now truly UIBlurEffectStyleDark\n"
+    "// (2), dim max 0.05 here; launch via SpringBoard's own\n"
+    "// launchApplicationWithIdentifier:suspended:, workspace sync\n"
+    "// only as last fallback. Anim timer 120 Hz (Butter: slide felt\n"
+    "// 60 Hz on the 120 Hz panel).\n"
     "//\n"
     "// v15 (Butter, 2027-01-01): v14 opened/scrolled/closed without\n"
     "// respring, but UIScreen bounds came back landscape (874x402) at\n"
@@ -1883,7 +1889,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 17,\n"
+    "    v: 18,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -1927,7 +1933,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 17,\n"
+    "      v: 18,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2048,7 +2054,7 @@ static const char *kAppDrawerJS =
     "  // Dim follows the gesture: open amount = darkness.\n"
     "  if (typeof adDim !== 'undefined' && adDim) {\n"
     "    var p = adProgress(displayOffset);\n"
-    "    try { adDim.setAlpha(p * 0.10); } catch (e) {}\n"
+    "    try { adDim.setAlpha(p * 0.05); } catch (e) {}\n"
     "    var showDim = p > 0.001;\n"
     "    if (showDim !== adDimShown) {\n"
     "      adDimShown = showDim;\n"
@@ -2330,11 +2336,13 @@ static const char *kAppDrawerJS =
     "  adBreadcrumb('open-pre', true, bid);\n"
     "  var ok = false;\n"
     "  try {\n"
-    "    if (typeof adFBS !== 'undefined' && adFBS) {\n"
-    "      // Async FrontBoard open; returns immediately, no 11s block.\n"
-    "      adFBS.openApplicationOptionsWithResult(bid, null, null);\n"
-    "      ok = true;\n"
-    "    } else if (typeof adWorkspace !== 'undefined' && adWorkspace) {\n"
+    "    if (typeof adApp !== 'undefined' && adApp &&\n"
+    "        adApp.launchApplicationWithIdentifierSuspended) {\n"
+    "      // v18: SpringBoard's own launch path (async activation,\n"
+    "      // no FBS -- that respringed on iOS 27 in v17).\n"
+    "      ok = !!adApp.launchApplicationWithIdentifierSuspended(bid, false);\n"
+    "    }\n"
+    "    if (!ok && typeof adWorkspace !== 'undefined' && adWorkspace) {\n"
     "      ok = !!adWorkspace.openApplicationWithBundleID(bid);\n"
     "    }\n"
     "  } catch (e) {}\n"
@@ -2457,7 +2465,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t switcherWindow,
                                uint64_t homeWindow,
                                uint64_t ccWindow, uint64_t coverWindow,
-                               uint64_t switcherState, uint64_t workspace, uint64_t fbs)
+                               uint64_t switcherState, uint64_t workspace)
 {
     bool ok = true;
     // Export view properties on each concrete class the script touches;
@@ -2547,8 +2555,21 @@ static bool ad_install_exports(uint64_t jsExportProto,
               NULL },
         };
         if (r_is_objc_ptr(appCls)) {
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp3",
-                                        appCls, kAppProps, 1, NULL, 0);
+            // v18: SpringBoard's own launch selector; FBS path
+            // respringed on device in v17, workspace sync froze
+            // ~11s in v16. id + BOOL args only.
+            static const ADJSMethodSpec kAppMethods[] = {
+                { "launchApplicationWithIdentifier:suspended:",
+                  "B28@0:8@16B24" },
+            };
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp18",
+                                        appCls, kAppProps, 1,
+                                        kAppMethods, 1);
+            printf("[AD] launch export responds=%d\n",
+                   r_responds(uiApp,
+                       "launchApplicationWithIdentifier:suspended:")
+                       ? 1 : 0);
+            fflush(stdout);
         }
         uint64_t sbAppCls = r_class("SBApplication");
         if (r_is_objc_ptr(sbAppCls)) {
@@ -2772,7 +2793,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "locationInView:", "{CGPoint=dd}24@0:8@16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan6",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan7",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 3);
         } else {
@@ -2788,38 +2809,14 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace17", cls,
+                                        "CyanideADJSWorkspace18", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
                r_responds(workspace, "openApplicationWithBundleID:") ? 1 : 0);
         fflush(stdout);
     }
-    // v17: async FrontBoard open. LSApplicationWorkspace
-    // openApplicationWithBundleID: blocked SpringBoard's main
-    // thread ~11s on device (v16). FBSSystemService
-    // openApplication:options:withResult: is the async path
-    // tweaks use; result block nil, id args only.
-    if (r_is_objc_ptr(fbs)) {
-        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
-                                    fbs, 0, 0, 0, 0, 0, 0, 0);
-        static const ADJSMethodSpec kFBSMethods[] = {
-            { "openApplication:options:withResult:",
-              "v40@0:8@16@24@32" },
-        };
-        if (r_is_objc_ptr(cls)) {
-            ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSFBS17", cls,
-                                        NULL, 0, kFBSMethods, 1);
-        }
-        printf("[AD] fbs export responds=%d\n",
-               r_responds(fbs, "openApplication:options:withResult:")
-                   ? 1 : 0);
-        fflush(stdout);
-    } else {
-        printf("[AD] fbs unavailable; workspace launch fallback\n");
-        fflush(stdout);
-    }
+    // v18: FBS export removed (respringed on tap in v17).
     if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
         uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
                                     homeVC, 0, 0, 0, 0, 0, 0, 0);
@@ -2963,13 +2960,6 @@ bool appdrawer_apply_in_session(void)
     uint64_t LSCls = r_class("LSApplicationWorkspace");
     uint64_t workspace = r_is_objc_ptr(LSCls)
         ? r_msg2_main(LSCls, "defaultWorkspace", 0, 0, 0, 0) : 0;
-    uint64_t FBSCls = r_class("FBSSystemService");
-    uint64_t fbs = (r_is_objc_ptr(FBSCls) &&
-                    r_responds(FBSCls, "sharedService"))
-        ? r_msg2_main(FBSCls, "sharedService", 0, 0, 0, 0) : 0;
-    printf("[AD] fbs sharedService=%#llx\n",
-           (unsigned long long)fbs);
-    fflush(stdout);
 
     // v11: drawer window created before UI build so tile tap
     // actions can hide it / resign key before launching.
@@ -3102,7 +3092,7 @@ bool appdrawer_apply_in_session(void)
                             dimmingWindow, drawerWindow,
                             spotlightView, spotlightHostView,
                             switcherWindow, homeWindow, ccWindow,
-                            coverWindow, switcherState, workspace, fbs)) {
+                            coverWindow, switcherState, workspace)) {
         printf("[AD] JSExport installation incomplete\n");
     }
 
@@ -3163,7 +3153,6 @@ bool appdrawer_apply_in_session(void)
         ad_release(baselineStr);
     }
     ad_js_set_global(ctx, "adWorkspace", workspace);
-    ad_js_set_global(ctx, "adFBS", fbs);
     ad_js_set_global(ctx, "adCmd", ui.cmdPanel);
     ad_js_set_global(ctx, "adPending", ui.pendingLabel);
     ad_js_set_global(ctx, "adData", dataStr);
@@ -3288,7 +3277,8 @@ bool appdrawer_apply_in_session(void)
     // whether the tick or the detection signal was at fault).
     printf("[AD] phase: timer scheduled\n");
     fflush(stdout);
-    // v12: 60 Hz animation timer for snap spring; JS returns
+    // v18: 120 Hz animation timer for snap spring (Butter: 60 Hz
+    // felt half-rate on the 120 Hz panel); JS returns
     // immediately when idle.
     uint64_t animKey = r_nsstr_retained("adAnimTick");
     uint64_t animFn = r_is_objc_ptr(animKey)
@@ -3301,7 +3291,7 @@ bool appdrawer_apply_in_session(void)
         animInv = ad_invocation(animFn, "callWithArguments:",
                                 &animArg, 1);
         if (r_is_objc_ptr(animInv) &&
-            ad_schedule_tick_timer(homeVC, animInv, 1.0 / 60.0,
+            ad_schedule_tick_timer(homeVC, animInv, 1.0 / 120.0,
                                    kADAnimTimerKey)) {
             printf("[AD] phase: anim timer scheduled\n");
         } else {
