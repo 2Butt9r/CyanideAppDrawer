@@ -1184,6 +1184,8 @@ static void ad_configure_label(uint64_t label, const char *text,
 typedef struct {
     uint64_t drawer;
     uint64_t dim;       // full-screen dim button behind the sheet
+    uint64_t blur;      // UIVisualEffectView frost (v14 re-framed)
+    uint64_t tint;
     uint64_t scroll;
     uint64_t tiles;     // NSMutableArray, index-aligned with apps
     uint64_t markers;   // NSMutableArray, index-aligned
@@ -1238,29 +1240,36 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
             ? r_msg2_main(vevAlloc, "initWithEffect:", effect, 0, 0, 0)
             : 0;
         if (r_is_objc_ptr(blurView)) {
-            ad_set_frame_strong(blurView,
-                                (ADRect){0, 0, screenW, sheetH});
+            // v14 blur frame root cause: v13 set the frame BEFORE
+            // addSubview into a drawer whose own frame was not yet
+            // final, and the effect view read back 0x0 on device.
+            // Add first, flexible autoresizing so it follows the
+            // sheet bounds, then strong-frame and read back.
             r_msg2_main(blurView, "setHidden:", 0, 0, 0, 0);
             ad_send_double(blurView, "setAlpha:", 1.0);
-            r_msg2_main(blurView, "setAutoresizingMask:", 0, 0, 0, 0);
+            r_msg2_main(blurView, "setAutoresizingMask:", 18, 0, 0, 0);
             r_msg2_main(blurView, "setUserInteractionEnabled:", 0,
                         0, 0, 0);
             r_msg2_main(drawer, "addSubview:", blurView, 0, 0, 0);
-            ad_release(blurView);
+            ad_set_frame_strong(blurView,
+                                (ADRect){0, 0, screenW, sheetH});
+            ad_log_frame("drawer blur after-add", blurView);
+            out->blur = blurView;
             // v12: deepen the frost -- v11 blur let underlying
             // content read through. Black tint over the blur,
             // under the tiles.
             uint64_t tint = ad_make_view("UIView",
                                          (ADRect){0, 0, screenW, sheetH});
             if (r_is_objc_ptr(tint)) {
-                ad_set_frame_strong(tint,
-                                    (ADRect){0, 0, screenW, sheetH});
                 ad_set_background_white_alpha(tint, 0.0, 0.35);
-                r_msg2_main(tint, "setAutoresizingMask:", 0, 0, 0, 0);
+                r_msg2_main(tint, "setAutoresizingMask:", 18, 0, 0, 0);
                 r_msg2_main(tint, "setUserInteractionEnabled:", 0,
                             0, 0, 0);
                 r_msg2_main(drawer, "addSubview:", tint, 0, 0, 0);
-                ad_release(tint);
+                ad_set_frame_strong(tint,
+                                    (ADRect){0, 0, screenW, sheetH});
+                ad_log_frame("drawer tint", tint);
+                out->tint = tint;
             }
             ad_log_frame("drawer blur", blurView);
             printf("[AD] drawer blur background installed style=18\n");
@@ -1291,6 +1300,7 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
         ad_set_layer_corner(grabber, 2.5, 0);
         r_msg2_main(grabber, "setUserInteractionEnabled:", 0, 0, 0, 0);
         r_msg2_main(drawer, "addSubview:", grabber, 0, 0, 0);
+        ad_log_frame("drawer grabber", grabber);
         ad_release(grabber);
     }
 
@@ -1600,6 +1610,16 @@ static const char *kAppDrawerJS =
     "//   adData          NSString JSON {apps:[{bid,name,recentRank}]}\n"
     "//   adLayout        NSString JSON {cols,tileW,tileH,headerH,width,height}\n"
     "//\n"
+    "// v14 (Butter, 2027-01-01): v13 Dock swipe-up respringed instantly\n"
+    "// and the breadcrumb never recorded it. Suspects vs v12, in order:\n"
+    "// breadcrumb called adScrollOffsetY() (KVC valueForKeyPath on\n"
+    "// contentOffset.y) even on the home pan; dim hidden toggled on\n"
+    "// every pan event; breadcrumb written only after the first struct\n"
+    "// location call and never synchronize()d. v14: breadcrumb first\n"
+    "// (before any struct call) with synchronize on began/ended/first\n"
+    "// engage, no KVC scroll read anywhere, dim alpha only per event\n"
+    "// (hidden toggles on transitions), version marker in signals.\n"
+    "//\n"
     "// v13 (Butter, 2027-01-01): iOS sheet style -- the drawer stops\n"
     "// short of the top (topInset ~10% of screen height), rounded top\n"
     "// corners, grabber bar; drag the grabber/header down to close, tap\n"
@@ -1672,6 +1692,7 @@ static const char *kAppDrawerJS =
     "var adTickCount = 0;\n"
     "var adDragFromHeader = false;\n"
     "var adLastCrumbMs = 0;\n"
+    "var adDimShown = false;\n"
     "var adLastSignals = {};\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
@@ -1801,6 +1822,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
+    "    v: 14,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -1833,23 +1855,26 @@ static const char *kAppDrawerJS =
     "  return signals;\n"
     "}\n"
     "\n"
-    "// v13: gesture breadcrumb into the same debug key, no synchronize.\n"
-    "// If SpringBoard dies mid-gesture the last phase/offset survives in\n"
-    "// defaults and shows up in the next Run's resident report.\n"
-    "function adBreadcrumb(phase) {\n"
+    "// v14: gesture breadcrumb into the same debug key. Written BEFORE\n"
+    "// any struct pan call on began, and synchronize()d on began/ended/\n"
+    "// first-engage so a mid-gesture respring leaves the last step in\n"
+    "// defaults for the next Run's resident report. No scroll KVC read\n"
+    "// (v13 suspect). Changed crumbs stay throttled + unsynchronized.\n"
+    "function adBreadcrumb(phase, sync) {\n"
     "  var now = Date.now();\n"
     "  if (phase === 'changed' && now - adLastCrumbMs < 250) return;\n"
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
+    "      v: 14,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
     "      offset: Math.round(adOffset),\n"
     "      fromHeader: adDragFromHeader,\n"
-    "      scrollY: Math.round(adScrollOffsetY()),\n"
     "      ms: now\n"
     "    }), AD_DEBUG_KEY);\n"
+    "    if (sync) adDefaults.synchronize();\n"
     "  } catch (e) {}\n"
     "}\n"
     "\n"
@@ -1961,7 +1986,11 @@ static const char *kAppDrawerJS =
     "  if (typeof adDim !== 'undefined' && adDim) {\n"
     "    var p = adProgress(displayOffset);\n"
     "    try { adDim.setAlpha(p * 0.45); } catch (e) {}\n"
-    "    adSetHidden(adDim, p <= 0.001);\n"
+    "    var showDim = p > 0.001;\n"
+    "    if (showDim !== adDimShown) {\n"
+    "      adDimShown = showDim;\n"
+    "      adSetHidden(adDim, !showDim);\n"
+    "    }\n"
     "  }\n"
     "}\n"
     "\n"
@@ -2071,6 +2100,7 @@ static const char *kAppDrawerJS =
     "  var view = (typeof adHomeWindow !== 'undefined' && adHomeWindow)\n"
     "    ? adHomeWindow : adDrawer;\n"
     "  if (state === 1) {  // began\n"
+    "    adBreadcrumb('home-began-pre', true);\n"
     "    if (adOpen || adDragging) return 'ignored-open';\n"
     "    if (adLastFrontBid &&\n"
     "        adLastFrontBid !== 'com.apple.springboard') {\n"
@@ -2085,7 +2115,7 @@ static const char *kAppDrawerJS =
     "    adDragStartOffset = adHeight();\n"
     "    adAnim = null;\n"
     "    adLastGesture = 'home-began';\n"
-    "    adBreadcrumb('home-began');\n"
+    "    adBreadcrumb('home-began', true);\n"
     "    return 'began';\n"
     "  }\n"
     "  if (adDragging !== 'open') return 'ignored';\n"
@@ -2100,7 +2130,9 @@ static const char *kAppDrawerJS =
     "      }\n"
     "      if (tr.y > -12) return 'waiting';\n"
     "      adDragEngaged = true;\n"
+    "      adBreadcrumb('home-engage-pre', true);\n"
     "      adBeginPresenting();\n"
+    "      adBreadcrumb('home-engaged', true);\n"
     "      adApplyOffset(adHeight());\n"
     "    }\n"
     "    adApplyOffset(adDampedOffset(adDragStartOffset + tr.y));\n"
@@ -2108,7 +2140,7 @@ static const char *kAppDrawerJS =
     "    return 'dragging';\n"
     "  }\n"
     "  if (state === 3 || state === 4 || state === 5) {  // ended/cancelled\n"
-    "    adBreadcrumb('home-ended');\n"
+    "    adBreadcrumb('home-ended', true);\n"
     "    var vel = adPanPoint(adHomePan, 'velocityInView', view);\n"
     "    var vy = vel ? vel.y : 0;\n"
     "    if (!adDragEngaged) {\n"
@@ -2125,10 +2157,8 @@ static const char *kAppDrawerJS =
     "}\n"
     "\n"
     "function adScrollOffsetY() {\n"
-    "  try {\n"
-    "    var v = adScroll.valueForKeyPath('contentOffset.y');\n"
-    "    if (typeof v === 'number') return v;\n"
-    "  } catch (e) {}\n"
+    "  // v14: struct property only; the v13 KVC valueForKeyPath read is\n"
+    "  // a respring suspect and is gone.\n"
     "  try {\n"
     "    var o = adScroll.contentOffset;\n"
     "    if (o && typeof o.y === 'number') return o.y;\n"
@@ -2141,6 +2171,7 @@ static const char *kAppDrawerJS =
     "  var state = 0;\n"
     "  try { state = adDrawerPan.state; } catch (e) {}\n"
     "  if (state === 1) {  // began\n"
+    "    adBreadcrumb('drawer-began-pre', true);\n"
     "    if (!adOpen || adDragging) return 'ignored';\n"
     "    adDragging = 'close';\n"
     "    adDragEngaged = false;\n"
@@ -2151,7 +2182,7 @@ static const char *kAppDrawerJS =
     "    var loc = adPanPoint(adDrawerPan, 'locationInView', adDrawer);\n"
     "    adDragFromHeader = !!(loc && loc.y < 110);\n"
     "    adLastGesture = 'drawer-began';\n"
-    "    adBreadcrumb('drawer-began');\n"
+    "    adBreadcrumb('drawer-began', true);\n"
     "    return 'began';\n"
     "  }\n"
     "  if (adDragging !== 'close') return 'ignored';\n"
@@ -2175,7 +2206,7 @@ static const char *kAppDrawerJS =
     "    return 'dragging';\n"
     "  }\n"
     "  if (state === 3 || state === 4 || state === 5) {\n"
-    "    adBreadcrumb('drawer-ended');\n"
+    "    adBreadcrumb('drawer-ended', true);\n"
     "    var vel = adPanPoint(adDrawerPan, 'velocityInView', adDrawer);\n"
     "    var vy = vel ? vel.y : 0;\n"
     "    try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
@@ -2328,10 +2359,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView8" },
-        { "UIButton", "CyanideADJSButton8" },
-        { "UIScrollView", "CyanideADJSScroll8" },
-        { "UILabel", "CyanideADJSLabel8" },
+        { "UIView", "CyanideADJSView9" },
+        { "UIButton", "CyanideADJSButton9" },
+        { "UIScrollView", "CyanideADJSScroll9" },
+        { "UILabel", "CyanideADJSLabel9" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2526,7 +2557,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow9",
+                                        "CyanideADJSWindow10",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -2637,7 +2668,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "locationInView:", "{CGPoint=dd}24@0:8@16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan2",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan3",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 3);
         } else {
@@ -2824,8 +2855,24 @@ bool appdrawer_apply_in_session(void)
         ad_set_frame_strong(ui.scroll,
             (ADRect){0, 24 + AD_HEADER_H, screenW,
                      screenH - screenH * 0.10 - 24 - AD_HEADER_H});
+        // v14: re-frame frost/tint/dim after hosting (v13 blur
+        // read back 0x0) and log every structural frame.
+        if (r_is_objc_ptr(ui.blur)) {
+            ad_set_frame_strong(ui.blur,
+                (ADRect){0, 0, screenW, screenH - screenH * 0.10});
+        }
+        if (r_is_objc_ptr(ui.tint)) {
+            ad_set_frame_strong(ui.tint,
+                (ADRect){0, 0, screenW, screenH - screenH * 0.10});
+        }
+        if (r_is_objc_ptr(ui.dim)) {
+            ad_set_frame_strong(ui.dim, (ADRect){0, 0, screenW, screenH});
+        }
         ad_log_frame("drawer window", drawerWindow);
         ad_log_frame("drawer view", ui.drawer);
+        ad_log_frame("drawer blur hosted", ui.blur);
+        ad_log_frame("drawer tint hosted", ui.tint);
+        ad_log_frame("drawer dim", ui.dim);
         ad_log_frame("drawer scroll", ui.scroll);
         if (r_is_objc_ptr(ui.tiles) &&
             r_msg2_main(ui.tiles, "count", 0, 0, 0, 0) > 0) {
