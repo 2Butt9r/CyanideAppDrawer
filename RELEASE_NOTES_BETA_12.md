@@ -31,6 +31,7 @@ The app shows this beta as version 2.0.14. Beta 11 was 2.0.13.
 - **Home Layout Extras:** badges now grow and shrink with your icons. To set their size yourself, separately for the Home Screen and the Dock, turn off **Badges match icon scale** ([#416](https://github.com/kolbicz/Cyanide-terminus/issues/416)). The iPhone 17 Pro Max with 27.0.1 accepted the matching size; how it looks there isn't confirmed yet. Your own sizes are only tested in the iOS 26 simulator.
 - **Circle Icons:** choose where icons are round: on the Home Screen, in the Dock, in open folders and in the App Library ([#415](https://github.com/kolbicz/Cyanide-terminus/issues/415)). Not confirmed on a device yet.
 - **iPad Dock:** set its distance from the bottom of the screen ([#413](https://github.com/kolbicz/Cyanide-terminus/issues/413)). This is for the iPad Dock tweak on iPhones. Not confirmed on a device yet.
+- **System Info** no longer asks for kernel access when you open it. It asks only when you tap **Read Battery Info** and the battery can't be read without it.
 - **CarPlay without Siri** keeps CarPlay running after you disconnect, so the next connections should work too, until you restart the iPhone. Not tested in a car yet. If the message about Siri comes back, lift it again.
 
 ## Removed

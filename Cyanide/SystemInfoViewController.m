@@ -211,6 +211,7 @@ static NSArray<SIApp *> *si_scan_apps(void)
 @property (nonatomic) BOOL readingBattery;
 @property (nonatomic) BOOL scanningApps;
 @property (nonatomic) BOOL checkedBatteryAccess;
+@property (nonatomic) BOOL batteryTapped;   // iOS 27: ask for a run only after a tap
 @property (nonatomic) NSInteger appSort;   // SIAppSort
 @end
 
@@ -225,9 +226,9 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
     si_suppress_popup_bar(self, YES);
 }
 
-// iOS 27: without kernel access, offer the run once on opening, like the other
-// tools (the battery is tried without it first). With access, reading opens a
-// SpringBoard session, so that still waits for a tap.
+// iOS 27: try the battery once on opening without kernel access, and never ask
+// for a run here: only the battery needs one, so that waits for a tap. With
+// access, reading can open a SpringBoard session, so that waits for a tap too.
 - (void)viewDidAppear:(BOOL)animated
 {
     [super viewDidAppear:animated];
@@ -429,8 +430,9 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
                 ? (file_access_applies() ? @"Battery details need kernel access. Tap to start a run."
                                          : kSettingsNoKernelAccessHint)
                 : (message ?: @"Unavailable.");
-            if (needsRun) [me needsExploit];
+            if (needsRun && (me.batteryTapped || !file_access_applies())) [me needsExploit];
         }
+        me.batteryTapped = NO;
         [me refreshLocal];   // kernel state may have changed too
     });
 }
@@ -766,6 +768,7 @@ static NSString * const kSIAppSortKey = @"SystemInfoAppSort";
         return;
     }
     if (indexPath.section == SISectionBattery && !self.batteryRows.count && !self.readingBattery) {
+        self.batteryTapped = YES;
         if (file_access_applies() || ![self.batteryStatus isEqualToString:kSettingsNoKernelAccessHint])
             [self readBatteryAllowingFullExploit:NO];
     } else if (indexPath.section == SISectionApps && self.appsStatus && indexPath.row == 0 && !self.scanningApps) {

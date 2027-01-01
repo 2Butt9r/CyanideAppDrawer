@@ -40,6 +40,10 @@ assert 'available:!ios27_unavailable_tool(@"sysinfo")' in home
 sysinfo = (ROOT / "SystemInfoViewController.m").read_text()
 assert "settings_ensure_explicit_krw_async(self," in body(sysinfo, "- (void)needsExploit")
 assert "AllowingFullExploit:YES" not in sysinfo
+# Opening it tries the battery but never asks; only a tap on the battery does.
+assert "if (needsRun && (me.batteryTapped || !file_access_applies())) [me needsExploit];" in sysinfo
+assert sysinfo.count("batteryTapped = YES") == 1
+assert "self.batteryTapped = YES;" in body(sysinfo, "- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath")
 # Passcode tries the owned plain chown/chmod first; the inode helper is only a
 # fallback for a target whose group the app cannot set itself.
 passcode = (ROOT / "tweaks/passcode_theme.m").read_text()
