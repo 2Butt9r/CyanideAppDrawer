@@ -1715,6 +1715,20 @@ static const char *kAppDrawerJS =
     "// FBSSystemService openApplication:options:withResult: (async,\n"
     "// result block nil), workspace only as fallback; crumbs carry\n"
     "// dt ms from tap-pre so the next log times each step.\n"
+    "// v22: Butter: v21 home/switcher normal again but nothing\n"
+    "// happened on Dock swipe; landscape game bottom swipe crashed.\n"
+    "// Log: dockFound=1, lastGesture home-trigger-open, state closed,\n"
+    "// switcherWinHidden false alpha 1 at install baseline too --\n"
+    "// SBMainSwitcherWindow is resident visible, so hidden/alpha can\n"
+    "// never prove presentation on this build. Switcher gate now\n"
+    "// only trusts isKeyWindow / a state candidate / a baseline that\n"
+    "// started hidden-or-transparent and became visible; a resident\n"
+    "// visible baseline is ignored (rather not hide than mis-hide\n"
+    "// the opening animation). Signals record switcherShown +\n"
+    "// switcherBasis + key windows + orientation. Pans refuse to\n"
+    "// engage in landscape, off-home, CC/cover/switcher-up, or with\n"
+    "// a front app. Transform now via setTransform: method (writable\n"
+    "// property setters are unproven, v6 lesson).\n"
     "// v21: Butter: home page swipes and switcher cards stuck\n"
     "// half-way. Home pan was on the whole home window, so it\n"
     "// recognized every swipe and competed with system pans; also\n"
@@ -1994,31 +2008,111 @@ static const char *kAppDrawerJS =
     "  } catch (e) { return null; }\n"
     "}\n"
     "\n"
-    "// Switcher shown = window state moved away from the install-time\n"
-    "// baseline (home screen, nothing presented): unhidden, or alpha\n"
-    "// rose well above baseline. Baseline guards builds where the\n"
-    "// switcher window sits unhidden at alpha 0 (or hidden at alpha 1).\n"
-    "function adSwitcherShown(sig) {\n"
-    "  if (sig.switcherWinHidden === null &&\n"
-    "      sig.switcherWinAlpha === null) return false;\n"
+    "// v22 switcher decision. Device log (v21): SBMainSwitcherWindow\n"
+    "// baseline hidden=false alpha=1 while sitting on the home\n"
+    "// screen -- the window is resident visible, so hidden/alpha\n"
+    "// alone can NEVER prove the switcher is presented here, and a\n"
+    "// gate trusting them mis-hides the drawer the moment it opens.\n"
+    "// Trust, in order: switcher window is key, a switcher-state\n"
+    "// candidate BOOL, or a baseline that started hidden/transparent\n"
+    "// and became visible. Resident-visible baseline = ignored.\n"
+    "function adWinKey(obj) {\n"
+    "  if (typeof obj === 'undefined' || !obj) return null;\n"
+    "  try { return !!obj.isKeyWindow; } catch (e) { return null; }\n"
+    "}\n"
+    "function adOrientation() {\n"
+    "  try {\n"
+    "    if (typeof adApp !== 'undefined' && adApp &&\n"
+    "        typeof adApp.statusBarOrientation === 'number') {\n"
+    "      return adApp.statusBarOrientation;\n"
+    "    }\n"
+    "  } catch (e) {}\n"
+    "  return null;\n"
+    "}\n"
+    "function adSwitcherStateShown() {\n"
+    "  if (typeof adSwitcherState === 'undefined' || !adSwitcherState) {\n"
+    "    return null;\n"
+    "  }\n"
+    "  var names = ['isMainSwitcherVisible', 'mainSwitcherVisible',\n"
+    "    'isSwitcherVisible', 'isAppSwitcherShowing',\n"
+    "    'appSwitcherShowing', 'isVisible'];\n"
+    "  var saw = false;\n"
+    "  for (var i = 0; i < names.length; i++) {\n"
+    "    try {\n"
+    "      var v = adSwitcherState[names[i]];\n"
+    "      if (typeof v === 'boolean') {\n"
+    "        saw = true;\n"
+    "        if (v) return true;\n"
+    "      }\n"
+    "    } catch (e) {}\n"
+    "  }\n"
+    "  return saw ? false : null;\n"
+    "}\n"
+    "function adSwitcherDecision(sig) {\n"
+    "  if (sig.switcherKey === true) {\n"
+    "    return { shown: true, basis: 'key-window' };\n"
+    "  }\n"
+    "  var stateShown = adSwitcherStateShown();\n"
+    "  if (stateShown === true) {\n"
+    "    return { shown: true, basis: 'state-candidate' };\n"
+    "  }\n"
     "  var base = adBaselineCfg || {};\n"
     "  var baseHidden = (typeof base.switcherHidden === 'boolean')\n"
-    "    ? base.switcherHidden : true;\n"
+    "    ? base.switcherHidden : null;\n"
     "  var baseAlpha = (typeof base.switcherAlpha === 'number')\n"
-    "    ? base.switcherAlpha : 0;\n"
-    "  if (baseHidden && sig.switcherWinHidden === false &&\n"
-    "      (sig.switcherWinAlpha === null || sig.switcherWinAlpha > 0.05)) {\n"
-    "    return true;\n"
+    "    ? base.switcherAlpha : null;\n"
+    "  var baselineResidentVisible = baseHidden === false &&\n"
+    "    baseAlpha !== null && baseAlpha > 0.05;\n"
+    "  if (baselineResidentVisible) {\n"
+    "    return { shown: false, basis: 'resident-baseline-ignored' };\n"
     "  }\n"
-    "  if (sig.switcherWinAlpha !== null &&\n"
-    "      sig.switcherWinAlpha > baseAlpha + 0.05 &&\n"
-    "      sig.switcherWinAlpha > 0.05) return true;\n"
-    "  return false;\n"
+    "  var baselineWasOff = baseHidden === true ||\n"
+    "    (baseAlpha !== null && baseAlpha <= 0.05);\n"
+    "  var nowVisible = sig.switcherWinHidden === false &&\n"
+    "    (sig.switcherWinAlpha === null || sig.switcherWinAlpha > 0.05);\n"
+    "  if (baselineWasOff && nowVisible) {\n"
+    "    return { shown: true, basis: 'baseline-change' };\n"
+    "  }\n"
+    "  if (sig.switcherWinHidden === null &&\n"
+    "      sig.switcherWinAlpha === null && sig.switcherKey === null) {\n"
+    "    return { shown: false, basis: 'no-signal' };\n"
+    "  }\n"
+    "  return { shown: false, basis: stateShown === false\n"
+    "    ? 'state-candidate-off' : 'not-presented' };\n"
+    "}\n"
+    "function adSwitcherShown(sig) {\n"
+    "  return adSwitcherDecision(sig).shown;\n"
+    "}\n"
+    "// v22 gesture context guard: pans engage only portrait, on the\n"
+    "// home screen, nothing else presented, no front app. Landscape\n"
+    "// game bottom swipes must never reach the drawer (v21 crash).\n"
+    "function adGestureContextOK() {\n"
+    "  var ori = adOrientation();\n"
+    "  if (ori === 3 || ori === 4) return false;\n"
+    "  if (adLastFrontBid &&\n"
+    "      adLastFrontBid !== 'com.apple.springboard') return false;\n"
+    "  var sig = {\n"
+    "    switcherWinHidden: (typeof adSwitcherWindow !== 'undefined')\n"
+    "      ? adWinHidden(adSwitcherWindow) : null,\n"
+    "    switcherWinAlpha: adWinAlpha(\n"
+    "      (typeof adSwitcherWindow !== 'undefined')\n"
+    "        ? adSwitcherWindow : null),\n"
+    "    switcherKey: (typeof adSwitcherWindow !== 'undefined')\n"
+    "      ? adWinKey(adSwitcherWindow) : null\n"
+    "  };\n"
+    "  if (adSwitcherShown(sig)) return false;\n"
+    "  if ((typeof adHomeWindow !== 'undefined') &&\n"
+    "      adWinHidden(adHomeWindow) === true) return false;\n"
+    "  if ((typeof adControlCenterWindow !== 'undefined') &&\n"
+    "      adWinHidden(adControlCenterWindow) === false) return false;\n"
+    "  if ((typeof adCoverSheetWindow !== 'undefined') &&\n"
+    "      adWinHidden(adCoverSheetWindow) === false) return false;\n"
+    "  return true;\n"
     "}\n"
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 21,\n"
+    "    v: 22,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2039,10 +2133,28 @@ static const char *kAppDrawerJS =
     "    switcherWinAlpha: adWinAlpha(\n"
     "      (typeof adSwitcherWindow !== 'undefined')\n"
     "        ? adSwitcherWindow : null),\n"
+    "    switcherKey: (typeof adSwitcherWindow !== 'undefined')\n"
+    "      ? adWinKey(adSwitcherWindow) : null,\n"
+    "    homeKey: (typeof adHomeWindow !== 'undefined')\n"
+    "      ? adWinKey(adHomeWindow) : null,\n"
+    "    ccKey: (typeof adControlCenterWindow !== 'undefined')\n"
+    "      ? adWinKey(adControlCenterWindow) : null,\n"
+    "    coverKey: (typeof adCoverSheetWindow !== 'undefined')\n"
+    "      ? adWinKey(adCoverSheetWindow) : null,\n"
+    "    orientation: adOrientation(),\n"
+    "    baseSwitcherHidden: (adBaselineCfg &&\n"
+    "      typeof adBaselineCfg.switcherHidden === 'boolean')\n"
+    "      ? adBaselineCfg.switcherHidden : null,\n"
+    "    baseSwitcherAlpha: (adBaselineCfg &&\n"
+    "      typeof adBaselineCfg.switcherAlpha === 'number')\n"
+    "      ? adBaselineCfg.switcherAlpha : null,\n"
     "    tileCount: adApps.length,\n"
     "    animFps: adAnimFps,\n"
     "    panFps: adPanFps\n"
     "  };\n"
+    "  var swDecision = adSwitcherDecision(signals);\n"
+    "  signals.switcherShown = swDecision.shown;\n"
+    "  signals.switcherBasis = swDecision.basis;\n"
     "  adLastSignals = signals;\n"
     "  var debugObj = {};\n"
     "  for (var dk in signals) {\n"
@@ -2069,7 +2181,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 21,\n"
+    "      v: 22,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2191,7 +2303,8 @@ static const char *kAppDrawerJS =
     "  // capped the slide at 60 Hz; transform is compositor-only.\n"
     "  var ty = displayOffset - adOpenOffset();\n"
     "  try {\n"
-    "    adDrawer.transform = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: ty };\n"
+    "    // v22: method, not writable-property setter (unproven, v6).\n"
+    "    adDrawer.setTransform({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: ty });\n"
     "  } catch (e) {\n"
     "    var frame = { x: 0, y: displayOffset,\n"
     "                  width: adLayoutCfg.width,\n"
@@ -2378,6 +2491,10 @@ static const char *kAppDrawerJS =
     "        adLastFrontBid !== 'com.apple.springboard') {\n"
     "      return 'ignored-front';\n"
     "    }\n"
+    "    if (!adGestureContextOK()) {\n"
+    "      adLastGesture = 'home-ignored-context';\n"
+    "      return 'ignored-context';\n"
+    "    }\n"
     "    var loc = adPanPoint(adHomePan, 'locationInView', view);\n"
     "    // Dock/bottom zone: bottom 150pt only.\n"
     "    if (loc && loc.y < adHeight() - 150) return 'ignored-zone';\n"
@@ -2456,6 +2573,10 @@ static const char *kAppDrawerJS =
     "  if (state === 1) {  // began\n"
     "    adBreadcrumb('drawer-began-pre', false);\n"
     "    if (!adOpen || adDragging) return 'ignored';\n"
+    "    if (!adGestureContextOK()) {\n"
+    "      adLastGesture = 'drawer-ignored-context';\n"
+    "      return 'ignored-context';\n"
+    "    }\n"
     "    adDragging = 'close';\n"
     "    adDragEngaged = false;\n"
     "    adDragStartOffset = adOpenOffset();\n"
@@ -2717,10 +2838,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView15" },
-        { "UIButton", "CyanideADJSButton15" },
-        { "UIScrollView", "CyanideADJSScroll15" },
-        { "UILabel", "CyanideADJSLabel15" },
+        { "UIView", "CyanideADJSView16" },
+        { "UIButton", "CyanideADJSButton16" },
+        { "UIScrollView", "CyanideADJSScroll16" },
+        { "UILabel", "CyanideADJSLabel16" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2739,6 +2860,9 @@ static bool ad_install_exports(uint64_t jsExportProto,
         { "setAlpha:", "v24@0:8d16" },
         { "setUserInteractionEnabled:", "v24@0:8B16" },
         { "setFrame:", "v48@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16" },
+        // v22: transform via method, not writable-property
+        // setter (unproven path, v6 lesson).
+        { "setTransform:", "v64@0:8{CGAffineTransform=dddddd}16" },
     };
     for (size_t i = 0; i < sizeof(viewClasses) / sizeof(viewClasses[0]); i++) {
         uint64_t cls = r_class(viewClasses[i].cls);
@@ -2762,14 +2886,15 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setAlpha:", "v24@0:8d16" },
                 { "setUserInteractionEnabled:", "v24@0:8B16" },
                 { "setFrame:", "v48@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16" },
+                { "setTransform:", "v64@0:8{CGAffineTransform=dddddd}16" },
                 { "setScrollEnabled:", "v24@0:8B16" },
                 { "valueForKeyPath:", "@24@0:8@16" },
             };
             ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                        cls, props, n, kScrollMethods, 7);
+                                        cls, props, n, kScrollMethods, 8);
         } else {
             ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                        cls, props, n, kViewMethods, 5);
+                                        cls, props, n, kViewMethods, 6);
         }
     }
 
@@ -2799,6 +2924,8 @@ static bool ad_install_exports(uint64_t jsExportProto,
         static const ADJSPropSpec kAppProps[] = {
             { "frontMostApp", "@", "_accessibilityFrontMostApplication",
               NULL },
+            // v22: landscape guard for pan engagement.
+            { "statusBarOrientation", "q", NULL, NULL },
         };
         if (r_is_objc_ptr(appCls)) {
             // v18: SpringBoard's own launch selector; FBS path
@@ -2808,8 +2935,8 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp21",
-                                        appCls, kAppProps, 1,
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp22",
+                                        appCls, kAppProps, 2,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
                    r_responds(uiApp,
@@ -2928,7 +3055,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow16",
+                                        "CyanideADJSWindow17",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -2938,8 +3065,8 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // not property setters). Scalar/id only.
     {
         struct { uint64_t obj; const char *proto; } spotViews[] = {
-            { spotlightView, "CyanideADJSSpotContent6" },
-            { spotlightHostView, "CyanideADJSSpotHost6" },
+            { spotlightView, "CyanideADJSSpotContent7" },
+            { spotlightHostView, "CyanideADJSSpotHost7" },
         };
         static const ADJSPropSpec kSpotProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -2968,10 +3095,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // v11: context windows (switcher/home/cc/cover) hidden/alpha.
     {
         struct { uint64_t obj; const char *proto; } ctxWins[] = {
-            { switcherWindow, "CyanideADJSSwitcherWin6" },
-            { homeWindow, "CyanideADJSHomeWin6" },
-            { ccWindow, "CyanideADJSCCWin6" },
-            { coverWindow, "CyanideADJSCoverWin6" },
+            { switcherWindow, "CyanideADJSSwitcherWin7" },
+            { homeWindow, "CyanideADJSHomeWin7" },
+            { ccWindow, "CyanideADJSCCWin7" },
+            { coverWindow, "CyanideADJSCoverWin7" },
         };
         static const ADJSPropSpec kCtxProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -3017,7 +3144,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                     0, 0, 0, 0, 0, 0, 0);
         if (n > 0 && r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSwitcherState6",
+                                        "CyanideADJSSwitcherState7",
                                         cls, props, n, NULL, 0);
         }
     }
@@ -3042,7 +3169,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan10",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan11",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 4);
         } else {
@@ -3057,7 +3184,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink21",
+                                        "CyanideADJSDisplayLink22",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -3071,7 +3198,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace21", cls,
+                                        "CyanideADJSWorkspace22", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3609,7 +3736,7 @@ bool appdrawer_apply_in_session(void)
             ad_release(commonMode);
             ad_js_set_global(ctx, "adDisplayLink", displayLink);
             ad_set_assoc_object(homeVC, kADAnimTimerKey, displayLink);
-            printf("[AD] phase: display link 120Hz installed (v21 gesture isolation)\n");
+            printf("[AD] phase: display link 120Hz installed (v22 switcher gate)\n");
         } else {
             printf("[AD] display link installation failed\n");
         }
