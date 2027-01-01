@@ -498,7 +498,7 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 | iPhone 14 Pro | iPhone15,2 | A16 | Supported | de463e15 (2 models) | no |
 | iPhone 15 Pro Max | iPhone16,2 | A17 | Supported | 0e727024 (2 models) | no |
 | iPhone 16 Pro Max | iPhone17,2 | A18 Pro | Supported | d73e3691 (3 models) | no |
-| iPhone 17 Pro Max | iPhone18,2 | A19 Pro | Supported | f6f31ac4 (2 models) | no |
+| iPhone 17 Pro Max | iPhone18,2 | A19 Pro | Supported | f6f31ac4 (2 models) | yes |
 | iPhone 18 Pro | iPhone19,2 | A20 | Supported | 61c13ee6 (3 models) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Supported | 4781742a (2 models) | no |
 | iPhone 13 Pro Max | iPhone14,3 | A15 | Supported | fed58902 (4 models) | no |
