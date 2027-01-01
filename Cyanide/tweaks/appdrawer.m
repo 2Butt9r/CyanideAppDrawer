@@ -1715,6 +1715,20 @@ static const char *kAppDrawerJS =
     "// FBSSystemService openApplication:options:withResult: (async,\n"
     "// result block nil), workspace only as fallback; crumbs carry\n"
     "// dt ms from tap-pre so the next log times each step.\n"
+    "// v26: Butter: v25 slid half-way and stuck, home swipe stuck;\n"
+    "// log panFps=58 (touch events themselves ~60), state closed.\n"
+    "// Research: UIViewPropertyAnimator scrubbing is Apple's\n"
+    "// interactive-sheet pattern (began: build+pause animator,\n"
+    "// changed: fractionComplete, ended: continue spring), but its\n"
+    "// animations BLOCK cannot be built from resident JS -- JSC\n"
+    "// does not convert JS functions to ObjC blocks (JSExport docs:\n"
+    "// only ObjC-origin blocks round-trip). Equivalent scrub here:\n"
+    "// CASpringAnimation + dim CABasicAnimation paused via layer\n"
+    "// speed=0, finger sets layer timeOffset = fraction*duration\n"
+    "// (transform+dim scrubbed by render server), release restores\n"
+    "// layer timing and continues with the native spring snap;\n"
+    "// housekeeping tick also finishes a native snap past endMs so\n"
+    "// it can never stick mid-way if the display link pauses.\n"
     "// v25: Butter: v24 functional but still no 120 Hz. Drawer runs\n"
     "// in SpringBoard, so Cyanide's Info.plist ProMotion key cannot\n"
     "// help, and every display-link frame crossed the JS bridge\n"
@@ -1899,6 +1913,7 @@ static const char *kAppDrawerJS =
     "var adPendingOffset = null;\n"
     "var adBaselineCfg = null;\n"
     "var adDragFromBottom = false;\n"
+    "var adScrub = null;         // {fraction, dur} CA scrub state (v26)\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
     "  try {\n"
@@ -2117,7 +2132,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 25,\n"
+    "    v: 26,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2156,7 +2171,11 @@ static const char *kAppDrawerJS =
     "    tileCount: adApps.length,\n"
     "    animFps: adAnimFps,\n"
     "    panFps: adPanFps,\n"
-    "    nativeAnim: (typeof adSpringAnim !== 'undefined' && !!adSpringAnim)\n"
+    "    nativeAnim: (typeof adSpringAnim !== 'undefined' && !!adSpringAnim),\n"
+    "    animatorState: adScrub ? 'scrubbing'\n"
+    "      : (adAnim ? 'animating' : 'idle'),\n"
+    "    animatorFraction: adScrub\n"
+    "      ? Math.round(adScrub.fraction * 1000) / 1000 : null\n"
     "  };\n"
     "  var swDecision = adSwitcherDecision(signals);\n"
     "  signals.switcherShown = swDecision.shown;\n"
@@ -2187,7 +2206,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 25,\n"
+    "      v: 26,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2373,9 +2392,72 @@ static const char *kAppDrawerJS =
     "  adSetPanEnabled(typeof adDrawerPan !== 'undefined' ? adDrawerPan : null, adOpen);\n"
     "}\n"
     "\n"
+    "function adRestoreLayerTiming() {\n"
+    "  try { adDrawer.layer.setSpeed(1); } catch (e) {}\n"
+    "  try { adDrawer.layer.setTimeOffset(0); } catch (e) {}\n"
+    "  try { adDrawer.layer.setBeginTime(0); } catch (e) {}\n"
+    "  try { adDim.layer.setSpeed(1); } catch (e) {}\n"
+    "  try { adDim.layer.setTimeOffset(0); } catch (e) {}\n"
+    "  try { adDim.layer.setBeginTime(0); } catch (e) {}\n"
+    "}\n"
     "function adRemoveNativeAnim() {\n"
+    "  adScrub = null;\n"
     "  try { adDrawer.layer.removeAnimationForKey('adSlide'); } catch (e) {}\n"
     "  try { adDim.layer.removeAnimationForKey('adDimFade'); } catch (e) {}\n"
+    "  adRestoreLayerTiming();\n"
+    "}\n"
+    "// v26 scrub: paused CA animations, finger drives fraction via\n"
+    "// layer timeOffset (PropertyAnimator fractionComplete pattern,\n"
+    "// block-free). Animation always runs closed->open; fraction is\n"
+    "// open progress, so close drags scrub it backwards.\n"
+    "function adBeginScrub() {\n"
+    "  if (adScrub) return true;\n"
+    "  if (typeof adSpringAnim === 'undefined' || !adSpringAnim) return false;\n"
+    "  try {\n"
+    "    var span = adHeight() - adOpenOffset();\n"
+    "    adSpringAnim.setFromValue(span);\n"
+    "    adSpringAnim.setToValue(0);\n"
+    "    adSpringAnim.setInitialVelocity(0);\n"
+    "    var dur = adSpringAnim.settlingDuration;\n"
+    "    if (!(dur > 0.05 && dur < 3)) dur = 0.6;\n"
+    "    adSpringAnim.setDuration(dur);\n"
+    "    adSpringAnim.setFillMode('both');\n"
+    "    adSpringAnim.setRemovedOnCompletion(false);\n"
+    "    adDrawer.layer.setSpeed(0);\n"
+    "    adDrawer.layer.setBeginTime(0);\n"
+    "    adDrawer.layer.addAnimationForKey(adSpringAnim, 'adSlide');\n"
+    "    if (typeof adDimAnim !== 'undefined' && adDimAnim &&\n"
+    "        typeof adDim !== 'undefined' && adDim) {\n"
+    "      adDimAnim.setFromValue(0);\n"
+    "      adDimAnim.setToValue(0.05);\n"
+    "      adDimAnim.setDuration(dur);\n"
+    "      adDimAnim.setFillMode('both');\n"
+    "      adDimAnim.setRemovedOnCompletion(false);\n"
+    "      adDim.layer.setSpeed(0);\n"
+    "      adDim.layer.setBeginTime(0);\n"
+    "      adDim.layer.addAnimationForKey(adDimAnim, 'adDimFade');\n"
+    "      adSetHidden(adDim, false);\n"
+    "      adDimShown = true;\n"
+    "    }\n"
+    "    adScrub = { fraction: adProgress(adOffset), dur: dur };\n"
+    "    adScrubApply(adOffset);\n"
+    "    return true;\n"
+    "  } catch (e) { adScrub = null; adRestoreLayerTiming(); return false; }\n"
+    "}\n"
+    "function adScrubApply(displayOffset) {\n"
+    "  adOffset = displayOffset;\n"
+    "  if (!adScrub) { adApplyOffset(displayOffset); return; }\n"
+    "  var f = adProgress(displayOffset);\n"
+    "  adScrub.fraction = f;\n"
+    "  try { adDrawer.layer.setTimeOffset(f * adScrub.dur); } catch (e) {}\n"
+    "  try { adDim.layer.setTimeOffset(f * adScrub.dur); } catch (e) {}\n"
+    "  adLastDimAlpha = f * 0.05;\n"
+    "}\n"
+    "function adEndScrub() {\n"
+    "  if (!adScrub) return;\n"
+    "  var off = adOffset;\n"
+    "  adRemoveNativeAnim();\n"
+    "  adApplyOffset(off);\n"
     "}\n"
     "function adFinishClosed() {\n"
     "  adRemoveNativeAnim();\n"
@@ -2430,6 +2512,7 @@ static const char *kAppDrawerJS =
     "}\n"
     "\n"
     "function adStartSnap(target, velocityY) {\n"
+    "  adEndScrub();\n"
     "  adDragging = null;\n"
     "  adAnimFrames = 0;\n"
     "  adAnimFpsStartMs = Date.now();\n"
@@ -2604,6 +2687,7 @@ static const char *kAppDrawerJS =
     "    if (Math.abs(tr.x) > Math.abs(tr.y) * 1.2 && Math.abs(tr.x) > 12) {\n"
     "      adDragging = null;\n"
     "      adPendingOffset = null;\n"
+    "      adEndScrub();\n"
     "      adSetDisplayLinkPaused(true);\n"
     "      if (!adOpen) adFinishClosed();\n"
     "      adLastGesture = 'home-horizontal-abort';\n"
@@ -2611,7 +2695,9 @@ static const char *kAppDrawerJS =
     "    }\n"
     "    adPendingOffset = adDragStartOffset + tr.y;\n"
     "    adCountPanFrame();\n"
-    "    adApplyOffset(adDampedOffset(adPendingOffset));\n"
+    "    if (!adScrub) adBeginScrub();\n"
+    "    if (adScrub) adScrubApply(adDampedOffset(adPendingOffset));\n"
+    "    else adApplyOffset(adDampedOffset(adPendingOffset));\n"
     "    return 'following';\n"
     "  }\n"
     "  if (state === 3 || state === 4 || state === 5) {\n"
@@ -2687,6 +2773,7 @@ static const char *kAppDrawerJS =
     "        !adDragFromBottom) {\n"
     "      adDragging = null;\n"
     "      adDragFromHeader = false;\n"
+    "      adEndScrub();\n"
     "      adLastGesture = 'drawer-horizontal-abort';\n"
     "      return 'aborted-horizontal';\n"
     "    }\n"
@@ -2707,7 +2794,9 @@ static const char *kAppDrawerJS =
     "      try { adScroll.setScrollEnabled(false); } catch (e) {}\n"
     "      adPendingOffset = adDragStartOffset + tr.y;\n"
     "      adCountPanFrame();\n"
-    "      adApplyOffset(adDampedOffset(adPendingOffset));\n"
+    "      if (!adScrub) adBeginScrub();\n"
+    "      if (adScrub) adScrubApply(adDampedOffset(adPendingOffset));\n"
+    "      else adApplyOffset(adDampedOffset(adPendingOffset));\n"
     "      return 'following';\n"
     "    }\n"
     "    return canClose ? 'waiting' : 'scrolling';\n"
@@ -2829,6 +2918,14 @@ static const char *kAppDrawerJS =
     "// covers it even if a gate misses.\n"
     "function adTick() {\n"
     "  adTickCount++;\n"
+    "  // v26: never stick mid-way -- housekeeping finishes a native\n"
+    "  // snap past its end even if the display link is paused.\n"
+    "  if (adAnim && adAnim.native && Date.now() >= adAnim.endMs) {\n"
+    "    var tickTarget = adAnim.target;\n"
+    "    if (tickTarget === adOpenOffset()) adFinishOpen();\n"
+    "    else adFinishClosed();\n"
+    "    adSetDisplayLinkPaused(true);\n"
+    "  }\n"
     "  adHandleCommand();\n"
     "  adProcessPendingLaunch();\n"
     "  adObserveFrontmost();\n"
@@ -2944,10 +3041,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView25" },
-        { "UIButton", "CyanideADJSButton25" },
-        { "UIScrollView", "CyanideADJSScroll25" },
-        { "UILabel", "CyanideADJSLabel25" },
+        { "UIView", "CyanideADJSView26" },
+        { "UIButton", "CyanideADJSButton26" },
+        { "UIScrollView", "CyanideADJSScroll26" },
+        { "UILabel", "CyanideADJSLabel26" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -3041,7 +3138,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp25",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp26",
                                         appCls, kAppProps, 2,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -3161,7 +3258,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow25",
+                                        "CyanideADJSWindow26",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -3201,10 +3298,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // v11: context windows (switcher/home/cc/cover) hidden/alpha.
     {
         struct { uint64_t obj; const char *proto; } ctxWins[] = {
-            { switcherWindow, "CyanideADJSSwitcherWin25" },
-            { homeWindow, "CyanideADJSHomeWin25" },
-            { ccWindow, "CyanideADJSCCWin25" },
-            { coverWindow, "CyanideADJSCoverWin25" },
+            { switcherWindow, "CyanideADJSSwitcherWin26" },
+            { homeWindow, "CyanideADJSHomeWin26" },
+            { ccWindow, "CyanideADJSCCWin26" },
+            { coverWindow, "CyanideADJSCoverWin26" },
         };
         static const ADJSPropSpec kCtxProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -3278,7 +3375,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan25",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan26",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 4);
         } else {
@@ -3298,7 +3395,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(swipeCls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSwipe25",
+                                        "CyanideADJSSwipe26",
                                         swipeCls, kSwipeProps, 1,
                                         kSwipeMethods, 2);
         }
@@ -3311,7 +3408,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink25",
+                                        "CyanideADJSDisplayLink26",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -3323,14 +3420,27 @@ static bool ad_install_exports(uint64_t jsExportProto,
     {
         uint64_t layerCls = r_class("CALayer");
         if (r_is_objc_ptr(layerCls)) {
+            // v26: layer timing for CA scrub (speed/timeOffset/
+            // beginTime) -- PropertyAnimator fractionComplete
+            // equivalent without an animations block, which
+            // resident JS cannot build (JSC does not convert JS
+            // functions to ObjC blocks).
+            static const ADJSPropSpec kLayerProps[] = {
+                { "speed", "f", NULL, "setSpeed:" },
+                { "timeOffset", "d", NULL, "setTimeOffset:" },
+                { "beginTime", "d", NULL, "setBeginTime:" },
+            };
             static const ADJSMethodSpec kLayerMethods[] = {
                 { "addAnimation:forKey:", "v32@0:8@16@24" },
                 { "removeAnimationForKey:", "v24@0:8@16" },
+                { "setSpeed:", "v24@0:8f16" },
+                { "setTimeOffset:", "v24@0:8d16" },
+                { "setBeginTime:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSLayer25",
-                                        layerCls, NULL, 0,
-                                        kLayerMethods, 2);
+                                        "CyanideADJSLayer26",
+                                        layerCls, kLayerProps, 3,
+                                        kLayerMethods, 5);
         }
         static const ADJSPropSpec kAnimProps[] = {
             { "fromValue", "@", NULL, "setFromValue:" },
@@ -3350,7 +3460,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         uint64_t basicCls = r_class("CABasicAnimation");
         if (r_is_objc_ptr(basicCls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSBasicAnim25",
+                                        "CyanideADJSBasicAnim26",
                                         basicCls, kAnimProps, 5,
                                         kAnimMethods, 5);
         }
@@ -3376,7 +3486,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setInitialVelocity:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSpringAnim25",
+                                        "CyanideADJSSpringAnim26",
                                         springCls, kSpringProps, 7,
                                         kSpringMethods, 6);
         }
@@ -3390,7 +3500,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace25", cls,
+                                        "CyanideADJSWorkspace26", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3746,7 +3856,7 @@ bool appdrawer_apply_in_session(void)
         printf("[AD] native background launch armed\n");
         fflush(stdout);
     }
-    // v25: pre-created native animations (JS configures and
+    // v25/v26: pre-created native animations (snap + scrub) (JS configures and
     // adds them to layers at snap time). Spring matches the
     // old JS spring: stiffness 180, damping ratio 0.86
     // (damping = 2*sqrt(180)*0.86 ~= 23.07), mass 1.
@@ -3969,7 +4079,7 @@ bool appdrawer_apply_in_session(void)
             ad_release(commonMode);
             ad_js_set_global(ctx, "adDisplayLink", displayLink);
             ad_set_assoc_object(homeVC, kADAnimTimerKey, displayLink);
-            printf("[AD] phase: display link installed (v25 native CA snap, direct pan transform)\n");
+            printf("[AD] phase: display link installed (v26 CA scrub fraction, native snap)\n");
         } else {
             printf("[AD] display link installation failed\n");
         }
