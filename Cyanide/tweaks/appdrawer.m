@@ -179,16 +179,37 @@ static void ad_set_frame(uint64_t obj, ADRect rect)
                     NULL, 0, NULL, 0, NULL, 0);
 }
 
+typedef struct {
+    const void *data;
+    size_t size;
+} ADInvocationArg;
+static uint64_t ad_invocation(uint64_t target, const char *selName,
+                              const ADInvocationArg *args, size_t argCount);
+static void ad_release(uint64_t object);
+
+// v10: v9 device log showed drawer view frame=0,0 0x0 even though
+// ad_build_ui set a full-screen frame through ad_set_frame, while
+// the window (same call) read back 402x874 and its opaque black
+// background became a black layer over apps. Re-send the frame
+// through NSInvocation (struct argument copied by setArgument:)
+// as a second, independent path for the few structural views.
+static void ad_set_frame_strong(uint64_t obj, ADRect rect)
+{
+    ad_set_frame(obj, rect);
+    if (!r_is_objc_ptr(obj)) return;
+    ADInvocationArg arg = { &rect, sizeof(rect) };
+    uint64_t inv = ad_invocation(obj, "setFrame:", &arg, 1);
+    if (r_is_objc_ptr(inv)) {
+        r_msg2_main(inv, "invoke", 0, 0, 0, 0);
+        ad_release(inv);
+    }
+}
+
 static void ad_send_double(uint64_t obj, const char *sel, double v)
 {
     if (!r_is_objc_ptr(obj)) return;
     r_msg2_main_raw(obj, sel, &v, sizeof(v), NULL, 0, NULL, 0, NULL, 0);
 }
-
-typedef struct {
-    const void *data;
-    size_t size;
-} ADInvocationArg;
 
 static uint64_t ad_invocation(uint64_t target, const char *selName,
                               const ADInvocationArg *args, size_t argCount)
@@ -907,7 +928,12 @@ static uint64_t ad_make_drawer_window(uint64_t uiApp, uint64_t hostView,
     // center buttons dead). nsbar/statbar/nicebarlite add their
     // content directly to the window; do the same. Opaque dark
     // background + alpha 1 natively so a shown window is visible.
-    ad_set_background_white_alpha(win, 0.08, 1.0);
+    // v10: transparent window. v9's opaque dark window became a
+    // full-screen black layer when the drawer view was 0x0; the
+    // drawer view itself carries the dark background now.
+    ad_set_background_white_alpha(win, 0.0, 0.0);
+    r_msg2_main(win, "setOpaque:", 0, 0, 0, 0);
+    r_msg2_main(win, "setUserInteractionEnabled:", 0, 0, 0, 0);
     ad_send_double(win, "setAlpha:", 1.0);
     printf("[AD] drawer window=%#llx level=%.0f\n",
            (unsigned long long)win, AD_WINDOW_LEVEL);
@@ -1080,6 +1106,7 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
     r_msg2_main(drawer, "setAutoresizingMask:", 0, 0, 0, 0);
     ad_send_double(drawer, "setAlpha:", 1.0);
     r_msg2_main(drawer, "setHidden:", 1, 0, 0, 0);
+    ad_set_frame_strong(drawer, (ADRect){0, 0, screenW, screenH});
     out->drawer = drawer;
 
     // Command channel for the resident script: pending bundle id in a
@@ -1143,6 +1170,8 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
     r_msg2_main(scroll, "setAlwaysBounceVertical:", 1, 0, 0, 0);
     r_msg2_main(scroll, "setAutoresizingMask:", 0, 0, 0, 0);
     r_msg2_main(drawer, "addSubview:", scroll, 0, 0, 0);
+    ad_set_frame_strong(scroll,
+        (ADRect){0, 54 + AD_HEADER_H, screenW, screenH - 54 - AD_HEADER_H});
     out->scroll = scroll;
 
     uint64_t NSMutableArray = ad_class_cached("NSMutableArray");
@@ -1375,6 +1404,13 @@ static const char *kAppDrawerJS =
     "var adState = { pinned: [], lastUsed: {} };\n"
     "var adQuery = '';\n"
     "var adWasPresented = false;\n"
+    "// v10: only show after the presented signal has been seen OFF at\n"
+    "// least once. v9 device evidence: dimming read presented:true at\n"
+    "// install and in-app, so the drawer showed immediately and its\n"
+    "// opaque window became a black layer over apps. A signal that\n"
+    "// never flips off can no longer trap the user; pull-down must\n"
+    "// produce a real off->on transition.\n"
+    "var adSeenNotPresented = false;\n"
     "var adSuppressed = false;\n"
     "var adLastFrontBid = '';\n"
     "var adLastPinBid = '';\n"
@@ -1471,12 +1507,14 @@ static const char *kAppDrawerJS =
     "    var col = pos % cols;\n"
     "    var row = Math.floor(pos / cols);\n"
     "    try {\n"
-    "      adTiles[idx].frame = {\n"
+    "      var tileFrame = {\n"
     "        x: col * adLayoutCfg.tileW,\n"
     "        y: row * adLayoutCfg.tileH,\n"
     "        width: adLayoutCfg.tileW,\n"
     "        height: adLayoutCfg.tileH\n"
     "      };\n"
+    "      try { adTiles[idx].setFrame(tileFrame); }\n"
+    "      catch (e) { adTiles[idx].frame = tileFrame; }\n"
     "      adSetHidden(adTiles[idx], false);\n"
     "      adSetHidden(adMarkers[idx],\n"
     "        adState.pinned.indexOf(adApps[idx].bid) < 0);\n"
@@ -1797,17 +1835,26 @@ static const char *kAppDrawerJS =
     "  // sliver seen inside Muse, control center untappable), so gate\n"
     "  // on the frontmost app: only SpringBoard (home/pull-down) or\n"
     "  // unknown may show the drawer.\n"
-    "  if (presented && adLastFrontBid &&\n"
+    "  if (adLastFrontBid &&\n"
     "      adLastFrontBid !== 'com.apple.springboard') {\n"
-    "    presented = false;\n"
+    "    // v10: foreground app -> hide immediately, every tick, no\n"
+    "    // waiting for a presented transition (v9 black layer).\n"
+    "    adWasPresented = false;\n"
+    "    adHideDrawer();\n"
+    "    return 'hidden-front';\n"
     "  }\n"
     "  if (!presented) {\n"
+    "    adSeenNotPresented = true;\n"
     "    adSuppressed = false;\n"
     "    if (adWasPresented) {\n"
     "      adWasPresented = false;\n"
     "      adHideDrawer();\n"
     "    }\n"
     "    return 'hidden';\n"
+    "  }\n"
+    "  if (!adSeenNotPresented) {\n"
+    "    adHideDrawer();\n"
+    "    return 'waiting-signal';\n"
     "  }\n"
     "  if (adSuppressed) return 'suppressed';\n"
     "  if (!adWasPresented) {\n"
@@ -1869,10 +1916,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView4" },
-        { "UIButton", "CyanideADJSButton4" },
-        { "UIScrollView", "CyanideADJSScroll4" },
-        { "UILabel", "CyanideADJSLabel4" },
+        { "UIView", "CyanideADJSView5" },
+        { "UIButton", "CyanideADJSButton5" },
+        { "UIScrollView", "CyanideADJSScroll5" },
+        { "UILabel", "CyanideADJSLabel5" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -1890,6 +1937,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         { "setHidden:", "v24@0:8B16" },
         { "setAlpha:", "v24@0:8d16" },
         { "setUserInteractionEnabled:", "v24@0:8B16" },
+        { "setFrame:", "v48@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16" },
     };
     for (size_t i = 0; i < sizeof(viewClasses) / sizeof(viewClasses[0]); i++) {
         uint64_t cls = r_class(viewClasses[i].cls);
@@ -1907,7 +1955,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             props[n++] = (ADJSPropSpec){ "text", "@", NULL, "setText:" };
         }
         ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                    cls, props, n, kViewMethods, 4);
+                                    cls, props, n, kViewMethods, 5);
     }
 
     uint64_t defaultsCls = r_class("NSUserDefaults");
@@ -2016,7 +2064,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow5",
+                                        "CyanideADJSWindow6",
                                         cls, kWindowProps, 2,
                                         kWindowMethods, 4);
         }
@@ -2185,8 +2233,21 @@ bool appdrawer_apply_in_session(void)
         // root VC view in between to offset/clip it.
         r_msg2_main(drawerWindow, "addSubview:", ui.drawer, 0, 0, 0);
         printf("[AD] phase: drawer window hosted\n");
+        // v10: re-assert structural frames after hosting, then log
+        // them all; v9 read drawer view 0x0 at exactly this point.
+        ad_set_frame_strong(drawerWindow, (ADRect){0, 0, screenW, screenH});
+        ad_set_frame_strong(ui.drawer, (ADRect){0, 0, screenW, screenH});
+        ad_set_frame_strong(ui.scroll,
+            (ADRect){0, 54 + AD_HEADER_H, screenW,
+                     screenH - 54 - AD_HEADER_H});
         ad_log_frame("drawer window", drawerWindow);
         ad_log_frame("drawer view", ui.drawer);
+        ad_log_frame("drawer scroll", ui.scroll);
+        if (r_is_objc_ptr(ui.tiles) &&
+            r_msg2_main(ui.tiles, "count", 0, 0, 0, 0) > 0) {
+            ad_log_frame("drawer tile0",
+                r_msg2_main(ui.tiles, "objectAtIndex:", 0, 0, 0, 0));
+        }
     } else {
         printf("[AD] drawer window unavailable; "
                "falling back to home view hosting\n");
