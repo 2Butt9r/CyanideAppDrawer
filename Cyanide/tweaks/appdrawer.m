@@ -71,6 +71,13 @@ static const char *kADMarkersKey = "cyanideAppDrawerMarkers";
 static const char *kADActionTargetsKey = "cyanideAppDrawerActionTargets";
 static const char *kADDimmingKey = "cyanideAppDrawerDimmingWindow";
 static const char *kADWindowKey = "cyanideAppDrawerWindow";
+static const char *kADSwitcherWinKey = "cyanideAppDrawerSwitcherWin";
+static const char *kADHomeWinKey = "cyanideAppDrawerHomeWin";
+static const char *kADCCWinKey = "cyanideAppDrawerCCWin";
+static const char *kADCoverWinKey = "cyanideAppDrawerCoverWin";
+static const char *kADSwitcherStateKey = "cyanideAppDrawerSwitcherState";
+static const char *kADSpotViewKey = "cyanideAppDrawerSpotView";
+static const char *kADSpotHostKey = "cyanideAppDrawerSpotHost";
 // v6: drawer's own UIWindow level. 1900 is the axonlite standalone
 // overlay level (taps verified there), below alert level (2000) and
 // far above the dimming window (-1) / home window Spotlight covers.
@@ -812,10 +819,16 @@ static uint64_t ad_find_dimming_window(uint64_t uiApp)
             uint64_t bits = r_msg2_main(win, "windowLevel", 0, 0, 0, 0);
             memcpy(&level, &bits, sizeof(level));
         }
-        printf("[AD] window[%llu] class=%s hidden=%llu level=%.1f "
-               "desc=%.120s\n",
+        double winAlpha = -1;
+        if (r_responds(win, "alpha")) {
+            uint64_t abits = r_msg2_main(win, "alpha", 0, 0, 0, 0);
+            memcpy(&winAlpha, &abits, sizeof(winAlpha));
+        }
+        printf("[AD] window[%llu] class=%s hidden=%llu alpha=%.2f "
+               "level=%.1f desc=%.120s\n",
                (unsigned long long)i, clsBuf[0] ? clsBuf : "?",
-               (unsigned long long)(hidden & 1), level, descBuf);
+               (unsigned long long)(hidden & 1), winAlpha, level,
+               descBuf);
         int score = 0;
         if (strstr(descBuf, "HomeScreenDimming")) score += 4;
         else if (strstr(descBuf, "Dimming")) score += 2;
@@ -837,6 +850,66 @@ static uint64_t ad_find_dimming_window(uint64_t uiApp)
            "falling back to view signals\n", bestScore);
     log_user("[AD] App Drawer dimming window not found; "
              "using fallback detection.\n");
+    return 0;
+}
+
+// v11 context windows: switcher / home / control center / cover
+// sheet windows by exact class, for JS context gates. v10 drawer
+// showed in the switcher and over apps because the frontmost
+// gate never fired (front always "" in heartbeat).
+static uint64_t ad_find_window_by_class(uint64_t uiApp,
+                                        const char *className)
+{
+    if (!r_is_objc_ptr(uiApp) || !r_responds(uiApp, "windows")) return 0;
+    uint64_t windows = r_msg2_main(uiApp, "windows", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(windows)) return 0;
+    uint64_t count = r_msg2_main(windows, "count", 0, 0, 0, 0);
+    for (uint64_t i = 0; i < count && i < 32; i++) {
+        uint64_t win = r_msg2_main(windows, "objectAtIndex:", i, 0, 0, 0);
+        if (r_is_objc_ptr(win) && ad_class_name_is(win, className)) {
+            return win;
+        }
+    }
+    return 0;
+}
+
+static void ad_window_baseline(uint64_t win, bool *hiddenOut,
+                               double *alphaOut)
+{
+    *hiddenOut = true;
+    *alphaOut = 0;
+    if (!r_is_objc_ptr(win)) return;
+    if (r_responds(win, "isHidden")) {
+        *hiddenOut = (r_msg2_main(win, "isHidden", 0, 0, 0, 0) & 1) != 0;
+    }
+    if (r_responds(win, "alpha")) {
+        uint64_t bits = r_msg2_main(win, "alpha", 0, 0, 0, 0);
+        memcpy(alphaOut, &bits, sizeof(*alphaOut));
+    }
+}
+
+// Switcher-state object: coordinator (sharedInstanceIfExists on
+// iOS 27, per switcher_autoclose) or SBUIController. Candidate
+// BOOL properties are probed in ad_install_exports; whichever
+// exist are exported and logged.
+static uint64_t ad_switcher_state_object(void)
+{
+    uint64_t cls = r_class("SBMainSwitcherControllerCoordinator");
+    if (r_is_objc_ptr(cls)) {
+        uint64_t inst = 0;
+        if (r_responds(cls, "sharedInstanceIfExists")) {
+            inst = r_msg2_main(cls, "sharedInstanceIfExists", 0, 0, 0, 0);
+        }
+        if (!r_is_objc_ptr(inst) && r_responds(cls, "sharedInstance")) {
+            inst = r_msg2_main(cls, "sharedInstance", 0, 0, 0, 0);
+        }
+        if (r_is_objc_ptr(inst)) return inst;
+    }
+    cls = r_class("SBUIController");
+    if (r_is_objc_ptr(cls) && r_responds(cls, "sharedInstance")) {
+        uint64_t inst = r_msg2_main(cls, "sharedInstance", 0, 0, 0, 0);
+        if (r_is_objc_ptr(inst)) return inst;
+    }
     return 0;
 }
 
@@ -1091,7 +1164,9 @@ typedef struct {
 
 static bool ad_build_ui(const ADApp *apps, int appCount,
                         double screenW, double screenH,
-                        uint64_t workspace, ADUI *out)
+                        uint64_t workspace, uint64_t drawerWindow,
+                        uint64_t spotlightView,
+                        uint64_t spotlightHostView, ADUI *out)
 {
     memset(out, 0, sizeof(*out));
     double tileW = screenW / AD_COLS;
@@ -1099,7 +1174,46 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
     uint64_t drawer = ad_make_view("UIView",
                                    (ADRect){0, 0, screenW, screenH});
     if (!r_is_objc_ptr(drawer)) return false;
-    ad_set_background_white_alpha(drawer, 0.08, 0.94);
+    // v11: translucent frosted background like stock Spotlight
+    // (Butter). Drawer itself clear; a UIVisualEffectView with
+    // systemMaterialDark blur (style 22; dark=2 fallback) covers
+    // the full frame as the first subview, so stock search
+    // content underneath is frosted out, not readable through a
+    // 94%-alpha tint (v10 screenshot showed Siri suggestions and
+    // keyboard through it).
+    ad_set_background_white_alpha(drawer, 0.0, 0.0);
+    {
+        uint64_t blurCls = ad_class_cached("UIBlurEffect");
+        uint64_t effect = 0;
+        if (r_is_objc_ptr(blurCls)) {
+            effect = r_msg2_main(blurCls, "effectWithStyle:", 22, 0, 0, 0);
+            if (!r_is_objc_ptr(effect)) {
+                effect = r_msg2_main(blurCls, "effectWithStyle:", 2,
+                                     0, 0, 0);
+            }
+        }
+        uint64_t vevCls = ad_class_cached("UIVisualEffectView");
+        uint64_t vevAlloc = r_is_objc_ptr(vevCls)
+            ? r_msg2_main(vevCls, "alloc", 0, 0, 0, 0) : 0;
+        uint64_t blurView = (r_is_objc_ptr(vevAlloc) &&
+                             r_is_objc_ptr(effect))
+            ? r_msg2_main(vevAlloc, "initWithEffect:", effect, 0, 0, 0)
+            : 0;
+        if (r_is_objc_ptr(blurView)) {
+            ad_set_frame_strong(blurView,
+                                (ADRect){0, 0, screenW, screenH});
+            r_msg2_main(blurView, "setAutoresizingMask:", 0, 0, 0, 0);
+            r_msg2_main(blurView, "setUserInteractionEnabled:", 0,
+                        0, 0, 0);
+            r_msg2_main(drawer, "addSubview:", blurView, 0, 0, 0);
+            ad_release(blurView);
+            printf("[AD] drawer blur background installed\n");
+        } else {
+            ad_set_background_white_alpha(drawer, 0.08, 0.97);
+            printf("[AD] drawer blur unavailable; dark tint fallback\n");
+        }
+        fflush(stdout);
+    }
     r_msg2_main(drawer, "setClipsToBounds:", 1, 0, 0, 0);
     // v9: fixed frame, no autoresizing -- flexible mask against a
     // resizing superview is what pushed the drawer offscreen in v8.
@@ -1233,18 +1347,59 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
         if (r_is_objc_ptr(bidStr)) {
             uint64_t targets = r_is_objc_ptr(NSMutableArray)
                 ? r_msg2_main(NSMutableArray, "array", 0, 0, 0, 0) : 0;
-            // Tap: record pending bid, post launch command, open app.
+            // Tap (v11): record pending bid, post launch command,
+            // then HIDE FIRST and launch delayed. v10 launched
+            // synchronously while Spotlight was presented, the
+            // drawer window was key and the keyboard was up;
+            // Butter: tapping an app froze everything. Sequence:
+            // hide drawer + window, interaction off, resign key,
+            // end editing (drop keyboard), then
+            // performSelector:openApplicationWithBundleID:
+            // withObject:bid afterDelay:0.4 on the workspace.
             ad_add_invocation_action(tile,
                 ad_object_invocation(out->pendingLabel, "setText:", bidStr),
                 targets);
             ad_add_invocation_action(tile,
                 ad_int_invocation(out->cmdPanel, "setTag:", AD_CMD_LAUNCH),
                 targets);
-            if (r_is_objc_ptr(workspace)) {
+            ad_add_invocation_action(tile,
+                ad_int_invocation(drawer, "setHidden:", 1), targets);
+            if (r_is_objc_ptr(drawerWindow)) {
                 ad_add_invocation_action(tile,
-                    ad_object_invocation(workspace,
-                                         "openApplicationWithBundleID:",
-                                         bidStr),
+                    ad_int_invocation(drawerWindow,
+                                      "setUserInteractionEnabled:", 0),
+                    targets);
+                ad_add_invocation_action(tile,
+                    ad_int_invocation(drawerWindow, "setHidden:", 1),
+                    targets);
+                ad_add_invocation_action(tile,
+                    ad_invocation(drawerWindow, "resignKeyWindow",
+                                  NULL, 0),
+                    targets);
+            }
+            if (r_is_objc_ptr(spotlightHostView)) {
+                ad_add_invocation_action(tile,
+                    ad_int_invocation(spotlightHostView,
+                                      "endEditing:", 1),
+                    targets);
+            }
+            if (r_is_objc_ptr(spotlightView)) {
+                ad_add_invocation_action(tile,
+                    ad_int_invocation(spotlightView, "endEditing:", 1),
+                    targets);
+            }
+            if (r_is_objc_ptr(workspace)) {
+                uint64_t openSel = r_sel("openApplicationWithBundleID:");
+                double delay = 0.4;
+                ADInvocationArg launchArgs[3] = {
+                    { &openSel, sizeof(openSel) },
+                    { &bidStr, sizeof(bidStr) },
+                    { &delay, sizeof(delay) },
+                };
+                ad_add_invocation_action(tile,
+                    ad_invocation(workspace,
+                        "performSelector:withObject:afterDelay:",
+                        launchArgs, 3),
                     targets);
             }
             // Long-press: pin/unpin command (two recognizers, one per
@@ -1359,6 +1514,21 @@ static const char *kAppDrawerJS =
     "// JSExport path), makes the window key on the show transition, and\n"
     "// re-asserts the unhide every tick while presented. Dismissing\n"
     "// Spotlight (dimming signal flips back) hides us again.\n"
+    "// v11 (Butter: replace the search UI itself, translucent frosted\n"
+    "// background like stock): hosting inside the spotlight VC's view\n"
+    "// was evaluated and rejected on device evidence -- v1 hosted\n"
+    "// there and pull-down showed nothing; v4 heartbeat (tick=880)\n"
+    "// proved content/host alpha stays 0 and out of window through\n"
+    "// pull-down, i.e. the presented search UI does not live in that\n"
+    "// view hierarchy on iOS 27. Closest equivalent: own window with\n"
+    "// a UIVisualEffectView material-dark blur (native, appdrawer.m),\n"
+    "// tick keeps the spotlight content/host views hidden while shown,\n"
+    "// fade-in on show, and context gates (switcher / foreground app /\n"
+    "// cover sheet / control center) hide the drawer. v10 front gate\n"
+    "// never fired: heartbeat front was always \"\" because\n"
+    "// bundleIdentifier was exported on SBApplication but JSExport\n"
+    "// inheritance is not assumed and the frontmost object's concrete\n"
+    "// class differs; v11 exports it on the concrete class too.\n"
     "//   adSpotlightVC   SBSpotlightPresentableViewController (candidate\n"
     "//                   presented-state properties, only existing ones exported)\n"
     "//   adHomeVC        SBHomeScreenViewController (presentedViewController)\n"
@@ -1417,6 +1587,9 @@ static const char *kAppDrawerJS =
     "var adLastPinMs = 0;\n"
     "var adDebugWritten = '';\n"
     "var adTickCount = 0;\n"
+    "var adLastSignals = {};\n"
+    "var adBaselineCfg = {};\n"
+    "var adFadeAlpha = 1;\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
     "  try {\n"
@@ -1663,6 +1836,54 @@ static const char *kAppDrawerJS =
     "    signals.windowAlpha = (typeof adDrawerWindow !== 'undefined' &&\n"
     "      adDrawerWindow) ? adDrawerWindow.alpha : null;\n"
     "  } catch (e) { signals.windowAlpha = null; }\n"
+    "  // v11 context signals (scalar reads only): windows whose state\n"
+    "  // tells switcher / in-app / cover / control-center apart from\n"
+    "  // home pull-down. Baselines captured natively at install (home\n"
+    "  // screen, nothing presented) arrive as adBaseline JSON.\n"
+    "  function winSig(name, obj) {\n"
+    "    if (typeof obj === 'undefined' || !obj) {\n"
+    "      signals[name + 'Hidden'] = null;\n"
+    "      return;\n"
+    "    }\n"
+    "    try {\n"
+    "      signals[name + 'Hidden'] = !!obj.hidden;\n"
+    "      var wa = obj.alpha;\n"
+    "      signals[name + 'Alpha'] = (typeof wa === 'number')\n"
+    "        ? Math.round(wa * 100) / 100 : -1;\n"
+    "    } catch (e) { signals[name + 'Hidden'] = null; }\n"
+    "  }\n"
+    "  winSig('switcherWin',\n"
+    "    typeof adSwitcherWindow !== 'undefined' ? adSwitcherWindow : null);\n"
+    "  winSig('homeWin',\n"
+    "    typeof adHomeWindow !== 'undefined' ? adHomeWindow : null);\n"
+    "  winSig('ccWin',\n"
+    "    typeof adControlCenterWindow !== 'undefined'\n"
+    "      ? adControlCenterWindow : null);\n"
+    "  winSig('coverWin',\n"
+    "    typeof adCoverSheetWindow !== 'undefined'\n"
+    "      ? adCoverSheetWindow : null);\n"
+    "  try {\n"
+    "    signals.drawerKey = (typeof adDrawerWindow !== 'undefined' &&\n"
+    "      adDrawerWindow) ? !!adDrawerWindow.isKeyWindow : null;\n"
+    "  } catch (e) { signals.drawerKey = null; }\n"
+    "  signals.switcherVisible = null;\n"
+    "  if (typeof adSwitcherState !== 'undefined' && adSwitcherState) {\n"
+    "    var swCands = ['isMainSwitcherVisible', 'mainSwitcherVisible',\n"
+    "                   'isSwitcherVisible', 'isAppSwitcherShowing',\n"
+    "                   'appSwitcherShowing', 'isVisible'];\n"
+    "    for (var si = 0; si < swCands.length; si++) {\n"
+    "      try {\n"
+    "        var sv = adSwitcherState[swCands[si]];\n"
+    "        if (typeof sv !== 'undefined') {\n"
+    "          signals['switcher_' + swCands[si]] = !!sv;\n"
+    "          if (sv) signals.switcherVisible = true;\n"
+    "          else if (signals.switcherVisible === null) {\n"
+    "            signals.switcherVisible = false;\n"
+    "          }\n"
+    "        }\n"
+    "      } catch (e) {}\n"
+    "    }\n"
+    "  }\n"
     "  signals.tileCount = adApps.length;\n"
     "  var visTiles = 0;\n"
     "  for (var ti = 0; ti < adApps.length; ti++) {\n"
@@ -1674,6 +1895,7 @@ static const char *kAppDrawerJS =
     "  // 4x/second on SpringBoard's main thread. Compare without the tick,\n"
     "  // heartbeat every 40 ticks (~10 s), and never synchronize the debug\n"
     "  // key (the next Run reads it from the same process's defaults).\n"
+    "  adLastSignals = signals;\n"
     "  var debugObj = {};\n"
     "  for (var dk in signals) {\n"
     "    if (dk !== 'tick') debugObj[dk] = signals[dk];\n"
@@ -1740,6 +1962,23 @@ static const char *kAppDrawerJS =
     "  try { obj.hidden = hidden; } catch (e) {}\n"
     "}\n"
     "\n"
+    "function adSetSpotlightContentHidden(hidden) {\n"
+    "  // v11: while the drawer is shown, keep stock search content\n"
+    "  // hidden so the two UIs never stack; restored when pull-down\n"
+    "  // ends so stock search works again if the drawer is removed.\n"
+    "  var views = [];\n"
+    "  if (typeof adSpotlightView !== 'undefined' && adSpotlightView) {\n"
+    "    views.push(adSpotlightView);\n"
+    "  }\n"
+    "  if (typeof adSpotlightHostView !== 'undefined' &&\n"
+    "      adSpotlightHostView) {\n"
+    "    views.push(adSpotlightHostView);\n"
+    "  }\n"
+    "  for (var i = 0; i < views.length; i++) {\n"
+    "    adSetHidden(views[i], hidden);\n"
+    "  }\n"
+    "}\n"
+    "\n"
     "function adHideDrawer() {\n"
     "  adSetHidden(adDrawer, true);\n"
     "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
@@ -1764,8 +2003,9 @@ static const char *kAppDrawerJS =
     "      adSetHidden(adDrawerWindow, false);\n"
     "    }\n"
     "  }\n"
-    "  try { adDrawer.setAlpha(1); } catch (e) {}\n"
-    "  try { adDrawer.alpha = 1; } catch (e) {}\n"
+    "  adSetSpotlightContentHidden(true);\n"
+    "  try { adDrawer.setAlpha(adFadeAlpha); } catch (e) {}\n"
+    "  try { adDrawer.alpha = adFadeAlpha; } catch (e) {}\n"
     "  adSetHidden(adDrawer, false);\n"
     "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
     "    try { adDrawerWindow.setAlpha(1); } catch (e) {}\n"
@@ -1830,6 +2070,38 @@ static const char *kAppDrawerJS =
     "  adHandleCommand();\n"
     "  adObserveFrontmost();\n"
     "  var presented = adSpotlightPresented();\n"
+    "  var sig = adLastSignals;\n"
+    "  // v11 context gates: switcher / cover sheet / control center /\n"
+    "  // home window gone (in-app) must never show the drawer, even\n"
+    "  // though the dimming signal can stay presented:true there\n"
+    "  // (v10: drawer showed in switcher and over apps).\n"
+    "  var coverShown = sig.coverWinHidden === false &&\n"
+    "    typeof sig.coverWinAlpha === 'number' && sig.coverWinAlpha > 0.05;\n"
+    "  var ccShown = sig.ccWinHidden === false &&\n"
+    "    typeof sig.ccWinAlpha === 'number' && sig.ccWinAlpha > 0.05;\n"
+    "  var homeGone = sig.homeWinHidden === true;\n"
+    "  var switcherShown = sig.switcherVisible === true;\n"
+    "  if (!switcherShown && sig.switcherWinHidden !== null &&\n"
+    "      typeof adBaselineCfg.switcherAlpha === 'number') {\n"
+    "    if ((adBaselineCfg.switcherHidden &&\n"
+    "         sig.switcherWinHidden === false) ||\n"
+    "        (typeof sig.switcherWinAlpha === 'number' &&\n"
+    "         sig.switcherWinAlpha > adBaselineCfg.switcherAlpha + 0.05)) {\n"
+    "      switcherShown = true;\n"
+    "    }\n"
+    "  }\n"
+    "  if (coverShown || ccShown || homeGone) {\n"
+    "    adWasPresented = false;\n"
+    "    adSuppressed = true;\n"
+    "    adHideDrawer();\n"
+    "    return coverShown ? 'hidden-cover'\n"
+    "      : (ccShown ? 'hidden-cc' : 'hidden-home');\n"
+    "  }\n"
+    "  if (switcherShown) {\n"
+    "    adWasPresented = false;\n"
+    "    adHideDrawer();\n"
+    "    return 'hidden-switcher';\n"
+    "  }\n"
     "  // v9: never cover a foreground app or control center over one.\n"
     "  // The dimming signal reads presented:true even in-app (v8 edge\n"
     "  // sliver seen inside Muse, control center untappable), so gate\n"
@@ -1840,6 +2112,7 @@ static const char *kAppDrawerJS =
     "    // v10: foreground app -> hide immediately, every tick, no\n"
     "    // waiting for a presented transition (v9 black layer).\n"
     "    adWasPresented = false;\n"
+    "    adSuppressed = true;\n"
     "    adHideDrawer();\n"
     "    return 'hidden-front';\n"
     "  }\n"
@@ -1850,6 +2123,7 @@ static const char *kAppDrawerJS =
     "      adWasPresented = false;\n"
     "      adHideDrawer();\n"
     "    }\n"
+    "    adSetSpotlightContentHidden(false);\n"
     "    return 'hidden';\n"
     "  }\n"
     "  if (!adSeenNotPresented) {\n"
@@ -1859,6 +2133,7 @@ static const char *kAppDrawerJS =
     "  if (adSuppressed) return 'suppressed';\n"
     "  if (!adWasPresented) {\n"
     "    adWasPresented = true;\n"
+    "    adFadeAlpha = 0;\n"
     "    adLayoutTiles();\n"
     "    try { adScroll.contentOffset = { x: 0, y: 0 }; } catch (e) {}\n"
     "    adShowDrawer(true);\n"
@@ -1873,6 +2148,13 @@ static const char *kAppDrawerJS =
     "    adShowDrawer(true);\n"
     "    return 'reshown';\n"
     "  }\n"
+    "  // v11 fade-in + keep stock search content hidden (the system\n"
+    "  // may unhide it while presented).\n"
+    "  if (adFadeAlpha < 1) {\n"
+    "    adFadeAlpha = Math.min(1, adFadeAlpha + 0.5);\n"
+    "    try { adDrawer.setAlpha(adFadeAlpha); } catch (e) {}\n"
+    "  }\n"
+    "  adSetSpotlightContentHidden(true);\n"
     "  return 'visible';\n"
     "}\n"
     "\n"
@@ -1885,6 +2167,9 @@ static const char *kAppDrawerJS =
     "  if (cfg && typeof cfg === 'object') {\n"
     "    for (var k in cfg) adLayoutCfg[k] = cfg[k];\n"
     "  }\n"
+    "  var base = adParseJSON(\n"
+    "    typeof adBaseline !== 'undefined' ? adBaseline : null, null);\n"
+    "  if (base && typeof base === 'object') adBaselineCfg = base;\n"
     "  adLoadState();\n"
     "  adLayoutTiles();\n"
     "  adHideDrawer();\n"
@@ -1910,16 +2195,22 @@ static const ADJSPropSpec kADViewProps[] = {
 static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t spotlightVC, uint64_t homeVC,
                                uint64_t uiApp, uint64_t dimmingWindow,
-                               uint64_t drawerWindow)
+                               uint64_t drawerWindow,
+                               uint64_t spotlightView,
+                               uint64_t spotlightHostView,
+                               uint64_t switcherWindow,
+                               uint64_t homeWindow,
+                               uint64_t ccWindow, uint64_t coverWindow,
+                               uint64_t switcherState)
 {
     bool ok = true;
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView5" },
-        { "UIButton", "CyanideADJSButton5" },
-        { "UIScrollView", "CyanideADJSScroll5" },
-        { "UILabel", "CyanideADJSLabel5" },
+        { "UIView", "CyanideADJSView6" },
+        { "UIButton", "CyanideADJSButton6" },
+        { "UIScrollView", "CyanideADJSScroll6" },
+        { "UILabel", "CyanideADJSLabel6" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -1966,7 +2257,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "removeObjectForKey:", "v24@0:8@16" },
             { "synchronize", "B16@0:8" },
         };
-        ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSDefaults2",
+        ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSDefaults3",
                                     defaultsCls, NULL, 0,
                                     kDefaultsMethods, 4);
     } else {
@@ -1986,7 +2277,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
               NULL },
         };
         if (r_is_objc_ptr(appCls)) {
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp2",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp3",
                                         appCls, kAppProps, 1, NULL, 0);
         }
         uint64_t sbAppCls = r_class("SBApplication");
@@ -1994,9 +2285,43 @@ static bool ad_install_exports(uint64_t jsExportProto,
             static const ADJSPropSpec kSBAppProps[] = {
                 { "bundleIdentifier", "@", NULL, NULL },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSSBApp2",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSSBApp3",
                                         sbAppCls, kSBAppProps, 1, NULL, 0);
         }
+        // v11: heartbeat front was always "" in v10 -- the
+        // frontmost object's concrete class is not SBApplication
+        // itself and JSExport inheritance is not assumed, so
+        // bundleIdentifier read as undefined and the foreground
+        // gate never fired. Export on the concrete class too,
+        // and log what frontmost actually is at install.
+        uint64_t frontObj = r_msg2_main(
+            uiApp, "_accessibilityFrontMostApplication", 0, 0, 0, 0);
+        char frontCls[96] = {0};
+        char frontBid[160] = {0};
+        if (r_is_objc_ptr(frontObj)) {
+            ad_class_name(frontObj, frontCls, sizeof(frontCls));
+            if (r_responds(frontObj, "bundleIdentifier")) {
+                uint64_t fb = r_msg2_main(frontObj, "bundleIdentifier",
+                                          0, 0, 0, 0);
+                ad_read_nsstring(fb, frontBid, sizeof(frontBid));
+            }
+            uint64_t frontClsPtr = r_dlsym_call(
+                R_TIMEOUT, "object_getClass", frontObj,
+                0, 0, 0, 0, 0, 0, 0);
+            static const ADJSPropSpec kFrontProps[] = {
+                { "bundleIdentifier", "@", NULL, NULL },
+            };
+            if (r_is_objc_ptr(frontClsPtr)) {
+                (void)ad_export_js_protocol(jsExportProto,
+                                            "CyanideADJSFront3",
+                                            frontClsPtr, kFrontProps,
+                                            1, NULL, 0);
+            }
+        }
+        printf("[AD] frontmost at install class=%s bid=%s\n",
+               frontCls[0] ? frontCls : "(none)",
+               frontBid[0] ? frontBid : "(empty)");
+        fflush(stdout);
     }
 
     // Spotlight presented-state candidates: export only ones that exist
@@ -2018,7 +2343,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                     spotlightVC, 0, 0, 0, 0, 0, 0, 0);
         if (n > 0 && r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSpotlight2",
+                                        "CyanideADJSSpotlight3",
                                         cls, props, n, NULL, 0);
         } else {
             printf("[AD] no spotlight presented-state candidate found; "
@@ -2039,7 +2364,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDimming3",
+                                        "CyanideADJSDimming4",
                                         cls, kDimmingProps, 2, NULL, 0);
         }
     }
@@ -2055,18 +2380,108 @@ static bool ad_install_exports(uint64_t jsExportProto,
         static const ADJSPropSpec kWindowProps[] = {
             { "hidden", "B", "isHidden", "setHidden:" },
             { "alpha", "d", NULL, "setAlpha:" },
+            { "isKeyWindow", "B", NULL, NULL },
         };
         static const ADJSMethodSpec kWindowMethods[] = {
             { "setHidden:", "v24@0:8B16" },
             { "setAlpha:", "v24@0:8d16" },
             { "makeKeyAndVisible", "v16@0:8" },
+            { "resignKeyWindow", "v16@0:8" },
             { "setUserInteractionEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow6",
-                                        cls, kWindowProps, 2,
-                                        kWindowMethods, 4);
+                                        "CyanideADJSWindow7",
+                                        cls, kWindowProps, 3,
+                                        kWindowMethods, 5);
+        }
+    }
+    // v11: spotlight content/host concrete classes, so the tick
+    // can keep stock search content hidden while shown (methods,
+    // not property setters). Scalar/id only.
+    {
+        struct { uint64_t obj; const char *proto; } spotViews[] = {
+            { spotlightView, "CyanideADJSSpotContent6" },
+            { spotlightHostView, "CyanideADJSSpotHost6" },
+        };
+        static const ADJSPropSpec kSpotProps[] = {
+            { "hidden", "B", "isHidden", NULL },
+            { "alpha", "d", NULL, NULL },
+            { "window", "@", NULL, NULL },
+            { "superview", "@", NULL, NULL },
+        };
+        static const ADJSMethodSpec kSpotMethods[] = {
+            { "setHidden:", "v24@0:8B16" },
+            { "setAlpha:", "v24@0:8d16" },
+            { "endEditing:", "B24@0:8B16" },
+        };
+        for (size_t i = 0; i < 2; i++) {
+            if (!r_is_objc_ptr(spotViews[i].obj)) continue;
+            uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                        spotViews[i].obj,
+                                        0, 0, 0, 0, 0, 0, 0);
+            if (r_is_objc_ptr(cls)) {
+                (void)ad_export_js_protocol(jsExportProto,
+                                            spotViews[i].proto, cls,
+                                            kSpotProps, 4,
+                                            kSpotMethods, 3);
+            }
+        }
+    }
+    // v11: context windows (switcher/home/cc/cover) hidden/alpha.
+    {
+        struct { uint64_t obj; const char *proto; } ctxWins[] = {
+            { switcherWindow, "CyanideADJSSwitcherWin6" },
+            { homeWindow, "CyanideADJSHomeWin6" },
+            { ccWindow, "CyanideADJSCCWin6" },
+            { coverWindow, "CyanideADJSCoverWin6" },
+        };
+        static const ADJSPropSpec kCtxProps[] = {
+            { "hidden", "B", "isHidden", NULL },
+            { "alpha", "d", NULL, NULL },
+            { "isKeyWindow", "B", NULL, NULL },
+        };
+        for (size_t i = 0; i < 4; i++) {
+            if (!r_is_objc_ptr(ctxWins[i].obj)) continue;
+            uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                        ctxWins[i].obj,
+                                        0, 0, 0, 0, 0, 0, 0);
+            if (r_is_objc_ptr(cls)) {
+                (void)ad_export_js_protocol(jsExportProto,
+                                            ctxWins[i].proto, cls,
+                                            kCtxProps, 3, NULL, 0);
+            }
+        }
+    }
+    // v11: switcher-state candidates, only ones that exist.
+    if (r_is_objc_ptr(switcherState)) {
+        static const char *swCandidates[] = {
+            "isMainSwitcherVisible", "mainSwitcherVisible",
+            "isSwitcherVisible", "isAppSwitcherShowing",
+            "appSwitcherShowing", "isVisible",
+        };
+        ADJSPropSpec props[6];
+        size_t n = 0;
+        for (size_t i = 0; i < 6; i++) {
+            if (r_responds(switcherState, swCandidates[i])) {
+                props[n++] = (ADJSPropSpec){ swCandidates[i], "B",
+                                             swCandidates[i], NULL };
+                printf("[AD] switcher-state candidate exists: %s\n",
+                       swCandidates[i]);
+            }
+        }
+        if (n == 0) {
+            printf("[AD] no switcher-state candidate found; "
+                   "window-alpha gate only\n");
+        }
+        fflush(stdout);
+        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                    switcherState,
+                                    0, 0, 0, 0, 0, 0, 0);
+        if (n > 0 && r_is_objc_ptr(cls)) {
+            (void)ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSSwitcherState6",
+                                        cls, props, n, NULL, 0);
         }
     }
     if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
@@ -2076,7 +2491,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "presentedViewController", "@", NULL, NULL },
         };
         if (r_is_objc_ptr(cls)) {
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSHome2",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSHome3",
                                         cls, kHomeProps, 1, NULL, 0);
         }
     }
@@ -2212,8 +2627,16 @@ bool appdrawer_apply_in_session(void)
     uint64_t workspace = r_is_objc_ptr(LSCls)
         ? r_msg2_main(LSCls, "defaultWorkspace", 0, 0, 0, 0) : 0;
 
+    // v11: drawer window created before UI build so tile tap
+    // actions can hide it / resign key before launching.
+    uint64_t uiAppEarly = r_msg2_main(r_class("UIApplication"),
+                                      "sharedApplication", 0, 0, 0, 0);
+    uint64_t drawerWindow = ad_make_drawer_window(uiAppEarly, hostView,
+                                                  screenW, screenH);
     ADUI ui;
-    if (!ad_build_ui(apps, appCount, screenW, screenH, workspace, &ui)) {
+    if (!ad_build_ui(apps, appCount, screenW, screenH, workspace,
+                     drawerWindow, spotlightView, spotlightHostView,
+                     &ui)) {
         free(apps);
         log_user("[AD] App Drawer could not build its interface.\n");
         return false;
@@ -2224,10 +2647,6 @@ bool appdrawer_apply_in_session(void)
     // bringSubviewToFront); v5 detection flipped on device but
     // Spotlight's window still covered it. Fall back to the home
     // view only if window creation fails.
-    uint64_t uiAppEarly = r_msg2_main(r_class("UIApplication"),
-                                      "sharedApplication", 0, 0, 0, 0);
-    uint64_t drawerWindow = ad_make_drawer_window(uiAppEarly, hostView,
-                                                  screenW, screenH);
     if (r_is_objc_ptr(drawerWindow)) {
         // v9: drawer directly into the window (nsbar pattern), no
         // root VC view in between to offset/clip it.
@@ -2284,8 +2703,37 @@ bool appdrawer_apply_in_session(void)
     uint64_t uiApp = r_msg2_main(r_class("UIApplication"),
                                  "sharedApplication", 0, 0, 0, 0);
     uint64_t dimmingWindow = ad_find_dimming_window(uiApp);
+    // v11 context windows + install-time baselines (home screen,
+    // nothing presented) for the JS switcher/home gates.
+    uint64_t switcherWindow = ad_find_window_by_class(
+        uiApp, "SBMainSwitcherWindow");
+    uint64_t homeWindow = ad_find_window_by_class(
+        uiApp, "SBHomeScreenWindow");
+    uint64_t ccWindow = ad_find_window_by_class(
+        uiApp, "SBControlCenterWindow");
+    uint64_t coverWindow = ad_find_window_by_class(
+        uiApp, "SBCoverSheetWindow");
+    uint64_t switcherState = ad_switcher_state_object();
+    bool swHidden, homeHidden;
+    double swAlpha, homeAlpha;
+    ad_window_baseline(switcherWindow, &swHidden, &swAlpha);
+    ad_window_baseline(homeWindow, &homeHidden, &homeAlpha);
+    printf("[AD] context windows switcher=%#llx home=%#llx cc=%#llx "
+           "cover=%#llx state=%#llx baseline switcher hidden=%d "
+           "alpha=%.2f home hidden=%d alpha=%.2f\n",
+           (unsigned long long)switcherWindow,
+           (unsigned long long)homeWindow,
+           (unsigned long long)ccWindow,
+           (unsigned long long)coverWindow,
+           (unsigned long long)switcherState,
+           swHidden ? 1 : 0, swAlpha,
+           homeHidden ? 1 : 0, homeAlpha);
+    fflush(stdout);
     if (!ad_install_exports(jsExportProto, spotlightVC, homeVC, uiApp,
-                            dimmingWindow, drawerWindow)) {
+                            dimmingWindow, drawerWindow,
+                            spotlightView, spotlightHostView,
+                            switcherWindow, homeWindow, ccWindow,
+                            coverWindow, switcherState)) {
         printf("[AD] JSExport installation incomplete\n");
     }
 
@@ -2327,6 +2775,22 @@ bool appdrawer_apply_in_session(void)
     ad_js_set_global(ctx, "adDefaults", defaults);
     ad_js_set_global(ctx, "adApp", uiApp);
     ad_js_set_global(ctx, "adDimmingWindow", dimmingWindow);
+    ad_js_set_global(ctx, "adSwitcherWindow", switcherWindow);
+    ad_js_set_global(ctx, "adHomeWindow", homeWindow);
+    ad_js_set_global(ctx, "adControlCenterWindow", ccWindow);
+    ad_js_set_global(ctx, "adCoverSheetWindow", coverWindow);
+    ad_js_set_global(ctx, "adSwitcherState", switcherState);
+    {
+        char baselineJSON[256];
+        snprintf(baselineJSON, sizeof(baselineJSON),
+                 "{\"switcherHidden\":%s,\"switcherAlpha\":%.3f,"
+                 "\"homeHidden\":%s,\"homeAlpha\":%.3f}",
+                 swHidden ? "true" : "false", swAlpha,
+                 homeHidden ? "true" : "false", homeAlpha);
+        uint64_t baselineStr = r_nsstr_retained(baselineJSON);
+        ad_js_set_global(ctx, "adBaseline", baselineStr);
+        ad_release(baselineStr);
+    }
     ad_js_set_global(ctx, "adCmd", ui.cmdPanel);
     ad_js_set_global(ctx, "adPending", ui.pendingLabel);
     ad_js_set_global(ctx, "adData", dataStr);
@@ -2420,6 +2884,27 @@ bool appdrawer_apply_in_session(void)
     if (r_is_objc_ptr(drawerWindow)) {
         ad_set_assoc_object(homeVC, kADWindowKey, drawerWindow);
     }
+    if (r_is_objc_ptr(switcherWindow)) {
+        ad_set_assoc_object(homeVC, kADSwitcherWinKey, switcherWindow);
+    }
+    if (r_is_objc_ptr(homeWindow)) {
+        ad_set_assoc_object(homeVC, kADHomeWinKey, homeWindow);
+    }
+    if (r_is_objc_ptr(ccWindow)) {
+        ad_set_assoc_object(homeVC, kADCCWinKey, ccWindow);
+    }
+    if (r_is_objc_ptr(coverWindow)) {
+        ad_set_assoc_object(homeVC, kADCoverWinKey, coverWindow);
+    }
+    if (r_is_objc_ptr(switcherState)) {
+        ad_set_assoc_object(homeVC, kADSwitcherStateKey, switcherState);
+    }
+    if (r_is_objc_ptr(spotlightView)) {
+        ad_set_assoc_object(homeVC, kADSpotViewKey, spotlightView);
+    }
+    if (r_is_objc_ptr(spotlightHostView)) {
+        ad_set_assoc_object(homeVC, kADSpotHostKey, spotlightHostView);
+    }
     ad_release(tickInv);
     ad_release(ctx);
     ad_release(ui.drawer);
@@ -2469,8 +2954,24 @@ bool appdrawer_stop_in_session(void)
     ad_set_assoc_object(homeVC, kADDrawerKey, 0);
     ad_set_assoc_object(homeVC, kADTilesKey, 0);
     ad_set_assoc_object(homeVC, kADMarkersKey, 0);
+    // v11: give stock search its content back on removal.
+    uint64_t spotView = ad_assoc_object(homeVC, kADSpotViewKey);
+    if (r_is_objc_ptr(spotView)) {
+        r_msg2_main(spotView, "setHidden:", 0, 0, 0, 0);
+    }
+    uint64_t spotHost = ad_assoc_object(homeVC, kADSpotHostKey);
+    if (r_is_objc_ptr(spotHost)) {
+        r_msg2_main(spotHost, "setHidden:", 0, 0, 0, 0);
+    }
     ad_set_assoc_object(homeVC, kADDimmingKey, 0);
     ad_set_assoc_object(homeVC, kADWindowKey, 0);
+    ad_set_assoc_object(homeVC, kADSwitcherWinKey, 0);
+    ad_set_assoc_object(homeVC, kADHomeWinKey, 0);
+    ad_set_assoc_object(homeVC, kADCCWinKey, 0);
+    ad_set_assoc_object(homeVC, kADCoverWinKey, 0);
+    ad_set_assoc_object(homeVC, kADSwitcherStateKey, 0);
+    ad_set_assoc_object(homeVC, kADSpotViewKey, 0);
+    ad_set_assoc_object(homeVC, kADSpotHostKey, 0);
     ad_set_assoc_object(homeVC, kADJSContextKey, 0);
     gADHostObject = 0;
     gADApplied = false;
