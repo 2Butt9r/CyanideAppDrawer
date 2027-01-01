@@ -957,6 +957,23 @@ static void ad_log_frame(const char *label, uint64_t view)
     fflush(stdout);
 }
 
+// v16: read back alpha/opaque so the frost stack is verifiable
+// from the install log (v15 blur frame was right yet opaque).
+static void ad_log_alpha_opaque(const char *label, uint64_t view)
+{
+    double alpha = -1;
+    long opaque = -1;
+    if (r_is_objc_ptr(view) && r_responds(view, "alpha")) {
+        uint64_t bits = r_msg2_main(view, "alpha", 0, 0, 0, 0);
+        memcpy(&alpha, &bits, sizeof(alpha));
+    }
+    if (r_is_objc_ptr(view) && r_responds(view, "isOpaque")) {
+        opaque = (long)(r_msg2_main(view, "isOpaque", 0, 0, 0, 0) & 1);
+    }
+    printf("[AD] %s alpha=%.2f opaque=%ld\n", label, alpha, opaque);
+    fflush(stdout);
+}
+
 static uint64_t ad_make_drawer_window(uint64_t uiApp, uint64_t hostView,
                                       double screenW, double screenH)
 {
@@ -1229,12 +1246,16 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
     // frames for blur AND tint, frame readbacks logged, and a
     // translucent dark drawer background underneath so the sheet
     // is dimmed even if the effect view fails.
-    ad_set_background_white_alpha(drawer, 0.05, 0.55);
+    // v16: drawer bg fully clear + opaque off. v15 stacked bg
+    // 0.55 under the blur, tint 0.35 over it, dim 0.45 behind
+    // and systemMaterialDark -- visually opaque, no frost.
+    ad_set_background_white_alpha(drawer, 0.0, 0.0);
+    r_msg2_main(drawer, "setOpaque:", 0, 0, 0, 0);
     {
         uint64_t blurCls = ad_class_cached("UIBlurEffect");
         uint64_t effect = 0;
         if (r_is_objc_ptr(blurCls)) {
-            effect = r_msg2_main(blurCls, "effectWithStyle:", 18, 0, 0, 0);
+            effect = r_msg2_main(blurCls, "effectWithStyle:", 16, 0, 0, 0); // systemUltraThinMaterialDark (v16)
             if (!r_is_objc_ptr(effect)) {
                 effect = r_msg2_main(blurCls, "effectWithStyle:", 2,
                                      0, 0, 0);
@@ -1255,6 +1276,7 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
             // sheet bounds, then strong-frame and read back.
             r_msg2_main(blurView, "setHidden:", 0, 0, 0, 0);
             ad_send_double(blurView, "setAlpha:", 1.0);
+            r_msg2_main(blurView, "setOpaque:", 0, 0, 0, 0);
             r_msg2_main(blurView, "setAutoresizingMask:", 18, 0, 0, 0);
             r_msg2_main(blurView, "setUserInteractionEnabled:", 0,
                         0, 0, 0);
@@ -1269,7 +1291,8 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
             uint64_t tint = ad_make_view("UIView",
                                          (ADRect){0, 0, screenW, sheetH});
             if (r_is_objc_ptr(tint)) {
-                ad_set_background_white_alpha(tint, 0.0, 0.35);
+                ad_set_background_white_alpha(tint, 0.0, 0.18);
+                r_msg2_main(tint, "setOpaque:", 0, 0, 0, 0);
                 r_msg2_main(tint, "setAutoresizingMask:", 18, 0, 0, 0);
                 r_msg2_main(tint, "setUserInteractionEnabled:", 0,
                             0, 0, 0);
@@ -1280,7 +1303,7 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
                 out->tint = tint;
             }
             ad_log_frame("drawer blur", blurView);
-            printf("[AD] drawer blur background installed style=18\n");
+            printf("[AD] drawer blur background installed style=16 tint=0.18 drawerbg=clear\n");
         } else {
             ad_set_background_white_alpha(drawer, 0.08, 0.97);
             printf("[AD] drawer blur unavailable; dark tint fallback\n");
@@ -1394,6 +1417,8 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
     uint64_t scroll = ad_make_view("UIScrollView",
         (ADRect){0, 24 + AD_HEADER_H, screenW, sheetH - 24 - AD_HEADER_H});
     if (!r_is_objc_ptr(scroll)) return false;
+    ad_set_background_white_alpha(scroll, 0.0, 0.0);
+    r_msg2_main(scroll, "setOpaque:", 0, 0, 0, 0);
     r_msg2_main(scroll, "setShowsVerticalScrollIndicator:", 0, 0, 0, 0);
     r_msg2_main(scroll, "setAlwaysBounceVertical:", 1, 0, 0, 0);
     r_msg2_main(scroll, "setAutoresizingMask:", 0, 0, 0, 0);
@@ -1502,20 +1527,13 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
                     ad_int_invocation(spotlightView, "endEditing:", 1),
                     targets);
             }
-            if (r_is_objc_ptr(workspace)) {
-                uint64_t openSel = r_sel("openApplicationWithBundleID:");
-                double delay = 0.4;
-                ADInvocationArg launchArgs[3] = {
-                    { &openSel, sizeof(openSel) },
-                    { &bidStr, sizeof(bidStr) },
-                    { &delay, sizeof(delay) },
-                };
-                ad_add_invocation_action(tile,
-                    ad_invocation(workspace,
-                        "performSelector:withObject:afterDelay:",
-                        launchArgs, 3),
-                    targets);
-            }
+            // v16: NO native launch here. v1-v15 scheduled
+            // performSelector:openApplicationWithBundleID:
+            // afterDelay:0.4 from the tap and the screen froze
+            // (Butter, since v1) with no breadcrumb to pinpoint
+            // it. The JS tick now opens after tap-pre/tap-hidden
+            // crumbs + full hide + 2-tick wait (see appdrawer.js).
+            (void)workspace;
             // Long-press: pin/unpin command (two recognizers, one per
             // invocation; the script debounces repeat firings).
             ad_add_long_press_invocation(tile,
@@ -1615,8 +1633,24 @@ static const char *kAppDrawerJS =
     "//   adApp           UIApplication (frontMostApp -> SBApplication)\n"
     "//   adCmd           UIView   command panel; .tag carries the command code\n"
     "//   adPending       UILabel  .text carries the pending bundle id\n"
+    "//   adWorkspace     LSApplicationWorkspace (launch, v16)\n"
     "//   adData          NSString JSON {apps:[{bid,name,recentRank}]}\n"
     "//   adLayout        NSString JSON {cols,tileW,tileH,headerH,width,height}\n"
+    "//\n"
+    "// v16 (Butter, 2027-01-01): sheet/5-col/grabber finally right,\n"
+    "// two old faults remain: (1) tapping an app froze the screen\n"
+    "// (since v1; native tap hid the sheet then performSelector\n"
+    "// openApplicationWithBundleID: afterDelay:0.4, no breadcrumbs, so\n"
+    "// the freeze step was never pinpointed), (2) sheet fully opaque,\n"
+    "// no frost despite blur hosted 402x787 style 18 (drawer bg 0.55\n"
+    "// under blur + black tint 0.35 over it + dim 0.45 behind +\n"
+    "// systemMaterialDark stacked to opaque). v16: launch moves to\n"
+    "// the JS tick -- tap-pre crumb (sync), finishClosed, tap-hidden\n"
+    "// crumb (sync), wait 2 ticks, open-pre crumb (sync),\n"
+    "// adWorkspace.openApplicationWithBundleID, open-done crumb\n"
+    "// (sync); repeat taps ignored while launching/cooling down.\n"
+    "// Frost: native clears drawer bg, ultra-thin dark material,\n"
+    "// tint 0.18; dim max 0.28 here.\n"
     "//\n"
     "// v15 (Butter, 2027-01-01): v14 opened/scrolled/closed without\n"
     "// respring, but UIScreen bounds came back landscape (874x402) at\n"
@@ -1708,6 +1742,8 @@ static const char *kAppDrawerJS =
     "var adDragFromHeader = false;\n"
     "var adLastCrumbMs = 0;\n"
     "var adDimShown = false;\n"
+    "var adPendingLaunch = null; // {bid, wait} ticks until open (v16)\n"
+    "var adLaunchCooldownUntil = 0;\n"
     "var adLastSignals = {};\n"
     "\n"
     "function adParseJSON(text, fallback) {\n"
@@ -1837,7 +1873,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 15,\n"
+    "    v: 16,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -1875,18 +1911,19 @@ static const char *kAppDrawerJS =
     "// first-engage so a mid-gesture respring leaves the last step in\n"
     "// defaults for the next Run's resident report. No scroll KVC read\n"
     "// (v13 suspect). Changed crumbs stay throttled + unsynchronized.\n"
-    "function adBreadcrumb(phase, sync) {\n"
+    "function adBreadcrumb(phase, sync, bid) {\n"
     "  var now = Date.now();\n"
     "  if (phase === 'changed' && now - adLastCrumbMs < 250) return;\n"
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 15,\n"
+    "      v: 16,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
     "      offset: Math.round(adOffset),\n"
     "      fromHeader: adDragFromHeader,\n"
+    "      bid: bid || '',\n"
     "      ms: now\n"
     "    }), AD_DEBUG_KEY);\n"
     "    if (sync) adDefaults.synchronize();\n"
@@ -2000,7 +2037,7 @@ static const char *kAppDrawerJS =
     "  // Dim follows the gesture: open amount = darkness.\n"
     "  if (typeof adDim !== 'undefined' && adDim) {\n"
     "    var p = adProgress(displayOffset);\n"
-    "    try { adDim.setAlpha(p * 0.45); } catch (e) {}\n"
+    "    try { adDim.setAlpha(p * 0.28); } catch (e) {}\n"
     "    var showDim = p > 0.001;\n"
     "    if (showDim !== adDimShown) {\n"
     "      adDimShown = showDim;\n"
@@ -2116,6 +2153,7 @@ static const char *kAppDrawerJS =
     "    ? adHomeWindow : adDrawer;\n"
     "  if (state === 1) {  // began\n"
     "    adBreadcrumb('home-began-pre', true);\n"
+    "    if (adPendingLaunch) return 'ignored-launching';\n"
     "    if (adOpen || adDragging) return 'ignored-open';\n"
     "    if (adLastFrontBid &&\n"
     "        adLastFrontBid !== 'com.apple.springboard') {\n"
@@ -2248,8 +2286,16 @@ static const char *kAppDrawerJS =
     "  var bid = '';\n"
     "  try { bid = String(adPending.text || ''); } catch (e) {}\n"
     "  if (cmd === AD_CMD_LAUNCH) {\n"
+    "    // v16 safe launch: crumb first (sync), fully close/hide,\n"
+    "    // crumb again, then open from a later tick -- never in the\n"
+    "    // tap's own call stack, never twice.\n"
+    "    if (!bid || adPendingLaunch ||\n"
+    "        Date.now() < adLaunchCooldownUntil) return;\n"
+    "    adBreadcrumb('tap-pre', true, bid);\n"
     "    adRecordUse(bid);\n"
     "    adFinishClosed();\n"
+    "    adBreadcrumb('tap-hidden', true, bid);\n"
+    "    adPendingLaunch = { bid: bid, wait: 2 };\n"
     "  } else if (cmd === AD_CMD_PIN) {\n"
     "    // Long-press recognizers fire repeatedly (began/changed/ended);\n"
     "    // debounce so one press toggles once.\n"
@@ -2261,6 +2307,22 @@ static const char *kAppDrawerJS =
     "  } else if (cmd === AD_CMD_CLOSE) {\n"
     "    adStartSnap(adHeight(), 0);\n"
     "  }\n"
+    "}\n"
+    "\n"
+    "function adProcessPendingLaunch() {\n"
+    "  if (!adPendingLaunch) return;\n"
+    "  if (adPendingLaunch.wait > 0) { adPendingLaunch.wait--; return; }\n"
+    "  var bid = adPendingLaunch.bid;\n"
+    "  adPendingLaunch = null;\n"
+    "  adLaunchCooldownUntil = Date.now() + 1500;\n"
+    "  adBreadcrumb('open-pre', true, bid);\n"
+    "  var ok = false;\n"
+    "  try {\n"
+    "    if (typeof adWorkspace !== 'undefined' && adWorkspace) {\n"
+    "      ok = !!adWorkspace.openApplicationWithBundleID(bid);\n"
+    "    }\n"
+    "  } catch (e) {}\n"
+    "  adBreadcrumb(ok ? 'open-done' : 'open-failed', true, bid);\n"
     "}\n"
     "\n"
     "function adObserveFrontmost() {\n"
@@ -2289,6 +2351,7 @@ static const char *kAppDrawerJS =
     "function adTick() {\n"
     "  adTickCount++;\n"
     "  adHandleCommand();\n"
+    "  adProcessPendingLaunch();\n"
     "  adObserveFrontmost();\n"
     "  var sig = adWriteSignals();\n"
     "  if (!adOpen && !adDragging && !adAnim) return 'closed';\n"
@@ -2378,16 +2441,16 @@ static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t switcherWindow,
                                uint64_t homeWindow,
                                uint64_t ccWindow, uint64_t coverWindow,
-                               uint64_t switcherState)
+                               uint64_t switcherState, uint64_t workspace)
 {
     bool ok = true;
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView10" },
-        { "UIButton", "CyanideADJSButton10" },
-        { "UIScrollView", "CyanideADJSScroll10" },
-        { "UILabel", "CyanideADJSLabel10" },
+        { "UIView", "CyanideADJSView11" },
+        { "UIButton", "CyanideADJSButton11" },
+        { "UIScrollView", "CyanideADJSScroll11" },
+        { "UILabel", "CyanideADJSLabel11" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2582,7 +2645,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow11",
+                                        "CyanideADJSWindow12",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -2693,12 +2756,28 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "locationInView:", "{CGPoint=dd}24@0:8@16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan4",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan5",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 3);
         } else {
             ok = false;
         }
+    }
+    // v16: launch from the JS tick (breadcrumbs around it).
+    if (r_is_objc_ptr(workspace)) {
+        uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                    workspace, 0, 0, 0, 0, 0, 0, 0);
+        static const ADJSMethodSpec kWorkspaceMethods[] = {
+            { "openApplicationWithBundleID:", "B24@0:8@16" },
+        };
+        if (r_is_objc_ptr(cls)) {
+            ok &= ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSWorkspace16", cls,
+                                        NULL, 0, kWorkspaceMethods, 1);
+        }
+        printf("[AD] workspace export responds=%d\n",
+               r_responds(workspace, "openApplicationWithBundleID:") ? 1 : 0);
+        fflush(stdout);
     }
     if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
         uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
@@ -2896,6 +2975,11 @@ bool appdrawer_apply_in_session(void)
         ad_log_frame("drawer window", drawerWindow);
         ad_log_frame("drawer view", ui.drawer);
         ad_log_frame("drawer blur hosted", ui.blur);
+        ad_log_alpha_opaque("drawer window", drawerWindow);
+        ad_log_alpha_opaque("drawer view", ui.drawer);
+        ad_log_alpha_opaque("drawer blur", ui.blur);
+        ad_log_alpha_opaque("drawer tint", ui.tint);
+        ad_log_alpha_opaque("drawer scroll", ui.scroll);
         ad_log_frame("drawer tint hosted", ui.tint);
         ad_log_frame("drawer dim", ui.dim);
         ad_log_frame("drawer scroll", ui.scroll);
@@ -2970,7 +3054,7 @@ bool appdrawer_apply_in_session(void)
                             dimmingWindow, drawerWindow,
                             spotlightView, spotlightHostView,
                             switcherWindow, homeWindow, ccWindow,
-                            coverWindow, switcherState)) {
+                            coverWindow, switcherState, workspace)) {
         printf("[AD] JSExport installation incomplete\n");
     }
 
@@ -3030,6 +3114,7 @@ bool appdrawer_apply_in_session(void)
         ad_js_set_global(ctx, "adBaseline", baselineStr);
         ad_release(baselineStr);
     }
+    ad_js_set_global(ctx, "adWorkspace", workspace);
     ad_js_set_global(ctx, "adCmd", ui.cmdPanel);
     ad_js_set_global(ctx, "adPending", ui.pendingLabel);
     ad_js_set_global(ctx, "adData", dataStr);
