@@ -216,11 +216,17 @@ def load_identity(profile_rows):
     # Profiles are also a source, so a newly added local profile is never
     # missing from the lookup table before the catalog is refreshed.
     for r in profile_rows:
-        entries[(r["machine"], r["build"])] = {
+        key = (r["machine"], r["build"])
+        previous = entries.get(key, {})
+        # A freshly imported candidate profile can predate the identity
+        # import and carry empty UUID/version fields. Never let those erase
+        # an identity that the catalog (or an earlier profile) already has.
+        entries[key] = {
             "machine": r["machine"], "build": r["build"],
-            "kernelUUID": r["kernelUUID"],
-            "darwinVersion": r["darwinVersion"],
-            "xnuVersion": r["xnuVersion"],
+            "kernelUUID": r["kernelUUID"] or previous.get("kernelUUID", ""),
+            "darwinVersion": (r["darwinVersion"] or
+                              previous.get("darwinVersion", "")),
+            "xnuVersion": r["xnuVersion"] or previous.get("xnuVersion", ""),
         }
     return sorted(entries.values(), key=lambda r: (r["machine"], r["build"]))
 

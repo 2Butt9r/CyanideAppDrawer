@@ -107,6 +107,19 @@ class KernelIdentityIndexTests(unittest.TestCase):
         # The one reported 27.0 build absent from the offsets database.
         self.assertNotIn(("iPad19,2", "24A7427"), by)
 
+    def test_catalog_identity_survives_empty_profile_rows(self):
+        # A candidate profile can be imported before its identity fields are
+        # filled. Its empty values must not erase the catalog row that
+        # kernelcache selection relies on.
+        empty = {"machine": "iPad15,3", "build": "24A5390f",
+                 "kernelUUID": "", "darwinVersion": "", "xnuVersion": ""}
+        by = {(r["machine"], r["build"]): r
+              for r in gkm.load_identity(self.rows + [empty])}
+        entry = by[("iPad15,3", "24A5390f")]
+        self.assertEqual(entry["kernelUUID"],
+                         "1A040488-8215-3A6D-BBDF-E1D981010216")
+        self.assertEqual(entry["xnuVersion"], "13432.0.94.502.2~2")
+
     def test_version_matching_returns_all_published_candidates(self):
         self.assertEqual(
             self.matches("iPhone12,3", darwin="27.0.0",
