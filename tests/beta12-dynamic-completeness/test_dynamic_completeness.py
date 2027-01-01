@@ -272,6 +272,8 @@ class DynamicCompletenessTests(unittest.TestCase):
 
         krw = (KRW / "krw.m").read_text()
         self.assertIn("- (BOOL)prepareKernelcacheToURL:(NSURL *)url", krw)
+        self.assertIn('#import "kernel_identity.h"', krw)
+        self.assertIn("KRWKernelIdentityMatches(", krw)
         self.assertIn("[self downloadKernelcacheToURL:url", krw)
         self.assertIn("kslide_kernelcache_matches_running(url.fileSystemRepresentation)", krw)
         self.assertIn("if (tried >= 8) break;", krw)
@@ -279,11 +281,12 @@ class DynamicCompletenessTests(unittest.TestCase):
         self.assertIn('if (strcmp(e->machine, m) != 0) continue;', krw)
         self.assertIn("[self prepareKernelcacheToURL:cacheURL", krw)
         self.assertNotIn("KRWTargetProfileFind", krw)
-        # Every successful return YES in fallback is preceded by identity match.
+        # Every successful return YES is preceded by a kernel identity match:
+        # exact/alias, the direct identity lookup, and the bounded fallback.
         prep_start = krw.index("- (BOOL)prepareKernelcacheToURL:(NSURL *)url")
         prep_end = krw.index("- (void)storeSlide:", prep_start)
         prep = krw[prep_start:prep_end]
-        self.assertEqual(prep.count("return YES;"), 2)
+        self.assertEqual(prep.count("return YES;"), 3)
         self.assertNotIn("KRWKernelManifestFindBySHA", prep)
 
         layout = (KRW / "rc_layout.m").read_text()
