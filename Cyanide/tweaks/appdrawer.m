@@ -1072,8 +1072,16 @@ static bool ad_screen_size(double *outW, double *outH)
         return false;
     }
     if (bounds.width < 200.0 || bounds.height < 400.0) return false;
-    *outW = bounds.width;
-    *outH = bounds.height;
+    // v15: UIScreen bounds follow the current interface
+    // orientation and came back landscape (874x402) on device
+    // at Run time, making the sheet 874 wide, tiles 175 wide
+    // (2 visible columns) and the grabber off-screen. The
+    // drawer is portrait-only: normalize width=min, height=max.
+    double rawW = bounds.width, rawH = bounds.height;
+    *outW = rawW < rawH ? rawW : rawH;
+    *outH = rawW < rawH ? rawH : rawW;
+    printf("[AD] screen bounds raw=%.0fx%.0f portrait=%.0fx%.0f\n",
+           rawW, rawH, *outW, *outH);
     return true;
 }
 
@@ -1610,6 +1618,13 @@ static const char *kAppDrawerJS =
     "//   adData          NSString JSON {apps:[{bid,name,recentRank}]}\n"
     "//   adLayout        NSString JSON {cols,tileW,tileH,headerH,width,height}\n"
     "//\n"
+    "// v15 (Butter, 2027-01-01): v14 opened/scrolled/closed without\n"
+    "// respring, but UIScreen bounds came back landscape (874x402) at\n"
+    "// Run time, so the sheet was 874 wide / 362 tall, tiles 175 wide\n"
+    "// (2 visible columns), grabber off-screen at x=419. Native now\n"
+    "// normalizes to portrait (width=min, height=max) in\n"
+    "// ad_screen_size; JS repeats the guard on the layout JSON.\n"
+    "//\n"
     "// v14 (Butter, 2027-01-01): v13 Dock swipe-up respringed instantly\n"
     "// and the breadcrumb never recorded it. Suspects vs v12, in order:\n"
     "// breadcrumb called adScrollOffsetY() (KVC valueForKeyPath on\n"
@@ -1822,7 +1837,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 14,\n"
+    "    v: 15,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -1866,7 +1881,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 14,\n"
+    "      v: 15,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2300,6 +2315,16 @@ static const char *kAppDrawerJS =
     "  if (cfg && typeof cfg === 'object') {\n"
     "    for (var k in cfg) adLayoutCfg[k] = cfg[k];\n"
     "  }\n"
+    "  // v15 portrait guard: bounds may arrive landscape; the drawer\n"
+    "  // is portrait-only, so width=min / height=max and derived\n"
+    "  // tileW/topInset are recomputed from the normalized size.\n"
+    "  if (adLayoutCfg.width > adLayoutCfg.height) {\n"
+    "    var swap = adLayoutCfg.width;\n"
+    "    adLayoutCfg.width = adLayoutCfg.height;\n"
+    "    adLayoutCfg.height = swap;\n"
+    "  }\n"
+    "  adLayoutCfg.tileW = adLayoutCfg.width / adLayoutCfg.cols;\n"
+    "  adLayoutCfg.topInset = adLayoutCfg.height * 0.10;\n"
     "  adLoadState();\n"
     "  adLayoutTiles();\n"
     "  adFinishClosed();\n"
@@ -2359,10 +2384,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView9" },
-        { "UIButton", "CyanideADJSButton9" },
-        { "UIScrollView", "CyanideADJSScroll9" },
-        { "UILabel", "CyanideADJSLabel9" },
+        { "UIView", "CyanideADJSView10" },
+        { "UIButton", "CyanideADJSButton10" },
+        { "UIScrollView", "CyanideADJSScroll10" },
+        { "UILabel", "CyanideADJSLabel10" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2557,7 +2582,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow10",
+                                        "CyanideADJSWindow11",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -2668,7 +2693,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "locationInView:", "{CGPoint=dd}24@0:8@16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan3",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan4",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 3);
         } else {
