@@ -883,6 +883,39 @@ static uint64_t ad_find_window_by_class(uint64_t uiApp,
     return 0;
 }
 
+// v21: find the Dock view inside the home window so the home pan
+// attaches ONLY there. On the whole window (v12-v20) the pan
+// recognized every home swipe and stole page/switcher gestures
+// (v20 device: pages and switcher cards stuck half-way), even
+// with cancels/delays off -- a competing recognizer still makes
+// the system pan fail. Recursive subview walk, depth/count
+// capped; exact SBDockView wins, any *DockView* is fallback.
+static uint64_t ad_find_dock_view(uint64_t view, int depth, int *budget)
+{
+    if (!r_is_objc_ptr(view) || depth > 8 || *budget <= 0) return 0;
+    (*budget)--;
+    if (ad_class_name_is(view, "SBDockView")) return view;
+    uint64_t fallback = 0;
+    char clsBuf[96] = {0};
+    if (depth > 0 && ad_class_name(view, clsBuf, sizeof(clsBuf)) &&
+        strstr(clsBuf, "DockView")) {
+        fallback = view;
+    }
+    if (!r_responds(view, "subviews")) return fallback;
+    uint64_t subs = r_msg2_main(view, "subviews", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(subs)) return fallback;
+    uint64_t count = r_msg2_main(subs, "count", 0, 0, 0, 0);
+    for (uint64_t i = 0; i < count && i < 64; i++) {
+        uint64_t sub = r_msg2_main(subs, "objectAtIndex:", i, 0, 0, 0);
+        uint64_t hit = ad_find_dock_view(sub, depth + 1, budget);
+        if (r_is_objc_ptr(hit) && ad_class_name_is(hit, "SBDockView")) {
+            return hit;
+        }
+        if (r_is_objc_ptr(hit) && !fallback) fallback = hit;
+    }
+    return fallback;
+}
+
 static void ad_window_baseline(uint64_t win, bool *hiddenOut,
                                double *alphaOut)
 {
@@ -1646,7 +1679,7 @@ static const char *kAppDrawerJS =
     "//   adScroll        UIScrollView\n"
     "//   adTiles         NSArray of tile UIControls, index-aligned with adData\n"
     "//   adMarkers       NSArray of pin-marker UIViews, index-aligned\n"
-    "//   adHomePan       UIPanGestureRecognizer on SBHomeScreenWindow\n"
+    "//   adHomePan       UIPanGestureRecognizer on the Dock view (v21)\n"
     "//   adDrawerPan     UIPanGestureRecognizer on the drawer view\n"
     "//   adHomeWindow    SBHomeScreenWindow (pan translation reference)\n"
     "//   adSwitcherWindow / adControlCenterWindow / adCoverSheetWindow\n"
@@ -1682,6 +1715,14 @@ static const char *kAppDrawerJS =
     "// FBSSystemService openApplication:options:withResult: (async,\n"
     "// result block nil), workspace only as fallback; crumbs carry\n"
     "// dt ms from tap-pre so the next log times each step.\n"
+    "// v21: Butter: home page swipes and switcher cards stuck\n"
+    "// half-way. Home pan was on the whole home window, so it\n"
+    "// recognized every swipe and competed with system pans; also\n"
+    "// breadcrumb synchronize() ran on every pan began/ended.\n"
+    "// Native now attaches home pan to the Dock view only; JS\n"
+    "// disables home pan while open/switcher-up, drawer pan only\n"
+    "// while open, no sync crumbs on began/ended, horizontal abort\n"
+    "// at 12pt. Trigger slide/bottom-close/launch untouched.\n"
     "// v20: Butter: tap launch instant, background OK, but slide\n"
     "// still 60 Hz. Finger-following setFrame every pan/display-link\n"
     "// frame forces layout of the sheet (blur + 149 tiles) on the main\n"
@@ -1977,7 +2018,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 20,\n"
+    "    v: 21,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2028,7 +2069,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 20,\n"
+    "      v: 21,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2195,6 +2236,25 @@ static const char *kAppDrawerJS =
     "  adSetWindowVisible(true, false);\n"
     "}\n"
     "\n"
+    "// v21: pans must never compete with system gestures. Home pan\n"
+    "// lives on the Dock view (native side) and is disabled while the\n"
+    "// drawer is open or the switcher is up; drawer pan is enabled\n"
+    "// only while open. A recognizer on the whole home window stole\n"
+    "// page/switcher swipes in v20 (stuck half-way).\n"
+    "var adPansSuspended = false;\n"
+    "function adSetPanEnabled(pan, on) {\n"
+    "  try { if (pan) pan.setEnabled(!!on); } catch (e) {}\n"
+    "}\n"
+    "function adRestorePans() {\n"
+    "  if (adPansSuspended) {\n"
+    "    adSetPanEnabled(typeof adHomePan !== 'undefined' ? adHomePan : null, false);\n"
+    "    adSetPanEnabled(typeof adDrawerPan !== 'undefined' ? adDrawerPan : null, false);\n"
+    "    return;\n"
+    "  }\n"
+    "  adSetPanEnabled(typeof adHomePan !== 'undefined' ? adHomePan : null, !adOpen);\n"
+    "  adSetPanEnabled(typeof adDrawerPan !== 'undefined' ? adDrawerPan : null, adOpen);\n"
+    "}\n"
+    "\n"
     "function adFinishClosed() {\n"
     "  adOpen = false;\n"
     "  adAnim = null;\n"
@@ -2203,6 +2263,7 @@ static const char *kAppDrawerJS =
     "  adSetHidden(adDrawer, true);\n"
     "  adSetWindowVisible(false, false);\n"
     "  try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
+    "  adRestorePans();\n"
     "}\n"
     "\n"
     "function adFinishOpen() {\n"
@@ -2218,6 +2279,7 @@ static const char *kAppDrawerJS =
     "  adSetHidden(adDrawer, false);\n"
     "  adSetWindowVisible(true, true);\n"
     "  try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
+    "  adRestorePans();\n"
     "}\n"
     "\n"
     "// Snap decision on release: distance past 140pt or a fling faster\n"
@@ -2309,7 +2371,7 @@ static const char *kAppDrawerJS =
     "  var view = (typeof adHomeWindow !== 'undefined' && adHomeWindow)\n"
     "    ? adHomeWindow : adDrawer;\n"
     "  if (state === 1) {  // began\n"
-    "    adBreadcrumb('home-began-pre', true);\n"
+    "    adBreadcrumb('home-began-pre', false);\n"
     "    if (adPendingLaunch) return 'ignored-launching';\n"
     "    if (adDragging) return 'ignored-dragging';\n"
     "    if (adLastFrontBid &&\n"
@@ -2326,7 +2388,7 @@ static const char *kAppDrawerJS =
     "    adDragStartOffset = adOpen ? adOpenOffset() : adHeight();\n"
     "    adAnim = null;\n"
     "    adLastGesture = 'home-began';\n"
-    "    adBreadcrumb('home-began', true);\n"
+    "    adBreadcrumb('home-began', false);\n"
     "    return 'began';\n"
     "  }\n"
     "  if (adDragging !== 'open' && adDragging !== 'close-home') {\n"
@@ -2335,7 +2397,7 @@ static const char *kAppDrawerJS =
     "  var tr = adPanPoint(adHomePan, 'translationInView', view);\n"
     "  if (!tr) return 'no-translation';\n"
     "  if (state === 2) {  // changed: threshold trigger, no finger-follow\n"
-    "    if (Math.abs(tr.x) > Math.abs(tr.y) && Math.abs(tr.x) > 24) {\n"
+    "    if (Math.abs(tr.x) > Math.abs(tr.y) * 1.2 && Math.abs(tr.x) > 12) {\n"
     "      adDragging = null;\n"
     "      adLastGesture = 'home-horizontal-abort';\n"
     "      return 'aborted-horizontal';\n"
@@ -2362,7 +2424,7 @@ static const char *kAppDrawerJS =
     "    return 'waiting';\n"
     "  }\n"
     "  if (state === 3 || state === 4 || state === 5) {\n"
-    "    adBreadcrumb('home-ended', true);\n"
+    "    adBreadcrumb('home-ended', false);\n"
     "    var wasClose = adDragging === 'close-home';\n"
     "    adDragging = null;\n"
     "    // System home/switcher gesture cancelling our pan while the\n"
@@ -2392,7 +2454,7 @@ static const char *kAppDrawerJS =
     "  var state = 0;\n"
     "  try { state = adDrawerPan.state; } catch (e) {}\n"
     "  if (state === 1) {  // began\n"
-    "    adBreadcrumb('drawer-began-pre', true);\n"
+    "    adBreadcrumb('drawer-began-pre', false);\n"
     "    if (!adOpen || adDragging) return 'ignored';\n"
     "    adDragging = 'close';\n"
     "    adDragEngaged = false;\n"
@@ -2405,13 +2467,20 @@ static const char *kAppDrawerJS =
     "    var sheetH = adHeight() - adOpenOffset();\n"
     "    adDragFromBottom = !!(loc && loc.y > sheetH - 70);\n"
     "    adLastGesture = 'drawer-began';\n"
-    "    adBreadcrumb('drawer-began', true);\n"
+    "    adBreadcrumb('drawer-began', false);\n"
     "    return 'began';\n"
     "  }\n"
     "  if (adDragging !== 'close') return 'ignored';\n"
     "  var tr = adPanPoint(adDrawerPan, 'translationInView', adDrawer);\n"
     "  if (!tr) return 'no-translation';\n"
     "  if (state === 2) {  // changed: threshold trigger, no finger-follow\n"
+    "    if (Math.abs(tr.x) > Math.abs(tr.y) * 1.2 && Math.abs(tr.x) > 12 &&\n"
+    "        !adDragFromBottom) {\n"
+    "      adDragging = null;\n"
+    "      adDragFromHeader = false;\n"
+    "      adLastGesture = 'drawer-horizontal-abort';\n"
+    "      return 'aborted-horizontal';\n"
+    "    }\n"
     "    var vel0 = adPanPoint(adDrawerPan, 'velocityInView', adDrawer);\n"
     "    var vy0 = vel0 ? vel0.y : 0;\n"
     "    // Bottom-edge swipe up -> shrink closed.\n"
@@ -2438,7 +2507,7 @@ static const char *kAppDrawerJS =
     "    return canClose ? 'waiting' : 'scrolling';\n"
     "  }\n"
     "  if (state === 3 || state === 4 || state === 5) {\n"
-    "    adBreadcrumb('drawer-ended', true);\n"
+    "    adBreadcrumb('drawer-ended', false);\n"
     "    var wasBottom = adDragFromBottom;\n"
     "    adDragging = null;\n"
     "    adDragFromHeader = false;\n"
@@ -2543,8 +2612,12 @@ static const char *kAppDrawerJS =
     "  adProcessPendingLaunch();\n"
     "  adObserveFrontmost();\n"
     "  var sig = adWriteSignals();\n"
-    "  if (!adOpen && !adDragging && !adAnim) return 'closed';\n"
     "  var switcherShown = adSwitcherShown(sig);\n"
+    "  if (switcherShown !== adPansSuspended) {\n"
+    "    adPansSuspended = switcherShown;\n"
+    "    adRestorePans();\n"
+    "  }\n"
+    "  if (!adOpen && !adDragging && !adAnim) return 'closed';\n"
     "  var coverShown = sig.coverWinHidden === false;\n"
     "  var ccShown = sig.ccWinHidden === false;\n"
     "  var homeGone = sig.homeWinHidden === true;\n"
@@ -2625,6 +2698,7 @@ static uint64_t ad_make_pan_recognizer(uint64_t inv)
     r_msg2_main(gr, "setDelaysTouchesBegan:", 0, 0, 0, 0);
     r_msg2_main(gr, "setDelaysTouchesEnded:", 0, 0, 0, 0);
     r_msg2_main(gr, "setMaximumNumberOfTouches:", 1, 0, 0, 0);
+    r_msg2_main(gr, "setMinimumNumberOfTouches:", 1, 0, 0, 0);
     return gr;
 }
 
@@ -2643,10 +2717,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView14" },
-        { "UIButton", "CyanideADJSButton14" },
-        { "UIScrollView", "CyanideADJSScroll14" },
-        { "UILabel", "CyanideADJSLabel14" },
+        { "UIView", "CyanideADJSView15" },
+        { "UIButton", "CyanideADJSButton15" },
+        { "UIScrollView", "CyanideADJSScroll15" },
+        { "UILabel", "CyanideADJSLabel15" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2734,7 +2808,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp20",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp21",
                                         appCls, kAppProps, 1,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -2854,7 +2928,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow15",
+                                        "CyanideADJSWindow16",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -2963,11 +3037,14 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "translationInView:", "{CGPoint=dd}24@0:8@16" },
             { "velocityInView:", "{CGPoint=dd}24@0:8@16" },
             { "locationInView:", "{CGPoint=dd}24@0:8@16" },
+            // v21: JS disables pans outside their context so they
+            // never compete with page/switcher system gestures.
+            { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan9",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan10",
                                         panCls, kPanProps, 1,
-                                        kPanMethods, 3);
+                                        kPanMethods, 4);
         } else {
             ok = false;
         }
@@ -2980,7 +3057,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink20",
+                                        "CyanideADJSDisplayLink21",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -2994,7 +3071,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace20", cls,
+                                        "CyanideADJSWorkspace21", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3409,9 +3486,21 @@ bool appdrawer_apply_in_session(void)
     // with homeVC; removed again in stop.
     uint64_t panTargets = r_msg2_main(
         ad_class_cached("NSMutableArray"), "array", 0, 0, 0, 0);
+    int dockBudget = 512;
+    uint64_t dockView = ad_find_dock_view(homeWindow, 0, &dockBudget);
+    uint64_t homePanHost = r_is_objc_ptr(dockView) ? dockView : homeWindow;
+    {
+        char hostCls[96] = {0};
+        ad_class_name(homePanHost, hostCls, sizeof(hostCls));
+        printf("[AD] home pan host=%#llx class=%s dockFound=%d\n",
+               (unsigned long long)homePanHost,
+               hostCls[0] ? hostCls : "?",
+               r_is_objc_ptr(dockView) ? 1 : 0);
+        fflush(stdout);
+    }
     struct { const char *fn; const char *global; uint64_t host; }
         panSpecs[2] = {
-            { "adHomePanEvent", "adHomePan", homeWindow },
+            { "adHomePanEvent", "adHomePan", homePanHost },
             { "adDrawerPanEvent", "adDrawerPan", ui.drawer },
         };
     for (int pi = 0; pi < 2; pi++) {
@@ -3437,6 +3526,10 @@ bool appdrawer_apply_in_session(void)
             continue;
         }
         ad_js_set_global(ctx, panSpecs[pi].global, pan);
+        // v21: drawer pan only while open (JS re-enables on
+        // finishOpen); a live pan on the hidden drawer view must
+        // not see touches meant for home/switcher.
+        if (pi == 1) r_msg2_main(pan, "setEnabled:", 0, 0, 0, 0);
         r_msg2_main(panSpecs[pi].host, "addGestureRecognizer:",
                     pan, 0, 0, 0);
         if (r_is_objc_ptr(panTargets)) {
@@ -3516,7 +3609,7 @@ bool appdrawer_apply_in_session(void)
             ad_release(commonMode);
             ad_js_set_global(ctx, "adDisplayLink", displayLink);
             ad_set_assoc_object(homeVC, kADAnimTimerKey, displayLink);
-            printf("[AD] phase: display link 120Hz installed (v20 trigger slide)\n");
+            printf("[AD] phase: display link 120Hz installed (v21 gesture isolation)\n");
         } else {
             printf("[AD] display link installation failed\n");
         }
