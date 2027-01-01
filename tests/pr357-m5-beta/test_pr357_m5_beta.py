@@ -268,7 +268,13 @@ class PR357Tests(unittest.TestCase):
             self.assertIn("off_thread_mach_exc_info_code=0x3c8", out)
 
         matrix = (ROOT / "SUPPORT-MATRIX.md").read_text()
-        self.assertIn("`24A5390f` | Supported | iPad17,3", matrix)
+        supported_beta = [
+            line for line in matrix.splitlines()
+            if line.startswith("| `24A5390f` | Supported |")
+        ]
+        self.assertEqual(len(supported_beta), 1)
+        self.assertIn("iPad15,3", supported_beta[0])
+        self.assertIn("iPad17,3", supported_beta[0])
 
 
 if __name__ == "__main__":

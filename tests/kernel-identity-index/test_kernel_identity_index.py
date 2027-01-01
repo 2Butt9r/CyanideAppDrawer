@@ -3,7 +3,7 @@
 
 Covers:
 1. Every device profile carries the XNU/Darwin tokens from its database
-   kernel record; 893 of 897 carry a verified inner kernel UUID, while the
+   kernel record; 894 of 898 carry a verified inner kernel UUID, while the
    four unpublished alias rows have an empty UUID and are never selected.
 2. The generated matcher returns every published candidate that shares the
    running kernel, by kern.uuid or by the (Darwin, XNU) tokens of kern.version.
@@ -68,10 +68,10 @@ class KernelIdentityIndexTests(unittest.TestCase):
         return set(out.split())
 
     def test_profile_identity_coverage(self):
-        self.assertEqual(len(self.rows), 897)
-        self.assertEqual(sum(1 for r in self.rows if r["xnuVersion"]), 897)
-        self.assertEqual(sum(1 for r in self.rows if r["darwinVersion"]), 897)
-        self.assertEqual(sum(1 for r in self.rows if r["kernelUUID"]), 893)
+        self.assertEqual(len(self.rows), 898)
+        self.assertEqual(sum(1 for r in self.rows if r["xnuVersion"]), 898)
+        self.assertEqual(sum(1 for r in self.rows if r["darwinVersion"]), 898)
+        self.assertEqual(sum(1 for r in self.rows if r["kernelUUID"]), 894)
         for r in self.rows:
             uuid = r["kernelUUID"]
             self.assertTrue(uuid == "" or len(uuid) == 36, r)
@@ -92,8 +92,8 @@ class KernelIdentityIndexTests(unittest.TestCase):
         self.assertEqual(sum(1 for r in rows if r["xnuVersion"]), 1552)
         for r in self.rows:
             self.assertIn((r["machine"], r["build"]), by)
-        # Reported iPad beta builds that were absent from the 897-profile
-        # identity table are now present through the full catalog.
+        # Reported iPad beta builds that were absent from the profile identity
+        # table are now present through the full catalog.
         for machine, build in (
                 ("iPad13,16", "24A5430a"), ("iPad13,6", "24A5355q"),
                 ("iPad14,3", "24A5380h"), ("iPad14,8", "24A5370h"),
