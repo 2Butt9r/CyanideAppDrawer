@@ -1715,6 +1715,13 @@ static const char *kAppDrawerJS =
     "// FBSSystemService openApplication:options:withResult: (async,\n"
     "// result block nil), workspace only as fallback; crumbs carry\n"
     "// dt ms from tap-pre so the next log times each step.\n"
+    "// v24: Butter chose finger-following again; research (Apple\n"
+    "// ProMotion doc): CADisplayLink preferredFrameRateRange\n"
+    "// 80-120 preferred 120, add to .common, and Info.plist\n"
+    "// CADisableMinimumFrameDurationOnPhone=true or >60 hints are\n"
+    "// ignored on iPhone. Per-frame only transform/opacity\n"
+    "// (compositor); frame/bounds triggers layout and drops frames.\n"
+    "// Pan events only store pending offset; display link applies.\n"
     "// v23: Butter: v22 nothing happened again + home swipe stuck\n"
     "// returned. Log: switcherKey=true resident too (basis\n"
     "// key-window), orientation=null. Switcher auto-hide gate REMOVED\n"
@@ -1879,6 +1886,7 @@ static const char *kAppDrawerJS =
     "var adPanFps = 0;\n"
     "var adPanFrames = 0;\n"
     "var adPanFpsStartMs = 0;\n"
+    "var adPendingOffset = null;\n"
     "var adBaselineCfg = null;\n"
     "var adDragFromBottom = false;\n"
     "\n"
@@ -2099,7 +2107,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 23,\n"
+    "    v: 24,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2168,7 +2176,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 23,\n"
+    "      v: 24,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2410,7 +2418,25 @@ static const char *kAppDrawerJS =
     "}\n"
     "\n"
     "function adAnimTick() {\n"
-    "  if (!adAnim || adDragging) {\n"
+    "  if (adDragging) {\n"
+    "    // v24: coalesce finger events at display-link rate; pan\n"
+    "    // changed only stores pending offset, here we apply it\n"
+    "    // (transform only) once per vsync.\n"
+    "    adPanFrames++;\n"
+    "    var pNow = Date.now();\n"
+    "    if (adPanFpsStartMs && pNow - adPanFpsStartMs >= 500) {\n"
+    "      adPanFps = Math.round(adPanFrames * 1000 /\n"
+    "                            (pNow - adPanFpsStartMs));\n"
+    "      adPanFrames = 0;\n"
+    "      adPanFpsStartMs = pNow;\n"
+    "    }\n"
+    "    if (adPendingOffset !== null) {\n"
+    "      adApplyOffset(adDampedOffset(adPendingOffset));\n"
+    "      adPendingOffset = null;\n"
+    "    }\n"
+    "    return 'dragging';\n"
+    "  }\n"
+    "  if (!adAnim) {\n"
     "    adSetDisplayLinkPaused(true);\n"
     "    return 'idle';\n"
     "  }\n"
@@ -2464,34 +2490,7 @@ static const char *kAppDrawerJS =
     "  try { state = adHomePan.state; } catch (e) {}\n"
     "  var view = (typeof adHomeWindow !== 'undefined' && adHomeWindow)\n"
     "    ? adHomeWindow : adDrawer;\n"
-    "  // v23: home trigger is a discrete swipe-up recognizer; it\n"
-    "  // fires once with state 3 (ended), never began/changed, and\n"
-    "  // horizontal page swipes never recognize it at all.\n"
-    "  if (state === 3 && !adDragging) {\n"
-    "    adBreadcrumb('home-swipe-pre', false);\n"
-    "    if (adPendingLaunch || adAnim) return 'ignored-busy';\n"
-    "    if (adLastFrontBid &&\n"
-    "        adLastFrontBid !== 'com.apple.springboard') {\n"
-    "      return 'ignored-front';\n"
-    "    }\n"
-    "    if (!adGestureContextOK()) {\n"
-    "      adLastGesture = 'home-ignored-context';\n"
-    "      return 'ignored-context';\n"
-    "    }\n"
-    "    if (adOpen) {\n"
-    "      adBreadcrumb('home-trigger-close', true);\n"
-    "      adLastGesture = 'home-trigger-close';\n"
-    "      adStartSnap(adHeight(), -900);\n"
-    "      return 'trigger-close';\n"
-    "    }\n"
-    "    adBreadcrumb('home-trigger-open', true);\n"
-    "    adBeginPresenting();\n"
-    "    adApplyOffset(adHeight());\n"
-    "    adLastGesture = 'home-trigger-open';\n"
-    "    adStartSnap(adOpenOffset(), -900);\n"
-    "    return 'trigger-open';\n"
-    "  }\n"
-    "  if (state === 1) {  // began (pan fallback path)\n"
+    "  if (state === 1) {  // began: finger-following drag\n"
     "    adBreadcrumb('home-began-pre', false);\n"
     "    if (adPendingLaunch) return 'ignored-launching';\n"
     "    if (adDragging) return 'ignored-dragging';\n"
@@ -2512,6 +2511,11 @@ static const char *kAppDrawerJS =
     "    adDragEngaged = false;\n"
     "    adDragStartOffset = adOpen ? adOpenOffset() : adHeight();\n"
     "    adAnim = null;\n"
+    "    adPendingOffset = null;\n"
+    "    adPanFrames = 0;\n"
+    "    adPanFpsStartMs = Date.now();\n"
+    "    if (!adOpen) { adBeginPresenting(); adApplyOffset(adHeight()); }\n"
+    "    adSetDisplayLinkPaused(false);\n"
     "    adLastGesture = 'home-began';\n"
     "    adBreadcrumb('home-began', false);\n"
     "    return 'began';\n"
@@ -2521,45 +2525,40 @@ static const char *kAppDrawerJS =
     "  }\n"
     "  var tr = adPanPoint(adHomePan, 'translationInView', view);\n"
     "  if (!tr) return 'no-translation';\n"
-    "  if (state === 2) {  // changed: threshold trigger, no finger-follow\n"
+    "  if (state === 2) {  // changed: follow finger 1:1 (transform)\n"
     "    if (Math.abs(tr.x) > Math.abs(tr.y) * 1.2 && Math.abs(tr.x) > 12) {\n"
     "      adDragging = null;\n"
+    "      adPendingOffset = null;\n"
+    "      adSetDisplayLinkPaused(true);\n"
+    "      if (!adOpen) adFinishClosed();\n"
     "      adLastGesture = 'home-horizontal-abort';\n"
     "      return 'aborted-horizontal';\n"
     "    }\n"
-    "    var vel0 = adPanPoint(adHomePan, 'velocityInView', view);\n"
-    "    var vy0 = vel0 ? vel0.y : 0;\n"
-    "    if (tr.y < -36 || vy0 < -650) {\n"
-    "      var kind = adDragging;\n"
-    "      adDragging = null;\n"
-    "      adBreadcrumb(kind === 'open' ? 'home-trigger-open'\n"
-    "                                   : 'home-trigger-close', true);\n"
-    "      if (kind === 'open') {\n"
-    "        adBeginPresenting();\n"
-    "        adApplyOffset(adHeight());\n"
-    "        adLastGesture = 'home-trigger-open';\n"
-    "        adStartSnap(adOpenOffset(),\n"
-    "                    Math.max(vy0, -1400));\n"
-    "        return 'trigger-open';\n"
-    "      }\n"
-    "      adLastGesture = 'home-trigger-close';\n"
-    "      adStartSnap(adHeight(), Math.max(vy0, -1400));\n"
-    "      return 'trigger-close';\n"
-    "    }\n"
-    "    return 'waiting';\n"
+    "    adPendingOffset = adDragStartOffset + tr.y;\n"
+    "    return 'following';\n"
     "  }\n"
     "  if (state === 3 || state === 4 || state === 5) {\n"
     "    adBreadcrumb('home-ended', false);\n"
     "    var wasClose = adDragging === 'close-home';\n"
+    "    var kind2 = adDragging;\n"
     "    adDragging = null;\n"
-    "    // System home/switcher gesture cancelling our pan while the\n"
-    "    // drawer is open counts as the bottom swipe: close.\n"
+    "    adPendingOffset = null;\n"
     "    if (wasClose && adOpen && (state === 4 || state === 5)) {\n"
     "      adLastGesture = 'home-cancel-close';\n"
     "      adStartSnap(adHeight(), -900);\n"
     "      return 'cancel-close';\n"
     "    }\n"
-    "    return 'tap-through';\n"
+    "    var vel1 = adPanPoint(adHomePan, 'velocityInView', view);\n"
+    "    var vy1 = vel1 ? vel1.y : 0;\n"
+    "    var raw1 = adDragStartOffset + tr.y;\n"
+    "    adApplyOffset(adDampedOffset(raw1));\n"
+    "    var target1 = adSnapTarget(kind2 === 'open' ? 'open' : 'close',\n"
+    "                               tr.y, vy1, raw1);\n"
+    "    adLastGesture = target1 === adOpenOffset()\n"
+    "      ? 'home-follow-open' : 'home-follow-close';\n"
+    "    adBreadcrumb(adLastGesture, true);\n"
+    "    adStartSnap(target1, vy1);\n"
+    "    return adLastGesture;\n"
     "  }\n"
     "  return 'state-' + state;\n"
     "}\n"
@@ -2595,6 +2594,10 @@ static const char *kAppDrawerJS =
     "    // switcher/home gesture zone), Butter v20.\n"
     "    var sheetH = adHeight() - adOpenOffset();\n"
     "    adDragFromBottom = !!(loc && loc.y > sheetH - 70);\n"
+    "    adPendingOffset = null;\n"
+    "    adPanFrames = 0;\n"
+    "    adPanFpsStartMs = Date.now();\n"
+    "    adSetDisplayLinkPaused(false);\n"
     "    adLastGesture = 'drawer-began';\n"
     "    adBreadcrumb('drawer-began', false);\n"
     "    return 'began';\n"
@@ -2621,24 +2624,21 @@ static const char *kAppDrawerJS =
     "      adStartSnap(adHeight(), Math.max(vy0, -1400));\n"
     "      return 'bottom-close';\n"
     "    }\n"
-    "    // Header grab, or list-at-top pull down -> close animation.\n"
+    "    // Header grab, or list-at-top pull down: follow finger.\n"
     "    var canClose = adDragFromHeader || adScrollOffsetY() <= 1;\n"
-    "    if (canClose && (tr.y > 56 || vy0 > 800)) {\n"
-    "      adDragging = null;\n"
-    "      adDragFromHeader = false;\n"
-    "      adDragFromBottom = false;\n"
-    "      try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
-    "      adBreadcrumb('drawer-trigger-close', true);\n"
-    "      adLastGesture = 'drawer-trigger-close';\n"
-    "      adStartSnap(adHeight(), Math.min(vy0, 1400));\n"
-    "      return 'trigger-close';\n"
+    "    if (canClose && tr.y > 0) {\n"
+    "      try { adScroll.setScrollEnabled(false); } catch (e) {}\n"
+    "      adPendingOffset = adDragStartOffset + tr.y;\n"
+    "      return 'following';\n"
     "    }\n"
     "    return canClose ? 'waiting' : 'scrolling';\n"
     "  }\n"
     "  if (state === 3 || state === 4 || state === 5) {\n"
     "    adBreadcrumb('drawer-ended', false);\n"
     "    var wasBottom = adDragFromBottom;\n"
+    "    var followed = adPendingOffset !== null || adOffset > adOpenOffset() + 1;\n"
     "    adDragging = null;\n"
+    "    adPendingOffset = null;\n"
     "    adDragFromHeader = false;\n"
     "    adDragFromBottom = false;\n"
     "    try { adScroll.setScrollEnabled(true); } catch (e) {}\n"
@@ -2649,6 +2649,19 @@ static const char *kAppDrawerJS =
     "      adStartSnap(adHeight(), -900);\n"
     "      return 'cancel-close';\n"
     "    }\n"
+    "    if (followed && adOpen) {\n"
+    "      var vel2 = adPanPoint(adDrawerPan, 'velocityInView', adDrawer);\n"
+    "      var vy2 = vel2 ? vel2.y : 0;\n"
+    "      var raw2 = adDragStartOffset + tr.y;\n"
+    "      adApplyOffset(adDampedOffset(raw2));\n"
+    "      var target2 = adSnapTarget('close', tr.y, vy2, raw2);\n"
+    "      adLastGesture = target2 === adOpenOffset()\n"
+    "        ? 'drawer-follow-open' : 'drawer-follow-close';\n"
+    "      adBreadcrumb(adLastGesture, true);\n"
+    "      adStartSnap(target2, vy2);\n"
+    "      return adLastGesture;\n"
+    "    }\n"
+    "    adSetDisplayLinkPaused(true);\n"
     "    return 'scroll-through';\n"
     "  }\n"
     "  return 'state-' + state;\n"
@@ -2850,10 +2863,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView23" },
-        { "UIButton", "CyanideADJSButton23" },
-        { "UIScrollView", "CyanideADJSScroll23" },
-        { "UILabel", "CyanideADJSLabel23" },
+        { "UIView", "CyanideADJSView24" },
+        { "UIButton", "CyanideADJSButton24" },
+        { "UIScrollView", "CyanideADJSScroll24" },
+        { "UILabel", "CyanideADJSLabel24" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -2947,7 +2960,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp23",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp24",
                                         appCls, kAppProps, 2,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -3067,7 +3080,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow23",
+                                        "CyanideADJSWindow24",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -3107,10 +3120,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // v11: context windows (switcher/home/cc/cover) hidden/alpha.
     {
         struct { uint64_t obj; const char *proto; } ctxWins[] = {
-            { switcherWindow, "CyanideADJSSwitcherWin23" },
-            { homeWindow, "CyanideADJSHomeWin23" },
-            { ccWindow, "CyanideADJSCCWin23" },
-            { coverWindow, "CyanideADJSCoverWin23" },
+            { switcherWindow, "CyanideADJSSwitcherWin24" },
+            { homeWindow, "CyanideADJSHomeWin24" },
+            { ccWindow, "CyanideADJSCCWin24" },
+            { coverWindow, "CyanideADJSCoverWin24" },
         };
         static const ADJSPropSpec kCtxProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -3184,7 +3197,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan23",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan24",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 4);
         } else {
@@ -3204,7 +3217,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(swipeCls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSwipe23",
+                                        "CyanideADJSSwipe24",
                                         swipeCls, kSwipeProps, 1,
                                         kSwipeMethods, 2);
         }
@@ -3217,7 +3230,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink23",
+                                        "CyanideADJSDisplayLink24",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -3231,7 +3244,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace23", cls,
+                                        "CyanideADJSWorkspace24", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3679,7 +3692,7 @@ bool appdrawer_apply_in_session(void)
         uint64_t panInv = ad_invocation(panFn, "callWithArguments:",
                                         &panArg, 1);
         uint64_t pan = r_is_objc_ptr(panInv)
-            ? ad_make_pan_recognizer(panInv, pi == 0) : 0;
+            ? ad_make_pan_recognizer(panInv, false) : 0;
         if (!r_is_objc_ptr(pan)) {
             printf("[AD] pan %s creation failed\n", panSpecs[pi].fn);
             ad_release(panInv);
@@ -3769,7 +3782,7 @@ bool appdrawer_apply_in_session(void)
             ad_release(commonMode);
             ad_js_set_global(ctx, "adDisplayLink", displayLink);
             ad_set_assoc_object(homeVC, kADAnimTimerKey, displayLink);
-            printf("[AD] phase: display link 120Hz installed (v23 swipe trigger, no switcher gate)\n");
+            printf("[AD] phase: display link 120Hz installed (v24 finger-follow transform, ProMotion plist)\n");
         } else {
             printf("[AD] display link installation failed\n");
         }
