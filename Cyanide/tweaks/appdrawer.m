@@ -832,6 +832,27 @@ static uint64_t ad_find_dimming_window(uint64_t uiApp)
 // key on the show transition; dismissing Spotlight (dimming signal
 // flips back) hides the drawer again. Returns 0 on failure; caller
 // falls back to home-view hosting.
+
+static void ad_set_background_white_alpha(uint64_t view, double white,
+                                          double alpha);
+
+// v9 diagnostic: log a view's frame natively (struct return via
+// RemoteCall, same path ad_screen_size uses for UIScreen bounds).
+// JSExport struct returns stay banned (v4); this is native-only.
+static void ad_log_frame(const char *label, uint64_t view)
+{
+    ADRect f = {0, 0, 0, 0};
+    if (r_is_objc_ptr(view) &&
+        r_msg2_main_struct_ret(view, "frame", &f, sizeof(f),
+                               NULL, 0, NULL, 0, NULL, 0, NULL, 0)) {
+        printf("[AD] %s frame=%.0f,%.0f %.0fx%.0f\n", label,
+               f.x, f.y, f.width, f.height);
+    } else {
+        printf("[AD] %s frame unreadable\n", label);
+    }
+    fflush(stdout);
+}
+
 static uint64_t ad_make_drawer_window(uint64_t uiApp, uint64_t hostView,
                                       double screenW, double screenH)
 {
@@ -879,24 +900,15 @@ static uint64_t ad_make_drawer_window(uint64_t uiApp, uint64_t hostView,
     ad_set_frame(win, (ADRect){0, 0, screenW, screenH});
     ad_send_double(win, "setWindowLevel:", AD_WINDOW_LEVEL);
     r_msg2_main(win, "setHidden:", 1, 0, 0, 0);
-    // v7: give the window a rootViewController. v6 added the drawer
-    // straight to a rootless window and only toggled hidden from JS;
-    // on device it never presented. A root VC is the standard
-    // scene-window shape; the caller adds the drawer to its view.
-    // Failure is non-fatal: caller falls back to the window itself.
-    uint64_t UIViewController = ad_class_cached("UIViewController");
-    uint64_t vcAlloc = r_is_objc_ptr(UIViewController)
-        ? r_msg2_main(UIViewController, "alloc", 0, 0, 0, 0) : 0;
-    uint64_t rootVC = r_is_objc_ptr(vcAlloc)
-        ? r_msg2_main(vcAlloc, "init", 0, 0, 0, 0) : 0;
-    if (r_is_objc_ptr(rootVC) &&
-        r_responds(win, "setRootViewController:")) {
-        r_msg2_main(win, "setRootViewController:", rootVC, 0, 0, 0);
-        printf("[AD] drawer window rootViewController set\n");
-    } else {
-        printf("[AD] drawer window rootViewController unavailable\n");
-    }
-    ad_release(rootVC);
+    // v9: NO rootViewController. v7/v8 hosted the drawer in a root
+    // VC's view; on device the drawer rendered mostly offscreen
+    // (Butter saw a sliver at the edge when rotating, 2027-01-01
+    // 09:31) while its full-screen window blocked touches (control
+    // center buttons dead). nsbar/statbar/nicebarlite add their
+    // content directly to the window; do the same. Opaque dark
+    // background + alpha 1 natively so a shown window is visible.
+    ad_set_background_white_alpha(win, 0.08, 1.0);
+    ad_send_double(win, "setAlpha:", 1.0);
     printf("[AD] drawer window=%#llx level=%.0f\n",
            (unsigned long long)win, AD_WINDOW_LEVEL);
     fflush(stdout);
@@ -1063,8 +1075,10 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
     if (!r_is_objc_ptr(drawer)) return false;
     ad_set_background_white_alpha(drawer, 0.08, 0.94);
     r_msg2_main(drawer, "setClipsToBounds:", 1, 0, 0, 0);
-    r_msg2_main(drawer, "setAutoresizingMask:",
-                2 | 16 /* flexible width/height */, 0, 0, 0);
+    // v9: fixed frame, no autoresizing -- flexible mask against a
+    // resizing superview is what pushed the drawer offscreen in v8.
+    r_msg2_main(drawer, "setAutoresizingMask:", 0, 0, 0, 0);
+    ad_send_double(drawer, "setAlpha:", 1.0);
     r_msg2_main(drawer, "setHidden:", 1, 0, 0, 0);
     out->drawer = drawer;
 
@@ -1127,7 +1141,7 @@ static bool ad_build_ui(const ADApp *apps, int appCount,
     if (!r_is_objc_ptr(scroll)) return false;
     r_msg2_main(scroll, "setShowsVerticalScrollIndicator:", 0, 0, 0, 0);
     r_msg2_main(scroll, "setAlwaysBounceVertical:", 1, 0, 0, 0);
-    r_msg2_main(scroll, "setAutoresizingMask:", 2 | 16, 0, 0, 0);
+    r_msg2_main(scroll, "setAutoresizingMask:", 0, 0, 0, 0);
     r_msg2_main(drawer, "addSubview:", scroll, 0, 0, 0);
     out->scroll = scroll;
 
@@ -1600,6 +1614,23 @@ static const char *kAppDrawerJS =
     "  }\n"
     "  signals.drawerShown = signals.drawerHidden === false &&\n"
     "    signals.windowHidden === false;\n"
+    "  // v9 diagnostics (scalar reads only, no frame/bounds struct):\n"
+    "  // alpha of drawer/window and how many tiles are unhidden, so a\n"
+    "  // shown-but-invisible drawer can be told apart from a frame\n"
+    "  // problem (Butter saw only an edge sliver on rotate in v8).\n"
+    "  try { signals.drawerAlpha = adDrawer.alpha; } catch (e) {\n"
+    "    signals.drawerAlpha = null;\n"
+    "  }\n"
+    "  try {\n"
+    "    signals.windowAlpha = (typeof adDrawerWindow !== 'undefined' &&\n"
+    "      adDrawerWindow) ? adDrawerWindow.alpha : null;\n"
+    "  } catch (e) { signals.windowAlpha = null; }\n"
+    "  signals.tileCount = adApps.length;\n"
+    "  var visTiles = 0;\n"
+    "  for (var ti = 0; ti < adApps.length; ti++) {\n"
+    "    try { if (!adTiles[ti].hidden) visTiles++; } catch (e) {}\n"
+    "  }\n"
+    "  signals.visibleTileCount = visTiles;\n"
     "  // v3 fix: v2 compared a JSON string that included the tick count,\n"
     "  // so it \"changed\" every tick and wrote + synchronize()d defaults\n"
     "  // 4x/second on SpringBoard's main thread. Compare without the tick,\n"
@@ -1674,6 +1705,9 @@ static const char *kAppDrawerJS =
     "function adHideDrawer() {\n"
     "  adSetHidden(adDrawer, true);\n"
     "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
+    "    // v9: a hidden-but-present level-1900 window must never eat\n"
+    "    // touches (control center buttons were dead in v8).\n"
+    "    try { adDrawerWindow.setUserInteractionEnabled(false); } catch (e) {}\n"
     "    adSetHidden(adDrawerWindow, true);\n"
     "  }\n"
     "}\n"
@@ -1695,6 +1729,10 @@ static const char *kAppDrawerJS =
     "  try { adDrawer.setAlpha(1); } catch (e) {}\n"
     "  try { adDrawer.alpha = 1; } catch (e) {}\n"
     "  adSetHidden(adDrawer, false);\n"
+    "  if (typeof adDrawerWindow !== 'undefined' && adDrawerWindow) {\n"
+    "    try { adDrawerWindow.setAlpha(1); } catch (e) {}\n"
+    "    try { adDrawerWindow.setUserInteractionEnabled(true); } catch (e) {}\n"
+    "  }\n"
     "}\n"
     "\n"
     "function adDrawerIsHidden() {\n"
@@ -1754,6 +1792,15 @@ static const char *kAppDrawerJS =
     "  adHandleCommand();\n"
     "  adObserveFrontmost();\n"
     "  var presented = adSpotlightPresented();\n"
+    "  // v9: never cover a foreground app or control center over one.\n"
+    "  // The dimming signal reads presented:true even in-app (v8 edge\n"
+    "  // sliver seen inside Muse, control center untappable), so gate\n"
+    "  // on the frontmost app: only SpringBoard (home/pull-down) or\n"
+    "  // unknown may show the drawer.\n"
+    "  if (presented && adLastFrontBid &&\n"
+    "      adLastFrontBid !== 'com.apple.springboard') {\n"
+    "    presented = false;\n"
+    "  }\n"
     "  if (!presented) {\n"
     "    adSuppressed = false;\n"
     "    if (adWasPresented) {\n"
@@ -1822,10 +1869,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView3" },
-        { "UIButton", "CyanideADJSButton3" },
-        { "UIScrollView", "CyanideADJSScroll3" },
-        { "UILabel", "CyanideADJSLabel3" },
+        { "UIView", "CyanideADJSView4" },
+        { "UIButton", "CyanideADJSButton4" },
+        { "UIScrollView", "CyanideADJSScroll4" },
+        { "UILabel", "CyanideADJSLabel4" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -1842,6 +1889,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         { "bringSubviewToFront:", "v24@0:8@16" },
         { "setHidden:", "v24@0:8B16" },
         { "setAlpha:", "v24@0:8d16" },
+        { "setUserInteractionEnabled:", "v24@0:8B16" },
     };
     for (size_t i = 0; i < sizeof(viewClasses) / sizeof(viewClasses[0]); i++) {
         uint64_t cls = r_class(viewClasses[i].cls);
@@ -1859,7 +1907,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             props[n++] = (ADJSPropSpec){ "text", "@", NULL, "setText:" };
         }
         ok &= ad_export_js_protocol(jsExportProto, viewClasses[i].proto,
-                                    cls, props, n, kViewMethods, 3);
+                                    cls, props, n, kViewMethods, 4);
     }
 
     uint64_t defaultsCls = r_class("NSUserDefaults");
@@ -1964,12 +2012,13 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setHidden:", "v24@0:8B16" },
             { "setAlpha:", "v24@0:8d16" },
             { "makeKeyAndVisible", "v16@0:8" },
+            { "setUserInteractionEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow4",
+                                        "CyanideADJSWindow5",
                                         cls, kWindowProps, 2,
-                                        kWindowMethods, 3);
+                                        kWindowMethods, 4);
         }
     }
     if (r_is_objc_ptr(homeVC) && r_responds(homeVC, "presentedViewController")) {
@@ -2132,16 +2181,12 @@ bool appdrawer_apply_in_session(void)
     uint64_t drawerWindow = ad_make_drawer_window(uiAppEarly, hostView,
                                                   screenW, screenH);
     if (r_is_objc_ptr(drawerWindow)) {
-        // v7: drawer goes into the root VC's view when there is one.
-        uint64_t rootVC = r_responds(drawerWindow, "rootViewController")
-            ? r_msg2_main(drawerWindow, "rootViewController",
-                          0, 0, 0, 0) : 0;
-        uint64_t rootView = r_is_objc_ptr(rootVC) &&
-            r_responds(rootVC, "view")
-            ? r_msg2_main(rootVC, "view", 0, 0, 0, 0) : 0;
-        r_msg2_main(r_is_objc_ptr(rootView) ? rootView : drawerWindow,
-                    "addSubview:", ui.drawer, 0, 0, 0);
+        // v9: drawer directly into the window (nsbar pattern), no
+        // root VC view in between to offset/clip it.
+        r_msg2_main(drawerWindow, "addSubview:", ui.drawer, 0, 0, 0);
         printf("[AD] phase: drawer window hosted\n");
+        ad_log_frame("drawer window", drawerWindow);
+        ad_log_frame("drawer view", ui.drawer);
     } else {
         printf("[AD] drawer window unavailable; "
                "falling back to home view hosting\n");
