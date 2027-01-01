@@ -52,6 +52,11 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionCircleIcons,
     SectionFloatingDock,
     SectionFoldFX,
+    SectionForce120,
+    SectionClearBackgrounds,
+    SectionDockBackground,
+    SectionIconLayoutBackup,
+    SectionLandscapeLock,
     SectionCount,
 };
 
@@ -112,6 +117,8 @@ extern NSString * const kSettingsDSNoSpotlightReturn;
 extern NSString * const kSettingsDSDisableIconFlyIn;
 extern NSString * const kSettingsDSHideNewAppDots;
 extern NSString * const kSettingsDSHideDockBackground;
+extern NSString * const kSettingsDSDockColorOn;
+extern NSString * const kSettingsDSDockColor;
 extern NSString * const kSettingsDSHidePageDots;
 extern NSString * const kSettingsDSPageDotsSlider;
 extern NSString * const kSettingsDSZeroWakeAnimation;
@@ -132,6 +139,9 @@ extern NSString * const kSettingsLayoutDockExtraLeft;
 extern NSString * const kSettingsLayoutDockExtraRight;
 extern NSString * const kSettingsLayoutHomeScalePct;
 extern NSString * const kSettingsLayoutDockScalePct;
+extern NSString * const kSettingsLayoutBadgesFollow;
+extern NSString * const kSettingsLayoutHomeBadgePct;
+extern NSString * const kSettingsLayoutDockBadgePct;
 
 extern NSString * const kSettingsStatBarEnabled;
 extern NSString * const kSettingsStatBarCelsius;
@@ -163,7 +173,13 @@ extern NSString * const kSettingsFoldFXEffect;
 // iOS's own fold effect stays and both are seen; otherwise it is switched off.
 extern NSString * const kSettingsFoldFXKeepSystem;
 extern NSString * const kSettingsCircleIconsEnabled;
-extern NSString * const kSettingsQuickLocationEnabled;
+extern NSString * const kSettingsCCTogglesEnabled;
+extern NSString * const kSettingsClearBackgroundsEnabled;
+extern NSString * const kSettingsClearBackgroundsFolders;
+extern NSString * const kSettingsClearBackgroundsOpenFolders;
+extern NSString * const kSettingsForce120Enabled;
+extern NSString * const kSettingsForce120Apps;
+extern NSString * const kSettingsForce120Home;
 extern NSString * const kSettingsDockRecentsCount;
 extern NSString * const kSettingsDockRecentsShowRecents;
 extern NSString * const kSettingsDockRecentsShowLibrary;

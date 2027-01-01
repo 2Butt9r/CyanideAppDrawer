@@ -11,6 +11,7 @@
 #import "kexploit/terminus_a13_legacy.h"
 #import "kexploit/machine_info.h"
 #import "tweaks/foldfx.h"
+#import "tweaks/force120.h"
 #import <sys/sysctl.h>
 
 static NSString * const kRetired = @"No longer part of Cyanide.";
@@ -18,7 +19,7 @@ static NSString * const kLive    = @"Live tweaks aren't available on this device
 static NSString * const kProcess = @"Needs access to another system process, which isn't available on iOS 27 yet.";
 static NSString * const kProcessA13 = @"Not tested on this device with iOS 27 yet.";
 static NSString * const kFolds   = @"Only for the iPhone Duo.";
-static NSString * const kAdapt   = @"Not adapted to iOS 27 yet.";
+static NSString * const kSlow    = @"Only for devices with a 120 Hz screen.";
 
 static BOOL ios27_applies(void)
 {
@@ -58,10 +59,10 @@ NSArray<NSString *> *ios27_retired_keys(void)
     ];
 }
 
-// kRetired is gone everywhere, kFolds on phones that don't fold, kLive on A13. Anything else that is off stays listed.
+// kRetired is gone everywhere, kFolds on phones that don't fold, kSlow on 60 Hz screens, kLive on A13. Anything else that is off stays listed.
 static BOOL ios27_reason_hides(NSString *reason)
 {
-    return [reason isEqualToString:kRetired] || [reason isEqualToString:kFolds] || (ios27_live_tweaks_removed() && [reason isEqualToString:kLive]);
+    return [reason isEqualToString:kRetired] || [reason isEqualToString:kFolds] || [reason isEqualToString:kSlow] || (ios27_live_tweaks_removed() && [reason isEqualToString:kLive]);
 }
 
 BOOL ios27_removed_key(NSString *enabledKey)
@@ -99,8 +100,11 @@ NSString *ios27_unavailable_key(NSString *enabledKey)
             ]) map[key] = kLive;
         }
         for (NSString *key in ios27_retired_keys()) map[key] = kRetired;
-        map[kSettingsSBToolsWithTweaks] = kAdapt;
+        // iOS 27 draws these places with glass, which its recipes don't reach.
+        // Clear Backgrounds and Hide Dock Background are there instead.
+        map[kSettingsSBToolsWithTweaks] = kRetired;
         if (!foldfx_supported()) map[kSettingsFoldFXEnabled] = kFolds;
+        if (!force120_supported()) map[kSettingsForce120Enabled] = kSlow;
         blocked = [map copy];
     });
     // These connect to a process of their own (thermalmonitord, CarPlay).
@@ -137,6 +141,7 @@ NSString *ios27_unavailable_section(NSInteger settingsSection)
         // Terminus sandbox tokens (terminus_sbx.m) and APFS chmod/chown.
         case SectionCallRecordingSound: return ios27_unavailable_tool(@"callrecording");
         case SectionHideHomeBar:     return ios27_unavailable_tool(@"homebar");
+        case SectionLandscapeLock:   return ios27_unavailable_tool(@"homebar");
         default:                     return nil;
     }
 }
@@ -158,7 +163,7 @@ NSString *ios27_unavailable_tool(NSString *tool)
             // writes.
             // App Decrypt uses Terminus kernel reads and a SpringBoard session;
             // it stays blocked only on devices that can't open that session.
-            lara(LaraToolSpringBoard): kAdapt,
+            lara(LaraToolSpringBoard): kRetired,
         };
     });
     // Hide Home Bar and App Decrypt need a SpringBoard session. Font Overwrite

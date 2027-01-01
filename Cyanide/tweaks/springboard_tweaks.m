@@ -1305,8 +1305,13 @@ static bool ds_set_dock_background_hidden(bool hidden)
     if (!hidden) {
         // The undo has put iOS's own methods back by now. This gives the view
         // the dock has, the plain one below included, its glass.
+        // A view that has had a color never draws glass again, even with the
+        // color cleared: that one makes way for a new view first.
+        bool ok = true;
+        if (r_msg2_main(view, "backgroundColor", 0, 0, 0, 0)) ok = ds_replace_dock_glass_view(dock, view, icons);
+        ok = ok && r_last_main_ok();
         r_msg2_main(dock, "_applyGlass", 0, 0, 0, 0);
-        bool ok = r_last_main_ok();
+        ok = ok && r_last_main_ok();
         ds_update_dock_view(dock);
         printf("[DST:DOCK] glass put back=%d\n", ok);
         return ok;
@@ -1330,6 +1335,47 @@ bool springboard_tweak_hide_dock_background_in_session(void)
     // Before the change, so an interrupted one can still be undone.
     ds_journal_record(@"x", 1, 0, 0, 0, 0, 0);
     return ds_set_dock_background_hidden(true);
+}
+
+static bool ds_color_view(uint64_t view, uint64_t color)
+{
+    if (!r_is_objc_ptr(view)) return false;
+    r_msg2_main(view, "setBackgroundColor:", color, 0, 0, 0);
+    return r_last_main_ok();
+}
+
+bool springboard_tweak_color_dock_in_session(const double *rgba)
+{
+    uint64_t color = 0;
+    if (rgba) {
+        color = r_msg2_main_raw(r_class("UIColor"), "colorWithRed:green:blue:alpha:", &rgba[0], sizeof(double),
+                                &rgba[1], sizeof(double), &rgba[2], sizeof(double), &rgba[3], sizeof(double));
+        if (!r_is_objc_ptr(color)) return false;
+    }
+    // The plain view that took the glass view's place. The dock rounds it.
+    uint64_t dock = ds_dock_view();
+    if (dock) {
+        bool ok = !rgba || r_responds_main(dock, "_applyGlass");    // older: the background is hidden
+        ok = ok && ds_color_view(r_msg2_main(dock, "backgroundView", 0, 0, 0, 0), color);
+        printf("[DST:DOCK] color=%d result=%d\n", rgba != NULL, ok);
+        return ok;
+    }
+    // iPad Dock and the Duo: the view that took the platter's place.
+    uint64_t docks[4];
+    int count = ds_floating_docks(docks, 4);
+    bool ok = count > 0;
+    for (int i = 0; i < count; i++) {
+        uint64_t host = ds_dock_kept(docks[i], "cyanideDockHost");
+        double radius = 0;
+        if (rgba && r_responds_main(docks[i], "currentDockContinuousCornerRadius") &&
+            r_msg2_main_struct_ret(docks[i], "currentDockContinuousCornerRadius", &radius, sizeof(radius),
+                                   NULL, 0, NULL, 0, NULL, 0, NULL, 0) &&
+            radius > 0 && radius < 200 && r_responds_main(host, "_setContinuousCornerRadius:"))
+            r_msg2_main_raw(host, "_setContinuousCornerRadius:", &radius, sizeof(radius), NULL, 0, NULL, 0, NULL, 0);
+        ok = ds_color_view(host, color) && ok;
+        printf("[DST:DOCK] floating 0x%llx color=%d radius=%.1f result=%d\n", docks[i], rgba != NULL, radius, ok);
+    }
+    return ok;
 }
 
 // An empty mask: nothing in the view is drawn, but it still gets touches.

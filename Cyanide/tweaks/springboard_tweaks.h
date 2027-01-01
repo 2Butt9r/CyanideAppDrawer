@@ -26,6 +26,9 @@ bool springboard_tweak_hide_new_app_dots_in_session(void);
 // the icons sit inside the glass view, so they move to a plain one that takes
 // its place; before that the background is a separate view and is hidden.
 bool springboard_tweak_hide_dock_background_in_session(void);
+// After that one: a color where the background was. Red, green, blue and
+// opacity, 0 to 1; NULL for none.
+bool springboard_tweak_color_dock_in_session(const double *rgba);
 // No page dots on the Home Screen, until the next respring. Only the dots: the
 // control around them stays, because the Search button's tap goes through it.
 // showSlider keeps the control's glass background on screen, as it is while the

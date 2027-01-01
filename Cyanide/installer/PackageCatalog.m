@@ -124,6 +124,8 @@ static const NSInteger kSecNiceBarLite      = SectionNiceBarLite;
 static const NSInteger kSecPowercuff        = SectionPowercuff;
 static const NSInteger kSecDragCoefficient  = SectionDragCoefficient;
 static const NSInteger kSecPageDots         = SectionPageDots;
+static const NSInteger kSecDockBackground   = SectionDockBackground;
+static const NSInteger kSecIconLayoutBackup = SectionIconLayoutBackup;
 static const NSInteger kSecLayoutExtras     = SectionLayoutExtras;
 static const NSInteger kSecSnowBoardLite    = SectionSnowBoardLite;
 static const NSInteger kSecLiveWP           = SectionLiveWP;
@@ -137,6 +139,8 @@ static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 static const NSInteger kSecCylinder         = SectionCylinder;
 static const NSInteger kSecCircleIcons      = SectionCircleIcons;
+static const NSInteger kSecForce120         = SectionForce120;
+static const NSInteger kSecClearBackgrounds = SectionClearBackgrounds;
 static const NSInteger kSecFloatingDock     = SectionFloatingDock;
 static const NSInteger kSecFoldFX           = SectionFoldFX;
 
@@ -231,12 +235,12 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
         powercuff.settingsSection = kSecPowercuff;
 
         // Manual tool (DirectTool), like OTA Updates: nothing to install or
-        // keep applied. The CarPlay process starts for every connection, so
-        // the lift is a one-time action per connection.
+        // keep applied. The CarPlay process only exists once a car connected, so
+        // the lift is a one-time action at that moment.
         Package *carPlayWithoutSiri = [[Package alloc] initWithIdentifier:@"com.cyanide.carplay-without-siri"
                                            name:@"CarPlay without Siri"
                                shortDescription:@"Use CarPlay while Siri is turned off"
-                                longDescription:@"Since iOS 18, CarPlay shows \"CarPlay Not Available — To use CarPlay, enable Siri\" while Siri is off. That screen is drawn by the iPhone itself; this lifts it, and Siri stays off.\n\nThis is a manual tool, not a queued package. CarPlay restarts with every connection, so the lift is done once per connection, while the car is connected: tap Lift CarPlay Lock-out under Open Controls, use the \"CarPlay\" Control Center button, the \"CarPlay without Siri\" Shortcuts action (e.g. in a \"When CarPlay connects\" automation, set to run immediately), or a cyanide://carplay link. It needs kernel access from an earlier Run; without a car connected it does nothing.\n\nThe car's voice button does nothing while Siri is off. Not tested in many cars yet: if it doesn't work, send the Log right after applying."
+                                longDescription:@"Since iOS 18, CarPlay shows \"CarPlay Not Available — To use CarPlay, enable Siri\" while Siri is off. That screen is drawn by the iPhone itself; this lifts it, and Siri stays off.\n\nThis is a manual tool, not a queued package. Do it while the car is connected: tap Lift CarPlay Lock-out under Open Controls, use the \"CarPlay\" Control Center button, the \"CarPlay without Siri\" Shortcuts action (e.g. in a \"When CarPlay connects\" automation, set to run immediately), or a cyanide://carplay link. It needs kernel access from an earlier Run; without a car connected it does nothing.\n\nCarPlay is then kept running after you disconnect, so the next connections should work too, until the device restarts. This part is new and not tested in a car yet. If the message comes back, do it again.\n\nThe car's voice button does nothing while Siri is off. Not tested in many cars yet: if it doesn't work, send the Log right after applying."
                                         version:version
                                          author:@"kolbicz"
                                        category:@"System"
@@ -444,17 +448,43 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
                                           isNew:YES];
         circleIcons.settingsSection = kSecCircleIcons;
 
-        Package *quickLocation = [[Package alloc] initWithIdentifier:@"com.cyanide.quick-location"
-                                           name:@"Quick Location Toggle"
-                               shortDescription:@"Location Services in Control Center, without opening Cyanide"
-                                longDescription:@"Adds a Control Center button that turns Location Services on or off right away. Cyanide isn't opened and can be closed: SpringBoard is set up once to do it when the button asks. Nothing runs in between.\n\nRun Cyanide once, then hold an empty spot in Control Center, tap Add a Control and choose Quick Location Toggle under Cyanide. The older Location Services button stays; it opens Cyanide each time.\n\nIt turns off location for all apps, like the switch in Settings. Another app that knows the signal could use the switch too, but no app gets access to your location that way.\n\nApplied in memory: after a respring the button does nothing until the next Cyanide run."
+        Package *ccToggles = [[Package alloc] initWithIdentifier:@"com.cyanide.cc-toggles"
+                                           name:@"CC Toggles"
+                               shortDescription:@"Location, respring and reboot in Control Center, without opening Cyanide"
+                                longDescription:@"Three Control Center buttons that work right away. Cyanide isn't opened and can be closed: SpringBoard is set up once to do it when a button asks. Nothing runs in between.\n\n• CC Location Toggle turns Location Services on or off for all apps, like the switch in Settings.\n• CC Respring restarts SpringBoard.\n• CC Reboot restarts the device.\n\nRun Cyanide once, then hold an empty spot in Control Center, tap Add a Control and choose the buttons you want under Cyanide. Respring and reboot don't ask first. The older buttons that opened Cyanide are gone; their Shortcuts actions still work.\n\nApplied in memory: after a respring or restart, also one from these buttons, they do nothing until the next Cyanide run. Another app that knows the signals could use them too, but no app gets access to your location that way."
                                         version:@"1.0"
                                          author:@"kolbicz"
                                        category:@"SpringBoard"
-                                     symbolName:@"location.fill"
+                                     symbolName:@"switch.2"
                                            kind:PackageInstallKindToggle
-                                     enabledKey:kSettingsQuickLocationEnabled
+                                     enabledKey:kSettingsCCTogglesEnabled
                                           isNew:YES];
+
+        Package *clearBackgrounds = [[Package alloc] initWithIdentifier:@"com.cyanide.clear-backgrounds"
+                                           name:@"Clear Backgrounds"
+                               shortDescription:@"Folders without their glass, closed and open"
+                                longDescription:@"Removes the Liquid Glass behind folders, so their apps sit directly on the wallpaper. Choose in the tweak's settings where: closed folders, open folders or both. For the Dock there is Hide Dock Background.\n\nIt is a single change: nothing keeps running and Cyanide can be closed. Folders that appear later have no background either. It doesn't turn Liquid Glass off anywhere else.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
+                                        version:@"1.0"
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"folder"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsClearBackgroundsEnabled
+                                          isNew:YES];
+        clearBackgrounds.settingsSection = kSecClearBackgrounds;
+
+        Package *force120 = [[Package alloc] initWithIdentifier:@"com.cyanide.force120"
+                                           name:@"Force 120 Hz"
+                               shortDescription:@"Smooth scrolling and animations all the time, in apps and on the Home Screen"
+                                longDescription:@"iPhones with a 120 Hz screen often scroll at 80 or 60 Hz to save battery. This asks for 120 Hz whenever something moves, at any speed. When nothing moves, the screen can still slow down.\n\nChoose in the tweak's settings where: in apps (on at first) and on the Home Screen (off at first). Apps get it when they open, so close the ones that are open once.\n\nIt is a single change: nothing keeps running and Cyanide can be closed. It uses more battery; how much hasn't been measured. iOS can still choose a lower rate, for example in Low Power Mode or when the iPhone is hot.\n\nApplied in memory: a respring undoes it until the next Cyanide run. Based on work by elixss and SamZong233."
+                                        version:@"1.0"
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"speedometer"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsForce120Enabled
+                                          isNew:YES];
+        force120.settingsSection = kSecForce120;
 
         Package *foldFX = [[Package alloc] initWithIdentifier:@"com.cyanide.plsdontcrack"
                                            name:@"PlsDontCrack"
@@ -480,6 +510,7 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsIconLayoutBackupEnabled
                                           isNew:YES];
+        iconLayoutBackup.settingsSection = kSecIconLayoutBackup;
 
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.cyanide.quickloader"
                                            name:@"QuickLoader"
@@ -551,7 +582,7 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
 
             ({
                 Package *spotlight = [[Package alloc] initWithIdentifier:@"com.cyanide.no-spotlight-return"
-                                                                    name:@"Don't Return to Spotlight"
+                                                                    name:@"Spotlight Dismiss"
                                                         shortDescription:@"Go home from a search result, not back to the search"
                                                          longDescription:@"When you open something from Spotlight and go home within a few seconds, iOS shows the search again. With this tweak you land on the Home Screen instead. What you typed stays in the search field. Turn it off to get the old behavior back; a respring also does."
                                                                  version:version
@@ -580,7 +611,7 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
 
             [[Package alloc] initWithIdentifier:@"com.lara.springboard-tools"
                                            name:@"SpringBoard Tools"
-                               shortDescription:iosMajor >= 27 ? @"Not adapted to iOS 27 yet" : @"Your dock, folder and Control Center look"
+                               shortDescription:@"Your dock, folder and Control Center look"
                                 longDescription:@"Applies the look set in Settings → Lara → SpringBoard Tools (dock, folders, Control Center, notifications, app switcher) together with the other tweaks, so it comes back with Apply Tweaks after a respring."
                                         version:version
                                          author:@"kolbicz"
@@ -602,17 +633,21 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
                                      enabledKey:kSettingsDSHideNewAppDots
                                           isNew:YES],
 
-            [[Package alloc] initWithIdentifier:@"com.cyanide.hide-dock-background"
+            ({
+                Package *dockBackground = [[Package alloc] initWithIdentifier:@"com.cyanide.hide-dock-background"
                                            name:@"Hide Dock Background"
-                               shortDescription:@"No glass or blur behind the Dock icons"
-                                longDescription:@"Hides the bar behind the Dock icons, so they sit directly on the wallpaper. The icons and their layout stay as they are. Turn it off to bring the bar back; a respring also does."
+                               shortDescription:@"No glass behind the Dock icons, or a color of your own"
+                                longDescription:@"Hides the bar behind the Dock icons, so they sit directly on the wallpaper. Or choose a color for it in the tweak's settings, solid or see-through. The icons and their layout stay as they are. Turn it off to bring the glass back; a respring also does."
                                         version:version
                                          author:@"kolbicz"
                                        category:@"SpringBoard"
                                      symbolName:@"dock.rectangle"
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsDSHideDockBackground
-                                          isNew:YES],
+                                          isNew:YES];
+                dockBackground.settingsSection = kSecDockBackground;
+                dockBackground;
+            }),
 
             ({
                 Package *pageDots = [[Package alloc] initWithIdentifier:@"com.cyanide.hide-page-dots"
@@ -700,7 +735,9 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
             carrierAlias,
             cylinder,
             circleIcons,
-            quickLocation,
+            ccToggles,
+            clearBackgrounds,
+            force120,
             iconLayoutBackup,
             foldFX,
             autoClose,

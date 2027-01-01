@@ -69,9 +69,13 @@
 #import "tweaks/cylinder.h"
 #import "tweaks/foldfx.h"
 #import "tweaks/circleicons.h"
-#import "tweaks/location_listener.h"
+#import "tweaks/cc_listener.h"
+#import "tweaks/clear_backgrounds.h"
+#import "tweaks/force120.h"
 #import "tweaks/dock_recents.h"
 #import "tweaks/icon_layout_backup.h"
+#import "tweaks/icon_layout_file.h"
+#import "tweaks/landscape_lock.h"
 #import "CarrierAliasViewController.h"
 #import "CylinderEffectsViewController.h"
 #import "FoldEffectsViewController.h"
@@ -505,6 +509,9 @@ NSString * const kSettingsDSNoSpotlightReturn = @"DSNoSpotlightReturn";
 NSString * const kSettingsDSDisableIconFlyIn  = @"DSDisableIconFlyIn";
 NSString * const kSettingsDSHideNewAppDots    = @"DSHideNewAppDots";
 NSString * const kSettingsDSHideDockBackground = @"DSHideDockBackground";
+NSString * const kSettingsDSDockColorOn = @"DSDockColorOn";
+// Red, green, blue and opacity, 0 to 1.
+NSString * const kSettingsDSDockColor = @"DSDockColor";
 NSString * const kSettingsDSHidePageDots = @"DSHidePageDots";
 NSString * const kSettingsDSPageDotsSlider = @"DSPageDotsSlider";
 NSString * const kSettingsDSZeroWakeAnimation = @"DSZeroWakeAnimation";
@@ -528,6 +535,9 @@ NSString * const kSettingsLayoutDockExtraRight  = @"LayoutDockExtraRight";
 static NSString * const kSettingsLayoutDockExtraHorizontalLegacy = @"LayoutDockExtraHorizontal";
 NSString * const kSettingsLayoutHomeScalePct    = @"LayoutHomeScalePct";
 NSString * const kSettingsLayoutDockScalePct    = @"LayoutDockScalePct";
+NSString * const kSettingsLayoutBadgesFollow    = @"LayoutBadgesFollowIcons";
+NSString * const kSettingsLayoutHomeBadgePct    = @"LayoutHomeBadgePct";
+NSString * const kSettingsLayoutDockBadgePct    = @"LayoutDockBadgePct";
 
 static double settings_number_row_normalized_value(NSDictionary *row, double value)
 {
@@ -659,11 +669,19 @@ NSString * const kSettingsFoldFXEnabled = @"FoldFXEnabled";
 NSString * const kSettingsFoldFXEffect = @"FoldFXEffect";
 NSString * const kSettingsFoldFXKeepSystem = @"FoldFXKeepSystem";
 NSString * const kSettingsCircleIconsEnabled = @"CircleIconsEnabled";
-NSString * const kSettingsQuickLocationEnabled = @"QuickLocationEnabled";
+NSString * const kSettingsCCTogglesEnabled = @"CCTogglesEnabled";
+NSString * const kSettingsClearBackgroundsEnabled = @"ClearBackgroundsEnabled";
+NSString * const kSettingsClearBackgroundsFolders = @"ClearBackgroundsFolders";
+NSString * const kSettingsClearBackgroundsOpenFolders = @"ClearBackgroundsOpenFolders";
+NSString * const kSettingsForce120Enabled = @"Force120Enabled";
+NSString * const kSettingsForce120Apps = @"Force120Apps";
+NSString * const kSettingsForce120Home = @"Force120Home";
 NSString * const kSettingsIconLayoutBackupEnabled = @"IconLayoutBackupEnabled";
 // What the files in SpringBoard's folder are known to hold (see icon_layout_backup.m).
 static NSString * const kSettingsIconLayoutSaved = @"IconLayoutBackupSaved";
 static NSString * const kSettingsIconLayoutCanUndo = @"IconLayoutBackupCanUndo";
+// There is an imported layout that was neither restored nor declined.
+static NSString * const kSettingsIconLayoutImported = @"IconLayoutBackupImported";
 NSString * const kSettingsCircleIconsRoundness = @"CircleIconsRoundness";
 // Where they are round.
 NSString * const kSettingsCircleIconsHome = @"CircleIconsHome";
@@ -1225,16 +1243,26 @@ static bool settings_stop_circleicons_registered(BOOL springboardWillDie)
 }
 
 // Swift (ControlReloader.swift): asks Control Center to refresh Cyanide's
-// Location Services control after a change.
+// controls after a change.
 @interface CYControlReloader : NSObject
 + (void)reloadLocationControl;
 @end
 
-static bool settings_stop_quicklocation_registered(BOOL springboardWillDie)
+static bool settings_stop_cctoggles_registered(BOOL springboardWillDie)
 {
-    bool ok = springboardWillDie ? false : locationlistener_stop_in_session();
+    bool ok = springboardWillDie ? false : cclistener_stop_in_session();
     [CYControlReloader reloadLocationControl];
     return ok;
+}
+
+static bool settings_stop_clearbg_registered(BOOL springboardWillDie)
+{
+    return springboardWillDie ? false : clearbg_stop_in_session();
+}
+
+static bool settings_stop_force120_registered(BOOL springboardWillDie)
+{
+    return springboardWillDie ? false : force120_stop_in_session();
 }
 
 static bool settings_stop_iconlayout_registered(BOOL springboardWillDie)
@@ -1386,7 +1414,9 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsFoldFXEnabled, "PlsDontCrack", NULL, settings_stop_foldfx_registered, foldfx_forget_remote_state, NULL, NO, NO },
         { kSettingsCircleIconsEnabled, "Circle Icons", NULL, settings_stop_circleicons_registered, NULL, NULL, NO, NO },
         // BOTH NO: an observer that lives in SpringBoard on its own.
-        { kSettingsQuickLocationEnabled, "Quick Location Toggle", NULL, settings_stop_quicklocation_registered, NULL, NULL, NO, NO },
+        { kSettingsCCTogglesEnabled, "CC Toggles", NULL, settings_stop_cctoggles_registered, NULL, NULL, NO, NO },
+        { kSettingsClearBackgroundsEnabled, "Clear Backgrounds", NULL, settings_stop_clearbg_registered, NULL, NULL, NO, NO },
+        { kSettingsForce120Enabled, "Force 120 Hz", NULL, settings_stop_force120_registered, NULL, NULL, NO, NO },
         // BOTH NO: an observer that lives in SpringBoard on its own.
         { kSettingsIconLayoutBackupEnabled, "Icon Layout Backup", NULL, settings_stop_iconlayout_registered, NULL, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
@@ -1724,7 +1754,9 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsFoldFXEnabled,
             kSettingsCircleIconsEnabled,
             kSettingsIconLayoutBackupEnabled,
-            kSettingsQuickLocationEnabled,
+            kSettingsCCTogglesEnabled,
+            kSettingsClearBackgroundsEnabled,
+            kSettingsForce120Enabled,
             kSettingsSnowBoardLiteEnabled,
             kSettingsDSDisableAppLibrary,
             kSettingsDSDisableTodayView,
@@ -4638,7 +4670,13 @@ typedef NS_ENUM(NSInteger, SettingsIconLayoutMode) {
     SettingsIconLayoutSave,
     SettingsIconLayoutRestore,
     SettingsIconLayoutUndo,
+    SettingsIconLayoutImport,
 };
+
+static BOOL settings_icon_layout_restores(SettingsIconLayoutMode mode)
+{
+    return mode == SettingsIconLayoutRestore || mode == SettingsIconLayoutUndo || mode == SettingsIconLayoutImport;
+}
 
 // The answer to settings_ask_icon_layout_then, for the next run.
 static volatile NSInteger g_icon_layout_answer = SettingsIconLayoutUnanswered;
@@ -4654,19 +4692,29 @@ static BOOL settings_other_springboard_oneshot_applied(void)
 }
 
 // The saved layout is from an earlier SpringBoard, or from before the tweak was
-// turned off: saving now would replace it.
+// turned off: saving now would replace it. Or there is an imported one.
 static BOOL settings_icon_layout_needs_answer(NSUserDefaults *d)
 {
-    return [d boolForKey:kSettingsIconLayoutSaved] && !settings_tweak_is_applied(kSettingsIconLayoutBackupEnabled);
+    return ([d boolForKey:kSettingsIconLayoutSaved] || [d boolForKey:kSettingsIconLayoutImported]) &&
+           !settings_tweak_is_applied(kSettingsIconLayoutBackupEnabled);
 }
 
 static SettingsIconLayoutMode settings_icon_layout_mode(NSUserDefaults *d)
 {
     if (!settings_icon_layout_needs_answer(d)) return SettingsIconLayoutSave;
     SettingsIconLayoutMode answer = (SettingsIconLayoutMode)g_icon_layout_answer;
-    BOOL restores = answer == SettingsIconLayoutRestore || answer == SettingsIconLayoutUndo;
     // Something was applied since the question.
-    return restores && settings_other_springboard_oneshot_applied() ? SettingsIconLayoutUnanswered : answer;
+    return settings_icon_layout_restores(answer) && settings_other_springboard_oneshot_applied() ? SettingsIconLayoutUnanswered : answer;
+}
+
+static NSString * const kIconLayoutRestoreImported = @"Restore Imported Layout";
+
+static void settings_icon_layout_imported_texts(UIAlertController *ac, BOOL canRestore)
+{
+    ac.title = canRestore ? @"Restore Imported Icon Layout?" : @"Imported Icon Layout";
+    ac.message = canRestore
+        ? @"You imported an icon layout. Restore it, or keep the current one."
+        : @"Other tweaks are already active, so the imported icon layout can't be restored now. To restore it, respring first and then run Cyanide again.";
 }
 
 void settings_ask_icon_layout_then(NSSet<NSString *> *onlyKeys, void (^then)(void))
@@ -4687,16 +4735,22 @@ void settings_ask_icon_layout_then(NSSet<NSString *> *onlyKeys, void (^then)(voi
             ? @"Cyanide has a saved icon layout. Restore it if your icons have moved, or keep the current one, which then replaces it."
             : @"Other tweaks are already active, so the saved icon layout can't be restored now. To restore it, respring first and then run Cyanide again."
                   preferredStyle:UIAlertControllerStyleAlert];
+    BOOL imported = [d boolForKey:kSettingsIconLayoutImported];
+    if (imported) settings_icon_layout_imported_texts(ac, canRestore);
     void (^add)(NSString *, UIAlertActionStyle, SettingsIconLayoutMode) =
         ^(NSString *title, UIAlertActionStyle style, SettingsIconLayoutMode mode) {
         [ac addAction:[UIAlertAction actionWithTitle:title style:style handler:^(UIAlertAction *action) {
             (void)action;
             g_icon_layout_answer = mode;
+            // Declined. When it couldn't be restored, it is offered again.
+            if (canRestore && mode == SettingsIconLayoutSave) [d setBool:NO forKey:kSettingsIconLayoutImported];
             then();
         }]];
     };
     if (canRestore) {
-        add(@"Restore Saved Layout", UIAlertActionStyleDefault, SettingsIconLayoutRestore);
+        if (imported) add(kIconLayoutRestoreImported, UIAlertActionStyleDefault, SettingsIconLayoutImport);
+        if ([d boolForKey:kSettingsIconLayoutSaved])
+            add(@"Restore Saved Layout", UIAlertActionStyleDefault, SettingsIconLayoutRestore);
         add(@"Keep Current Layout", UIAlertActionStyleDefault, SettingsIconLayoutSave);
         if ([d boolForKey:kSettingsIconLayoutCanUndo])
             add(@"Undo Last Restore", UIAlertActionStyleDefault, SettingsIconLayoutUndo);
@@ -4716,8 +4770,12 @@ static bool settings_restore_icon_layout_locked(NSUserDefaults *d, SettingsIconL
         log_user("[ICONS] The home screen grid could not be set, so the icon layout was not restored.\n");
         return false;
     }
-    bool ok = iconlayout_restore_in_session(mode == SettingsIconLayoutUndo);
-    if (ok) [d setBool:YES forKey:kSettingsIconLayoutCanUndo];
+    bool ok = iconlayout_restore_in_session(mode == SettingsIconLayoutUndo ? IconLayoutBeforeRestore :
+                                            mode == SettingsIconLayoutImport ? IconLayoutImported : IconLayoutSaved);
+    if (ok) {
+        [d setBool:YES forKey:kSettingsIconLayoutCanUndo];
+        [d setBool:NO forKey:kSettingsIconLayoutImported];
+    }
     return ok;
 }
 
@@ -5375,7 +5433,7 @@ void settings_carplay_unlock_async(SettingsProgressBlock progress,
             BOOL ok = result == (int)CarPlaySiriApplied;
             NSString *message = note.userInfo[kSettingsActionsDidCompleteMessageKey];
             if (ok) step(1.0f, @"Done", 0.2);
-            finish(ok, ok ? @"CarPlay works without Siri until the car disconnects."
+            finish(ok, ok ? @"CarPlay works without Siri now. If the car shows \"CarPlay Not Available\" again, run this again."
                    : result == (int)CarPlaySiriNotConnected ? @"CarPlay isn't connected."
                    : result == (int)CarPlaySiriUnsupported ? @"This iOS version has no CarPlay Siri check Cyanide knows."
                    : terminus_backend_needs_reopen() ? settings_springboard_session_failure_message(kSettingsRunNeedsReopenMessage)
@@ -5415,6 +5473,16 @@ static BOOL settings_springboard_tweaks_should_run(NSUserDefaults *d, BOOL pendi
         if (settings_enabled_tweak_should_run(d, key, pendingOnly)) return YES;
     }
     return NO;
+}
+
+// A color option: four numbers from 0 to 1.
+static void settings_color_components(NSUserDefaults *d, NSString *key, double rgba[4])
+{
+    NSArray *saved = [d arrayForKey:key];
+    for (NSUInteger i = 0; i < 4; i++) {
+        id value = i < saved.count ? saved[i] : nil;
+        rgba[i] = [value isKindOfClass:NSNumber.class] ? MIN(MAX([value doubleValue], 0), 1) : i == 3;
+    }
 }
 
 typedef struct {
@@ -5503,7 +5571,7 @@ static const char *settings_springboard_tweak_title(NSString *key)
     NSDictionary *titles = @{
         kSettingsDSDisableAppLibrary: @"Disable App Library",
         kSettingsDSDisableTodayView: @"Disable Today View",
-        kSettingsDSNoSpotlightReturn: @"Don't Return to Spotlight",
+        kSettingsDSNoSpotlightReturn: @"Spotlight Dismiss",
         kSettingsDSDisableIconFlyIn: @"Disable Icon Fly-In",
         kSettingsDSHideNewAppDots: @"Hide New App Dots",
         kSettingsDSHideDockBackground: @"Hide Dock Background",
@@ -5605,6 +5673,10 @@ static SettingsSpringBoardTweaksResult settings_apply_springboard_tweaks_from_de
     if (hideDockBackground) {
         result.any = true;
         result.hideDockBackground = springboard_tweak_hide_dock_background_in_session();
+        double rgba[4];
+        settings_color_components(d, kSettingsDSDockColor, rgba);
+        if (result.hideDockBackground)
+            result.hideDockBackground = springboard_tweak_color_dock_in_session([d boolForKey:kSettingsDSDockColorOn] ? rgba : NULL);
     }
     if (hidePageDots) {
         result.any = true;
@@ -5850,7 +5922,13 @@ static bool settings_apply_layout_extras_from_defaults_locked(NSUserDefaults *d)
     NSInteger dkPct = [d integerForKey:kSettingsLayoutDockScalePct];
     double homeScale = (hsPct > 0) ? (double)hsPct / 100.0 : 1.0;
     double dockScale = (dkPct > 0) ? (double)dkPct / 100.0 : 1.0;
-    return home_layout_apply_in_session(exL, exR, exT, exB, dockExL, dockExR, homeScale, dockScale);
+    double homeBadge = 0.0, dockBadge = 0.0;   // as large as their icons
+    if (![d boolForKey:kSettingsLayoutBadgesFollow]) {
+        NSInteger hb = [d integerForKey:kSettingsLayoutHomeBadgePct], db = [d integerForKey:kSettingsLayoutDockBadgePct];
+        homeBadge = hb > 0 ? (double)hb / 100.0 : 1.0;
+        dockBadge = db > 0 ? (double)db / 100.0 : 1.0;
+    }
+    return home_layout_apply_in_session(exL, exR, exT, exB, dockExL, dockExR, homeScale, dockScale, homeBadge, dockBadge);
 }
 
 static bool settings_restore_layout_extras_locked(void)
@@ -6635,6 +6713,32 @@ BOOL settings_apply_hide_home_bar_hidden(BOOL hidden)
             ok = hidden ? hide_home_bar_apply_in_session() : hide_home_bar_restore_in_session();
             if (!settings_has_persistent_springboard_remote_call_user() && g_springboard_rc_ready)
                 settings_destroy_springboard_remote_call_locked_internal_ex("Hide Home Bar", YES, YES);
+        }
+        return ok;
+    } @finally {
+        settings_release_actions_lock();
+    }
+}
+
+static BOOL settings_apply_landscape_lock(LandscapeLock lock)
+{
+    if (!settings_try_claim_actions_lock("Landscape Lock apply",
+                                         "[ROTATION] Another action is already running.")) {
+        return NO;
+    }
+    @try {
+        if (!settings_ensure_kexploit_for_read() || !kernel_session_ready()) {
+            log_user("[ROTATION] Failed: there is no kernel access.\n");
+            return NO;
+        }
+        BOOL ok = NO;
+        @synchronized (settings_rc_lock()) {
+            if (!settings_ensure_springboard_remote_call_locked()) {
+                log_user("[ROTATION] SpringBoard could not be reached.\n");
+                return NO;
+            }
+            ok = landscape_lock_set_in_session(lock);
+            settings_close_springboard_session_locked("Landscape Lock");
         }
         return ok;
     } @finally {
@@ -9490,7 +9594,12 @@ static NSString *settings_tweak_key_for_option(NSString *key)
             kSettingsLayoutDockExtraRight:   kSettingsLayoutExtrasEnabled,
             kSettingsLayoutHomeScalePct:     kSettingsLayoutExtrasEnabled,
             kSettingsLayoutDockScalePct:     kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutBadgesFollow:     kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutHomeBadgePct:     kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutDockBadgePct:     kSettingsLayoutExtrasEnabled,
             kSettingsDSPageDotsSlider:       kSettingsDSHidePageDots,
+            kSettingsDSDockColorOn:          kSettingsDSHideDockBackground,
+            kSettingsDSDockColor:            kSettingsDSHideDockBackground,
             kSettingsDSDragCoefficientValue: kSettingsDSDragCoefficientEnabled,
             kSettingsCylinderEffect:         kSettingsCylinderEnabled,
             kSettingsFoldFXEffect:           kSettingsFoldFXEnabled,
@@ -9500,6 +9609,10 @@ static NSString *settings_tweak_key_for_option(NSString *key)
             kSettingsCircleIconsDock:        kSettingsCircleIconsEnabled,
             kSettingsCircleIconsFolders:     kSettingsCircleIconsEnabled,
             kSettingsCircleIconsLibrary:     kSettingsCircleIconsEnabled,
+            kSettingsClearBackgroundsFolders:     kSettingsClearBackgroundsEnabled,
+            kSettingsClearBackgroundsOpenFolders: kSettingsClearBackgroundsEnabled,
+            kSettingsForce120Apps:           kSettingsForce120Enabled,
+            kSettingsForce120Home:           kSettingsForce120Enabled,
             kSettingsDockRecentsCount:       kSettingsFloatingDockEnabled,
             kSettingsDockRecentsShowRecents: kSettingsFloatingDockEnabled,
             kSettingsDockRecentsShowLibrary: kSettingsFloatingDockEnabled,
@@ -9640,11 +9753,25 @@ static bool settings_apply_circleicons(NSUserDefaults *d)
     return ok;
 }
 
-// The Control Center button looks different once SpringBoard listens.
-static bool settings_apply_quicklocation(NSUserDefaults *d)
+static bool settings_apply_clearbg(NSUserDefaults *d)
 {
-    bool ok = locationlistener_apply_in_session();
-    settings_mark_tweak_applied(kSettingsQuickLocationEnabled, ok && [d boolForKey:kSettingsQuickLocationEnabled]);
+    bool ok = clearbg_apply_in_session([d boolForKey:kSettingsClearBackgroundsFolders], [d boolForKey:kSettingsClearBackgroundsOpenFolders]);
+    settings_mark_tweak_applied(kSettingsClearBackgroundsEnabled, ok && [d boolForKey:kSettingsClearBackgroundsEnabled]);
+    return ok;
+}
+
+static bool settings_apply_force120(NSUserDefaults *d)
+{
+    bool ok = force120_apply_in_session([d boolForKey:kSettingsForce120Apps], [d boolForKey:kSettingsForce120Home]);
+    settings_mark_tweak_applied(kSettingsForce120Enabled, ok && [d boolForKey:kSettingsForce120Enabled]);
+    return ok;
+}
+
+// The Control Center buttons look different once SpringBoard listens.
+static bool settings_apply_cctoggles(NSUserDefaults *d)
+{
+    bool ok = cclistener_apply_in_session();
+    settings_mark_tweak_applied(kSettingsCCTogglesEnabled, ok && [d boolForKey:kSettingsCCTogglesEnabled]);
     [CYControlReloader reloadLocationControl];
     return ok;
 }
@@ -10150,6 +10277,8 @@ static BOOL settings_key_is_springboard_tweak(NSString *key)
            [key isEqualToString:kSettingsDSHideDockBackground] ||
            [key isEqualToString:kSettingsDSHidePageDots] ||
            [key isEqualToString:kSettingsDSPageDotsSlider] ||
+           [key isEqualToString:kSettingsDSDockColorOn] ||
+           [key isEqualToString:kSettingsDSDockColor] ||
            [key isEqualToString:kSettingsDSZeroWakeAnimation] ||
            [key isEqualToString:kSettingsDSZeroBacklightFade] ||
            [key isEqualToString:kSettingsDSDoubleTapToLock] ||
@@ -10373,16 +10502,49 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
-    if ([key isEqualToString:kSettingsQuickLocationEnabled]) {
-        settings_mark_tweak_applied(kSettingsQuickLocationEnabled, NO);
+    if ([key isEqualToString:kSettingsClearBackgroundsEnabled] || [key isEqualToString:kSettingsClearBackgroundsFolders] ||
+        [key isEqualToString:kSettingsClearBackgroundsOpenFolders]) {
+        if ([key isEqualToString:kSettingsClearBackgroundsEnabled]) settings_mark_tweak_applied(key, NO);
         settings_notify_package_queue_changed_async();
         if (!g_springboard_rc_ready) return;
         dispatch_async(dispatch_get_global_queue(0, 0), ^{
             @synchronized (settings_rc_lock()) {
                 if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
-                const BOOL on = [d boolForKey:kSettingsQuickLocationEnabled];
-                bool ok = on ? settings_apply_quicklocation(d) : settings_stop_quicklocation_registered(NO);
-                printf("[SETTINGS] live Quick Location Toggle %s result=%d\n", on ? "apply" : "stop", ok);
+                const BOOL on = [d boolForKey:kSettingsClearBackgroundsEnabled];
+                bool ok = on ? settings_apply_clearbg(d) : settings_stop_clearbg_registered(NO);
+                printf("[SETTINGS] live Clear Backgrounds %s result=%d\n", on ? "apply" : "stop", ok);
+            }
+            settings_notify_package_queue_changed_async();
+        });
+        return;
+    }
+
+    if ([key isEqualToString:kSettingsForce120Enabled] || [key isEqualToString:kSettingsForce120Apps] || [key isEqualToString:kSettingsForce120Home]) {
+        if ([key isEqualToString:kSettingsForce120Enabled]) settings_mark_tweak_applied(key, NO);
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) return;
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                const BOOL on = [d boolForKey:kSettingsForce120Enabled];
+                bool ok = on ? settings_apply_force120(d) : settings_stop_force120_registered(NO);
+                printf("[SETTINGS] live Force 120 Hz %s result=%d\n", on ? "apply" : "stop", ok);
+            }
+            settings_notify_package_queue_changed_async();
+        });
+        return;
+    }
+
+    if ([key isEqualToString:kSettingsCCTogglesEnabled]) {
+        settings_mark_tweak_applied(key, NO);
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) return;
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                const BOOL on = [d boolForKey:key];
+                bool ok = on ? settings_apply_cctoggles(d) : settings_stop_cctoggles_registered(NO);
+                printf("[SETTINGS] live CC Toggles %s result=%d\n", on ? "apply" : "stop", ok);
             }
             settings_notify_package_queue_changed_async();
         });
@@ -10679,6 +10841,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         // Just this switch, not every SpringBoard tweak.
         NSString *switchKey = [key isEqualToString:kSettingsDSDragCoefficientValue]
             ? kSettingsDSDragCoefficientEnabled
+            : [key isEqualToString:kSettingsDSDockColorOn] || [key isEqualToString:kSettingsDSDockColor] ? kSettingsDSHideDockBackground
             : [key isEqualToString:kSettingsDSPageDotsSlider] ? kSettingsDSHidePageDots : key;
         NSSet<NSString *> *onlyKeys = [NSSet setWithObject:switchKey];
         if (![d boolForKey:switchKey]) {
@@ -10869,6 +11032,8 @@ void settings_register_defaults(void)
         kSettingsDSHideDockBackground: @NO,
         kSettingsDSHidePageDots: @NO,
         kSettingsDSPageDotsSlider: @NO,
+        kSettingsDSDockColorOn: @NO,
+        kSettingsDSDockColor: @[ @0, @0, @0, @0.35 ],
         kSettingsDSZeroWakeAnimation: @NO,
         kSettingsDSZeroBacklightFade: @NO,
         kSettingsDSDoubleTapToLock:   @NO,
@@ -10888,6 +11053,9 @@ void settings_register_defaults(void)
         kSettingsLayoutDockExtraRight: @0,
         kSettingsLayoutHomeScalePct:        @100,
         kSettingsLayoutDockScalePct:        @100,
+        kSettingsLayoutBadgesFollow: @YES,
+        kSettingsLayoutHomeBadgePct: @100,
+        kSettingsLayoutDockBadgePct: @100,
 
         kSettingsStatBarEnabled: @NO,
         kSettingsStatBarCelsius: @NO,
@@ -10991,7 +11159,13 @@ void settings_register_defaults(void)
         kSettingsCarrierAliasRules: @[],
         kSettingsCylinderEnabled: @NO,
         kSettingsCircleIconsEnabled: @NO,
-        kSettingsQuickLocationEnabled: @NO,
+        kSettingsCCTogglesEnabled: @NO,
+        kSettingsClearBackgroundsEnabled: @NO,
+        kSettingsClearBackgroundsFolders: @YES,
+        kSettingsClearBackgroundsOpenFolders: @YES,
+        kSettingsForce120Enabled: @NO,
+        kSettingsForce120Apps: @YES,
+        kSettingsForce120Home: @NO,
         kSettingsDockRecentsCount: @(DOCK_RECENTS_DEFAULT),
         kSettingsDockRecentsShowRecents: @YES,
         kSettingsDockRecentsShowLibrary: @YES,
@@ -11265,12 +11439,14 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
             BOOL runFoldFX = settings_enabled_tweak_should_run(d, kSettingsFoldFXEnabled, springBoardPendingOnly);
             BOOL runCircleIcons = settings_enabled_tweak_should_run(d, kSettingsCircleIconsEnabled, springBoardPendingOnly);
-            BOOL runQuickLocation = settings_enabled_tweak_should_run(d, kSettingsQuickLocationEnabled, springBoardPendingOnly);
+            BOOL runCCToggles = settings_enabled_tweak_should_run(d, kSettingsCCTogglesEnabled, springBoardPendingOnly);
+            BOOL runClearBackgrounds = settings_enabled_tweak_should_run(d, kSettingsClearBackgroundsEnabled, springBoardPendingOnly);
+            BOOL runForce120 = settings_enabled_tweak_should_run(d, kSettingsForce120Enabled, springBoardPendingOnly);
             // Its switches outlive a respring, the iPad Dock doesn't.
             BOOL restoreDockRecents = !floatingDockEnabled && dockrecents_has_state();
             BOOL runIconLayout = settings_enabled_tweak_should_run(d, kSettingsIconLayoutBackupEnabled, springBoardPendingOnly);
             SettingsIconLayoutMode iconLayoutMode = runIconLayout ? settings_icon_layout_mode(d) : SettingsIconLayoutUnanswered;
-            BOOL restoreIconLayout = iconLayoutMode == SettingsIconLayoutRestore || iconLayoutMode == SettingsIconLayoutUndo;
+            BOOL restoreIconLayout = settings_icon_layout_restores(iconLayoutMode);
             // The restored pages need the grid, also in a run for this tweak alone.
             if (restoreIconLayout && [d boolForKey:kSettingsSBCEnabled]) runSBC = YES;
             BOOL runThemer = settings_enabled_tweak_should_run(d, kSettingsThemerEnabled, springBoardPendingOnly);
@@ -11308,7 +11484,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runFoldFX || runCircleIcons || runQuickLocation || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runFoldFX || runCircleIcons || runCCToggles || runClearBackgrounds || runForce120 || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
             if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
                 runPowercuff = NO;   // a full run; it's still in effect
@@ -11356,7 +11532,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCylinder) total++;
             if (runFoldFX) total++;
             if (runCircleIcons) total++;
-            if (runQuickLocation) total++;
+            if (runCCToggles) total++;
+            if (runClearBackgrounds) total++;
+            if (runForce120) total++;
             if (runIconLayout) total++;
             if (restoreIconLayout) total++;
             if (runStageStrip) total++;
@@ -11386,7 +11564,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCylinder) [enabledTweaks addObject:@"cylinder"];
             if (runFoldFX) [enabledTweaks addObject:@"plsdontcrack"];
             if (runCircleIcons) [enabledTweaks addObject:@"circle icons"];
-            if (runQuickLocation) [enabledTweaks addObject:@"quick-location"];
+            if (runCCToggles) [enabledTweaks addObject:@"cc-toggles"];
+            if (runClearBackgrounds) [enabledTweaks addObject:@"clear-backgrounds"];
+            if (runForce120) [enabledTweaks addObject:@"120hz"];
             if (runIconLayout) [enabledTweaks addObject:restoreIconLayout ? @"icon-layout-restore" : @"icon-layout-backup"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
@@ -12584,11 +12764,33 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         runCompletionMessage = sessionLost;
                         return;
                     }
-                    if (runQuickLocation) {
-                        settings_progress(&step, total, "Setting up the location toggle");
-                        bool ok = settings_apply_quicklocation(d);
-                        printf("[SETTINGS] Quick Location Toggle result=%d\n", ok);
-                        if (!ok) [runWarnings addObject:@"Quick Location Toggle"];
+                    if (runCCToggles) {
+                        settings_progress(&step, total, "Setting up the Control Center buttons");
+                        bool ok = settings_apply_cctoggles(d);
+                        printf("[SETTINGS] CC Toggles result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"CC Toggles"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runClearBackgrounds) {
+                        settings_progress(&step, total, "Clearing folder backgrounds");
+                        bool ok = settings_apply_clearbg(d);
+                        printf("[SETTINGS] Clear Backgrounds result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Clear Backgrounds"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runForce120) {
+                        settings_progress(&step, total, "Setting up 120 Hz");
+                        bool ok = settings_apply_force120(d);
+                        printf("[SETTINGS] Force 120 Hz result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Force 120 Hz"];
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -16967,6 +17169,94 @@ static NSString * const kGlassChoicePrefix = @"GlassChoice.";
     }
 }
 
+#pragma mark Icon layout as a file
+
+// Opens SpringBoard's folder, with a run if it takes one, then does `work` off
+// the main thread. `done` gets what it returned, or nil with the reason.
+- (void)iconLayoutFile:(id (^)(NSString **problem))work mayRun:(BOOL)mayRun done:(void (^)(id result))done
+{
+    settings_show_activity_progress(@"Icon Layout Backup", nil, 60.0);
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL ready = cy_icon_layout_file_ready();
+        NSString *problem = ready ? nil : @"SpringBoard's folder could not be opened.";
+        id result = ready ? work(&problem) : nil;
+        BOOL offerRun = !ready && mayRun && !terminus_sbx_is_escaped();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            settings_remove_followup_progress();
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            if (offerRun) {
+                settings_ensure_explicit_krw_async(strongSelf, @"Icon Layout Backup", ^(BOOL access) {
+                    if (access) [weakSelf iconLayoutFile:work mayRun:NO done:done];
+                });
+                return;
+            }
+            if (result) done(result);
+            else settings_simple_alert(strongSelf, @"Icon Layout Backup", problem);
+        });
+    });
+}
+
+- (void)exportIconLayout
+{
+    __weak typeof(self) weakSelf = self;
+    [self iconLayoutFile:^id(NSString **problem) {
+        NSData *data = cy_icon_layout_file_read(problem);
+        if (!data) return nil;
+        NSURL *copy = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"Cyanide Icon Layout.plist"]];
+        if ([data writeToURL:copy options:NSDataWritingAtomic error:NULL]) return copy;
+        *problem = @"The file could not be written.";
+        return nil;
+    } mayRun:YES done:^(NSURL *copy) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        UIDocumentPickerViewController *picker =
+            [[UIDocumentPickerViewController alloc] initForExportingURLs:@[ copy ] asCopy:YES];
+        settings_set_picker_mode(picker, @"iconlayout-export");
+        picker.delegate = strongSelf;
+        settings_present_controller(picker, strongSelf);
+    }];
+}
+
+- (void)pickIconLayout
+{
+    UIDocumentPickerViewController *picker =
+        [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypePropertyList ] asCopy:YES];
+    settings_set_picker_mode(picker, @"iconlayout-import");
+    picker.delegate = self;
+    settings_present_controller(picker, self);
+}
+
+- (void)importIconLayout:(NSURL *)url
+{
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    if (scoped) [url stopAccessingSecurityScopedResource];
+    NSString *wrong = cy_icon_layout_data_problem(data);
+    if (wrong) {
+        settings_simple_alert(self, @"Icon Layout Backup", wrong);
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    [self iconLayoutFile:^id(NSString **problem) {
+        return cy_icon_layout_file_import(data, problem) ? @YES : nil;
+    } mayRun:YES done:^(id result) {
+        (void)result;
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        [d setBool:YES forKey:kSettingsIconLayoutImported];
+        [d setBool:YES forKey:kSettingsIconLayoutBackupEnabled];
+        // Back in the queue: the run is where it is restored.
+        settings_mark_tweak_applied(kSettingsIconLayoutBackupEnabled, NO);
+        settings_notify_package_queue_changed_async();
+        log_user("[ICONS] Icon layout imported.\n");
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (strongSelf) settings_simple_alert(strongSelf, @"Layout Imported", settings_other_springboard_oneshot_applied()
+            ? @"Your icons haven't moved yet. Respring, then run Cyanide from the queue and choose Restore Imported Layout."
+            : @"Your icons haven't moved yet. Run Cyanide from the queue and choose Restore Imported Layout.");
+    }];
+}
+
 - (void)runLockScreenDurationApply:(BOOL)remove
 {
     __weak typeof(self) weakSelf = self;
@@ -17887,6 +18177,23 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     ];
 }
 
+- (NSArray<NSDictionary *> *)landscapeLockRows
+{
+    return @[
+        @{ @"kind": @"button", @"title": @"Lock with Top on the Left",  @"action": @"landscape-left" },
+        @{ @"kind": @"button", @"title": @"Lock with Top on the Right", @"action": @"landscape-right" },
+        @{ @"kind": @"button", @"title": @"Turn Off Rotation Lock",     @"action": @"landscape-off" },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)iconLayoutBackupRows
+{
+    return @[
+        @{ @"kind": @"button", @"title": @"Export Saved Layout", @"action": @"iconlayout-export" },
+        @{ @"kind": @"button", @"title": @"Import Layout",       @"action": @"iconlayout-import" },
+    ];
+}
+
 - (NSArray<NSDictionary *> *)parallaxRows
 {
     return @[
@@ -18034,6 +18341,15 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     ];
 }
 
+- (NSArray<NSDictionary *> *)dockBackgroundRows
+{
+    const BOOL on = [NSUserDefaults.standardUserDefaults boolForKey:kSettingsDSDockColorOn];
+    return @[
+        @{ @"kind": @"toggle", @"key": kSettingsDSDockColorOn, @"title": @"Show a color instead" },
+        @{ @"kind": @"color", @"key": kSettingsDSDockColor, @"title": @"Color", @"disabled": @(!on) },
+    ];
+}
+
 - (NSArray<NSDictionary *> *)pageDotsRows
 {
     return @[ @{ @"kind": @"toggle", @"key": kSettingsDSPageDotsSlider, @"title": @"Always show the empty slider" } ];
@@ -18056,7 +18372,7 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     // home_layout.m stops earlier where the screen has less room.
     NSNumber *side = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @-150 : @-40;
     NSString *outward = @"Below 0 moves the icons toward the edge. They stop before they would leave the screen.";
-    return @[
+    NSArray<NSDictionary *> *rows = @[
         @{ @"kind": @"number", @"key": kSettingsLayoutHomeExtraLeft,
            @"title": @"Home extra left",   @"min": side,  @"max": @300, @"step": @1, @"unit": @"pt", @"default": @0,
            @"subtitle": outward },
@@ -18078,6 +18394,17 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
         @{ @"kind": @"number", @"key": kSettingsLayoutDockScalePct,
            @"title": @"Dock icon scale",   @"min": @25, @"max": @250, @"step": @1, @"unit": @"%", @"default": @100 },
     ];
+    if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26) return rows;
+    rows = [rows arrayByAddingObject:@{ @"kind": @"toggle", @"key": kSettingsLayoutBadgesFollow,
+                                        @"title": @"Badges match icon scale",
+                                        @"subtitle": @"Turn this off to set the size of the badges yourself." }];
+    if ([NSUserDefaults.standardUserDefaults boolForKey:kSettingsLayoutBadgesFollow]) return rows;
+    return [rows arrayByAddingObjectsFromArray:@[
+        @{ @"kind": @"number", @"key": kSettingsLayoutHomeBadgePct,
+           @"title": @"Home badge scale",  @"min": @25, @"max": @250, @"step": @1, @"unit": @"%", @"default": @100 },
+        @{ @"kind": @"number", @"key": kSettingsLayoutDockBadgePct,
+           @"title": @"Dock badge scale",  @"min": @25, @"max": @250, @"step": @1, @"unit": @"%", @"default": @100 },
+    ]];
 }
 
 - (NSArray<NSDictionary *> *)statbarRows
@@ -18578,6 +18905,22 @@ static const NSInteger kPasscodePreviewRow = 1;
     ];
 }
 
+- (NSArray<NSDictionary *> *)clearBackgroundsRows
+{
+    return @[
+        @{ @"kind": @"toggle", @"key": kSettingsClearBackgroundsFolders, @"title": @"Folders" },
+        @{ @"kind": @"toggle", @"key": kSettingsClearBackgroundsOpenFolders, @"title": @"Open folders" },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)force120Rows
+{
+    return @[
+        @{ @"kind": @"toggle", @"key": kSettingsForce120Apps, @"title": @"Apps" },
+        @{ @"kind": @"toggle", @"key": kSettingsForce120Home, @"title": @"Home Screen" },
+    ];
+}
+
 - (NSArray<NSDictionary *> *)floatingDockRows
 {
     return @[
@@ -18707,6 +19050,10 @@ static const NSInteger kPasscodePreviewRow = 1;
                                                                     (long)[d integerForKey:kSettingsLayoutDockExtraRight]]}];
         [out addObject:@{@"title": @"Home scale %",     @"value": [@([d integerForKey:kSettingsLayoutHomeScalePct]) stringValue]}];
         [out addObject:@{@"title": @"Dock scale %",     @"value": [@([d integerForKey:kSettingsLayoutDockScalePct]) stringValue]}];
+        if (![d boolForKey:kSettingsLayoutBadgesFollow])
+            [out addObject:@{@"title": @"Badges home/dock %", @"value": [NSString stringWithFormat:@"%ld/%ld",
+                                                                          (long)[d integerForKey:kSettingsLayoutHomeBadgePct],
+                                                                          (long)[d integerForKey:kSettingsLayoutDockBadgePct]]}];
     } else if (section == SectionStatBar) {
         [out addObject:@{@"title": @"Celsius",             @"value": [d boolForKey:kSettingsStatBarCelsius]    ? @"On" : @"Off"}];
         [out addObject:@{@"title": @"Show CPU %",          @"value": [d boolForKey:kSettingsStatBarShowCPU]    ? @"On" : @"Off"}];
@@ -18739,6 +19086,8 @@ static const NSInteger kPasscodePreviewRow = 1;
     } else if (section == SectionPowercuff) {
         NSString *lvl = [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal";
         [out addObject:@{@"title": @"Level", @"value": lvl}];
+    } else if (section == SectionDockBackground) {
+        [out addObject:@{@"title": @"Color", @"value": [d boolForKey:kSettingsDSDockColorOn] ? @"On" : @"Off"}];
     } else if (section == SectionPageDots) {
         [out addObject:@{@"title": @"Empty slider", @"value": [d boolForKey:kSettingsDSPageDotsSlider] ? @"On" : @"Off"}];
     } else if (section == SectionDragCoefficient) {
@@ -18777,6 +19126,12 @@ static const NSInteger kPasscodePreviewRow = 1;
         [out addObject:@{@"title": @"Dock", @"value": [d boolForKey:kSettingsCircleIconsDock] ? @"On" : @"Off"}];
         [out addObject:@{@"title": @"Open folders", @"value": [d boolForKey:kSettingsCircleIconsFolders] ? @"On" : @"Off"}];
         [out addObject:@{@"title": @"App Library", @"value": [d boolForKey:kSettingsCircleIconsLibrary] ? @"On" : @"Off"}];
+    } else if (section == SectionClearBackgrounds) {
+        [out addObject:@{@"title": @"Folders", @"value": [d boolForKey:kSettingsClearBackgroundsFolders] ? @"On" : @"Off"}];
+        [out addObject:@{@"title": @"Open folders", @"value": [d boolForKey:kSettingsClearBackgroundsOpenFolders] ? @"On" : @"Off"}];
+    } else if (section == SectionForce120) {
+        [out addObject:@{@"title": @"Apps", @"value": [d boolForKey:kSettingsForce120Apps] ? @"On" : @"Off"}];
+        [out addObject:@{@"title": @"Home Screen", @"value": [d boolForKey:kSettingsForce120Home] ? @"On" : @"Off"}];
     } else if (section == SectionFloatingDock) {
         BOOL shown = [d boolForKey:kSettingsDockRecentsShowRecents];
         [out addObject:@{@"title": @"Recent apps", @"value": shown ? [NSString stringWithFormat:@"%ld", (long)[d integerForKey:kSettingsDockRecentsCount]] : @"Off"}];
@@ -18801,6 +19156,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionSpringBoardTweaks: return self.springBoardTweakRows;
         case SectionDragCoefficient: return self.dragCoefficientRows;
         case SectionPageDots: return self.pageDotsRows;
+        case SectionDockBackground: return self.dockBackgroundRows;
         case SectionLayoutExtras: return self.layoutExtrasRows;
         case SectionLockScreenDuration: return self.lockScreenDurationRows;
         case SectionOTA:       return self.otaRows;
@@ -18822,6 +19178,8 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionAutomationBanners: return self.automationBannersRows;
         case SectionCallRecordingSound: return self.callRecordingSoundRows;
         case SectionHideHomeBar: return self.hideHomeBarRows;
+        case SectionLandscapeLock: return self.landscapeLockRows;
+        case SectionIconLayoutBackup: return self.iconLayoutBackupRows;
         case SectionParallax: return self.parallaxRows;
         case SectionAirDrop: return self.airDropRows;
         case SectionLiquidGlass: return self.liquidGlassRows;
@@ -18830,6 +19188,8 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionCylinder: return self.cylinderRows;
         case SectionCircleIcons: return self.circleIconsRows;
         case SectionFloatingDock: return self.floatingDockRows;
+        case SectionClearBackgrounds: return self.clearBackgroundsRows;
+        case SectionForce120: return self.force120Rows;
         case SectionFoldFX: return self.foldFXRows;
         case SectionLiveWP: return self.liveWPRows;
         case SectionQuickLoader: return self.quickLoaderRows;
@@ -18864,6 +19224,8 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"Cylinder",           @"icon": @"cube.transparent",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionCylinder) },
         @{ @"title": @"PlsDontCrack",       @"icon": @"book",                                @"color": [UIColor systemPinkColor],   @"section": @(SectionFoldFX) },
         @{ @"title": @"Circle Icons",       @"icon": @"circle.grid.3x3.fill",                @"color": [UIColor systemTealColor],   @"section": @(SectionCircleIcons) },
+        @{ @"title": @"Clear Backgrounds",  @"icon": @"folder",                              @"color": [UIColor systemBlueColor],   @"section": @(SectionClearBackgrounds) },
+        @{ @"title": @"Force 120 Hz",       @"icon": @"speedometer",                         @"color": [UIColor systemOrangeColor], @"section": @(SectionForce120) },
         @{ @"title": @"Location Simulator", @"icon": @"location.fill",                       @"color": [UIColor systemGreenColor],  @"section": @(SectionLocationSim) },
         @{ @"title": @"SnowBoard Lite",     @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowBoardLite) },
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
@@ -18871,6 +19233,8 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"RepoTweaks",         @"icon": @"tray.and.arrow.down.fill",            @"color": [UIColor systemBlueColor],   @"section": @(SectionRepoTweaks) },
         @{ @"title": @"Powercuff",          @"icon": @"bolt.slash.fill",                     @"color": [UIColor systemOrangeColor], @"section": @(SectionPowercuff) },
         @{ @"title": @"Drag Coefficient",   @"icon": @"dial.medium.fill",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionDragCoefficient) },
+        @{ @"title": @"Hide Dock Background", @"icon": @"dock.rectangle",                    @"color": [UIColor systemTealColor],   @"section": @(SectionDockBackground) },
+        @{ @"title": @"Icon Layout Backup", @"icon": @"square.grid.3x3.square",              @"color": [UIColor systemBlueColor],   @"section": @(SectionIconLayoutBackup) },
         @{ @"title": @"Hide Page Dots",     @"icon": @"ellipsis",                            @"color": [UIColor systemGrayColor],   @"section": @(SectionPageDots) },
         @{ @"title": @"Home Layout Extras", @"icon": @"square.dashed.inset.filled",          @"color": [UIColor systemPurpleColor], @"section": @(SectionLayoutExtras) },
     ];
@@ -18886,6 +19250,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"Watch Pairing",     @"icon": @"applewatch.radiowaves.left.and.right", @"color": [UIColor systemPurpleColor], @"section": @(SectionNanoRegistry) },
         @{ @"title": @"Call Recording Sound", @"icon": @"speaker.slash.fill",               @"color": [UIColor systemRedColor],    @"section": @(SectionCallRecordingSound) },
         @{ @"title": @"Hide Home Bar",      @"icon": @"line.3.horizontal",                   @"color": [UIColor systemGrayColor],   @"section": @(SectionHideHomeBar) },
+        @{ @"title": @"Landscape Lock",     @"icon": @"lock.rotation",                       @"color": [UIColor systemRedColor],    @"section": @(SectionLandscapeLock) },
     ];
     if (!file_access_applies()) return rows;   // settings that only iOS 27 is known to read
     return [rows arrayByAddingObjectsFromArray:@[
@@ -18988,7 +19353,6 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         @{ @"title": @"3-App Limit",      @"icon": @"square.stack.3d.up.fill", @"color": [UIColor systemTealColor], @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolAppLimit) },
         @{ @"title": @"Wallet Card Art",  @"icon": @"creditcard.fill",       @"color": [UIColor systemGreenColor],  @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolCards) },
         @{ @"title": @"App Decrypt",      @"icon": @"lock.open.display",     @"color": [UIColor systemBlueColor],   @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolDecrypt) },
-        @{ @"title": @"SpringBoard Tools", @"icon": @"dock.rectangle",       @"color": [UIColor systemTealColor],   @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolSpringBoard) },
         @{ @"title": @"Font Overwrite",   @"icon": @"textformat",            @"color": [UIColor systemPurpleColor], @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolFonts) },
         @{ @"title": @"MobileGestalt",    @"icon": @"cpu.fill",              @"color": [UIColor systemRedColor],    @"section": @(-1), @"custom": @"lara", @"lara": @(-1), @"mg": @YES },
         @{ @"title": @"Tendies Wallpapers", @"icon": @"photo.on.rectangle.angled", @"color": [UIColor systemCyanColor], @"section": @(-1), @"custom": @"lara", @"lara": @(-1), @"tendies": @YES },
@@ -19179,6 +19543,9 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     if (s == SectionSpringBoardTweaks) {
         return CyanideLocalized(@"SpringBoard Tweaks (originally from the DarkSword-Tweaks set). These are SpringBoard memory patches: one you turn off stays active until the next respring.");
     }
+    if (s == SectionDockBackground) {
+        return CyanideLocalized(@"Without a color the icons sit directly on the wallpaper. With one, the Dock keeps its shape. Use the color's opacity to let the wallpaper show through.");
+    }
     if (s == SectionPageDots) {
         return CyanideLocalized(@"Shows where you can swipe to move quickly through your pages, like the empty slider you see while editing the Home Screen. With the Search button turned on in iOS Settings, it is there anyway.");
     }
@@ -19208,6 +19575,13 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return [CyanideLocalized(@"At the highest value icons are circles. Lower values keep more of their usual shape; icons can't be squarer than usual. Run Cyanide after changing it.")
                 stringByAppendingFormat:@"\n\n%@", CyanideLocalized(@"Choose where icons are round. The small icons on closed folders and in App Library groups keep their usual shape.")];
     }
+    if (s == SectionClearBackgrounds) {
+        return @"Folders: the closed ones, on the home screen and in the Dock. Open folders: the panel behind the apps; the blurred home screen around it stays.";
+    }
+    if (s == SectionForce120) {
+        return [CyanideLocalized(@"Apps get it when they open: close the ones that are open once. Home Screen also covers the Lock Screen, Control Center and the App Switcher, and can make opening and closing apps less smooth.")
+                stringByAppendingFormat:@"\n\n%@", CyanideLocalized(@"Uses more battery while something moves. Games and videos are also asked for 120 Hz; if one runs too fast or stutters, turn this off and open it again.")];
+    }
     if (s == SectionFloatingDock) {
         return [CyanideLocalized(@"More recent apps make the Dock's icons smaller when it is full. New places fill as you open apps.")
                 stringByAppendingFormat:@"\n\n%@", CyanideLocalized(@"A larger distance moves the Dock up, away from the bottom edge and its round corners.")];
@@ -19226,11 +19600,12 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     if (s == SectionCarPlay) {
         return CyanideLocalized(@"Lifts CarPlay's \"enable Siri\" lock-out while Siri stays off. "
-               @"CarPlay restarts with every connection, so this is a one-time action per connection: "
-               @"tap it while the car is connected and shows \"CarPlay Not Available\". "
+               @"Tap it while the car is connected and shows \"CarPlay Not Available\". "
+               @"CarPlay is then kept running after you disconnect, so the next connections should work too, until the device restarts. "
+               @"If the message comes back, tap it again. "
                @"The CarPlay button in Control Center, the Shortcuts action (e.g. a \"When CarPlay "
-               @"connects\" automation) and cyanide://carplay do the same. Nothing is installed or kept "
-               @"applied. Needs kernel access from an earlier Run.");
+               @"connects\" automation) and cyanide://carplay do the same. Nothing is installed. "
+               @"Needs kernel access from an earlier Run.");
     }
     if (s == SectionSupervision) {
         return CyanideLocalized(@"Marks the device as supervised, with \"" @SUPERVISION_ORGANIZATION_NAME @"\" as the organization, so "
@@ -19275,6 +19650,16 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         return CyanideLocalized(@"Choose what to remove, then tap Apply. Highlights are the bright edges around the glass. It needs a respring to show, "
                @"and stays after respring and reboot until you restore it. Apps keep their glass.\n\n"
                @"Credits: Facet by huamidev, Nugget by leminlimez.");
+    }
+    if (s == SectionLandscapeLock) {
+        return CyanideLocalized(@"Keeps apps in landscape, however you hold the device. Control Center can only lock an iPhone in portrait. "
+               @"Apps without a landscape layout, and the Home Screen on most iPhones, stay upright.\n\n"
+               @"It works at once and stays after a respring or restart. Turn it off here or with the rotation lock in Control Center.");
+    }
+    if (s == SectionIconLayoutBackup) {
+        return CyanideLocalized(@"Export the saved layout to keep a copy, or to use it on another device. After an import, the next run asks whether to restore that layout. "
+               @"The layout from before is kept, so you can go back.\n\n"
+               @"The file lists your apps, folders and widgets. Keep that in mind when you share it.");
     }
     if (s == SectionHideHomeBar) {
         return CyanideLocalized(@"Hides the bar at the bottom of the screen, in apps and on the Lock Screen. "
@@ -20773,6 +21158,11 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
     // handed to Files and there is nothing to import.
     if ([mode isEqualToString:@"passcode-export"]) {
         log_user("[PASSCODE] Backup archive export finished.\n");
+        return;
+    }
+    if ([mode isEqualToString:@"iconlayout-export"]) return;
+    if ([mode isEqualToString:@"iconlayout-import"]) {
+        if (urls.firstObject) [self importIconLayout:urls.firstObject];
         return;
     }
 
@@ -22458,6 +22848,20 @@ void cyanide_present_contact(UIViewController *host)
         cell.textLabel.textAlignment = NSTextAlignmentNatural;
         cell.textLabel.textColor = rowEnabled ? UIColor.labelColor : UIColor.tertiaryLabelColor;
     }
+    if ([kind isEqualToString:@"color"]) {
+        double rgba[4];
+        settings_color_components(d, row[@"key"], rgba);
+        UIColorWell *well = [[UIColorWell alloc] init];
+        well.supportsAlpha = YES;
+        well.title = CyanideLocalized(row[@"title"]);
+        well.selectedColor = [UIColor colorWithRed:rgba[0] green:rgba[1] blue:rgba[2] alpha:rgba[3]];
+        well.enabled = rowEnabled;
+        well.tag = (indexPath.section << 16) | indexPath.row;
+        [well addTarget:self action:@selector(colorChanged:) forControlEvents:UIControlEventValueChanged];
+        [well sizeToFit];
+        cell.accessoryView = well;
+        return cell;
+    }
     UISwitch *sw = [[UISwitch alloc] init];
     sw.on = rowEnabled && [d boolForKey:row[@"key"]];
     sw.enabled = rowEnabled;
@@ -22645,6 +23049,8 @@ void cyanide_present_contact(UIViewController *host)
         [self.tableView reloadData];
     }
     if ([key isEqualToString:kSettingsRunAutoRetry] ||
+        [key isEqualToString:kSettingsDSDockColorOn] ||
+        [key isEqualToString:kSettingsLayoutBadgesFollow] ||
         [key isEqualToString:kSettingsSBCLandscapeEnabled]) {
         // Grey out / re-enable the dependent steppers immediately.
         [self.tableView reloadData];
@@ -22652,6 +23058,28 @@ void cyanide_present_contact(UIViewController *host)
 
     settings_schedule_live_apply_for_key(key);
     [self presentApplyLogIfRunning];
+}
+
+// The picker sends one change after another while a finger moves.
+- (void)colorChanged:(UIColorWell *)sender
+{
+    NSString *key = [self rowForTag:sender.tag][@"key"];
+    CGFloat rgba[4] = {0, 0, 0, 1};
+    if (!key || ![sender.selectedColor getRed:&rgba[0] green:&rgba[1] blue:&rgba[2] alpha:&rgba[3]]) return;
+    NSMutableArray<NSNumber *> *value = [NSMutableArray array];
+    // Colors outside sRGB come back below 0 or above 1.
+    for (int i = 0; i < 4; i++) [value addObject:@(MIN(MAX(rgba[i], 0), 1))];
+    [NSUserDefaults.standardUserDefaults setObject:value forKey:key];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(colorSettled:) object:key];
+    [self performSelector:@selector(colorSettled:) withObject:key afterDelay:0.5];
+}
+
+- (void)colorSettled:(NSString *)key
+{
+    printf("[SETTINGS] color %s changed\n", key.UTF8String);
+    settings_note_package_configuration_changed(key);
+    settings_notify_package_queue_changed_async();
+    settings_schedule_live_apply_for_key(key);
 }
 
 - (void)sliderChanged:(UISlider *)sender
@@ -23884,6 +24312,26 @@ void cyanide_present_contact(UIViewController *host)
 
     if (indexPath.section == SectionCallRecordingSound) {
         [self confirmCallRecordingSoundSilence:indexPath.row == 0];
+        return;
+    }
+
+    if (indexPath.section == SectionIconLayoutBackup) {
+        if (indexPath.row == 0) [self exportIconLayout];
+        else [self pickIconLayout];
+        return;
+    }
+
+    if (indexPath.section == SectionLandscapeLock) {
+        LandscapeLock lock = indexPath.row == 0 ? LandscapeLockTopLeft :
+                             indexPath.row == 1 ? LandscapeLockTopRight : LandscapeLockOff;
+        __weak typeof(self) weakSelf = self;
+        settings_ensure_explicit_krw_async(self, @"Landscape Lock", ^(BOOL ready) {
+            if (!ready) return;
+            [weakSelf runOneShotTweakNamed:@"Landscape Lock"
+                        promptsForRespring:NO
+                               successText:lock ? @"Rotation is locked in landscape." : @"The rotation lock is off."
+                                      work:^BOOL{ return settings_apply_landscape_lock(lock); }];
+        });
         return;
     }
 

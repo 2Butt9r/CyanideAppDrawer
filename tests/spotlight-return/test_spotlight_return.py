@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Don't Return to Spotlight sets SpringBoard's own time limit below zero on every home screen, and the undo journal knows it."""
+"""Spotlight Dismiss sets SpringBoard's own time limit below zero on every home screen, and the undo journal knows it."""
 import pathlib, re, subprocess, tempfile
 CY = pathlib.Path(__file__).resolve().parents[2] / "Cyanide"
 S, M, H, P = ((CY / f).read_text() for f in ("SettingsViewController.m", "tweaks/springboard_tweaks.m", "tweaks/springboard_tweaks.h", "installer/PackageCatalog.m"))
-assert S.count("kSettingsDSNoSpotlightReturn") == S.count("kSettingsDSHideDockBackground")      # the same lists as a tweak that works
-assert len(re.findall(r"\bnoSpotlightReturn\b", S)) == len(re.findall(r"\bhideDockBackground\b", S))
+assert S.count("kSettingsDSNoSpotlightReturn") == S.count("kSettingsDSHideNewAppDots")      # the same lists as a tweak that works
+assert len(re.findall(r"\bnoSpotlightReturn\b", S)) == len(re.findall(r"\bhideNewAppDots\b", S))
 assert "kSettingsDSNoSpotlightReturn:       @(DSTweakSpotlightReturn)" in S and "result.noSpotlightReturn = springboard_tweak_no_spotlight_return_in_session();" in S
 assert P.count("enabledKey:kSettingsDSNoSpotlightReturn") == 1 and "spotlight.settingsSection" not in P  # nothing to configure
 ids = [x.strip() for x in re.search(r"typedef enum \{([^}]*)DSTweakCount", H).group(1).split(",")]

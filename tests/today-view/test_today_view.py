@@ -3,8 +3,8 @@
 import pathlib, re, subprocess, tempfile
 CY = pathlib.Path(__file__).resolve().parents[2] / "Cyanide"
 S, M, H, P = ((CY / f).read_text() for f in ("SettingsViewController.m", "tweaks/springboard_tweaks.m", "tweaks/springboard_tweaks.h", "installer/PackageCatalog.m"))
-assert S.count("kSettingsDSDisableTodayView") == S.count("kSettingsDSHideDockBackground")
-assert len(re.findall(r"\bdisableTodayView\b", S)) == len(re.findall(r"\bhideDockBackground\b", S))
+assert S.count("kSettingsDSDisableTodayView") == S.count("kSettingsDSHideNewAppDots")
+assert len(re.findall(r"\bdisableTodayView\b", S)) == len(re.findall(r"\bhideNewAppDots\b", S))
 assert P.count("enabledKey:kSettingsDSDisableTodayView") == 1
 ids = [x.strip() for x in re.search(r"typedef enum \{([^}]*)DSTweakCount", H).group(1).split(",")]
 names = re.findall(r'@"(\w+)"', re.search(r"kDSTweakNames\[DSTweakCount\] = \{(.*?)\};", M, re.S).group(1))
