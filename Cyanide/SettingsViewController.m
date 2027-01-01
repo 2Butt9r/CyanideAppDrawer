@@ -69,6 +69,7 @@
 #import "tweaks/cylinder.h"
 #import "tweaks/foldfx.h"
 #import "tweaks/circleicons.h"
+#import "tweaks/location_listener.h"
 #import "tweaks/dock_recents.h"
 #import "tweaks/icon_layout_backup.h"
 #import "CarrierAliasViewController.h"
@@ -658,6 +659,7 @@ NSString * const kSettingsFoldFXEnabled = @"FoldFXEnabled";
 NSString * const kSettingsFoldFXEffect = @"FoldFXEffect";
 NSString * const kSettingsFoldFXKeepSystem = @"FoldFXKeepSystem";
 NSString * const kSettingsCircleIconsEnabled = @"CircleIconsEnabled";
+NSString * const kSettingsQuickLocationEnabled = @"QuickLocationEnabled";
 NSString * const kSettingsIconLayoutBackupEnabled = @"IconLayoutBackupEnabled";
 // What the files in SpringBoard's folder are known to hold (see icon_layout_backup.m).
 static NSString * const kSettingsIconLayoutSaved = @"IconLayoutBackupSaved";
@@ -1222,6 +1224,19 @@ static bool settings_stop_circleicons_registered(BOOL springboardWillDie)
     return springboardWillDie ? false : circleicons_stop_in_session();
 }
 
+// Swift (ControlReloader.swift): asks Control Center to refresh Cyanide's
+// Location Services control after a change.
+@interface CYControlReloader : NSObject
++ (void)reloadLocationControl;
+@end
+
+static bool settings_stop_quicklocation_registered(BOOL springboardWillDie)
+{
+    bool ok = springboardWillDie ? false : locationlistener_stop_in_session();
+    [CYControlReloader reloadLocationControl];
+    return ok;
+}
+
 static bool settings_stop_iconlayout_registered(BOOL springboardWillDie)
 {
     return springboardWillDie ? false : iconlayout_stop_in_session();
@@ -1370,6 +1385,8 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsCylinderEnabled, "Cylinder", NULL, settings_stop_cylinder_registered, cylinder_forget_remote_state, NULL, NO, NO },
         { kSettingsFoldFXEnabled, "PlsDontCrack", NULL, settings_stop_foldfx_registered, foldfx_forget_remote_state, NULL, NO, NO },
         { kSettingsCircleIconsEnabled, "Circle Icons", NULL, settings_stop_circleicons_registered, NULL, NULL, NO, NO },
+        // BOTH NO: an observer that lives in SpringBoard on its own.
+        { kSettingsQuickLocationEnabled, "Quick Location Toggle", NULL, settings_stop_quicklocation_registered, NULL, NULL, NO, NO },
         // BOTH NO: an observer that lives in SpringBoard on its own.
         { kSettingsIconLayoutBackupEnabled, "Icon Layout Backup", NULL, settings_stop_iconlayout_registered, NULL, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
@@ -1707,6 +1724,7 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsFoldFXEnabled,
             kSettingsCircleIconsEnabled,
             kSettingsIconLayoutBackupEnabled,
+            kSettingsQuickLocationEnabled,
             kSettingsSnowBoardLiteEnabled,
             kSettingsDSDisableAppLibrary,
             kSettingsDSDisableTodayView,
@@ -7461,12 +7479,6 @@ static void settings_apply_axonlite_once_async(const char *reason)
     });
 }
 
-// Swift (ControlReloader.swift): asks Control Center to refresh Cyanide's
-// Location Services control after a change.
-@interface CYControlReloader : NSObject
-+ (void)reloadLocationControl;
-@end
-
 // --- Location shortcut: measured switcher-card removal delay ---------------
 //
 // SpringBoard removes Cyanide's switcher card (ending Cyanide, like a
@@ -9628,6 +9640,15 @@ static bool settings_apply_circleicons(NSUserDefaults *d)
     return ok;
 }
 
+// The Control Center button looks different once SpringBoard listens.
+static bool settings_apply_quicklocation(NSUserDefaults *d)
+{
+    bool ok = locationlistener_apply_in_session();
+    settings_mark_tweak_applied(kSettingsQuickLocationEnabled, ok && [d boolForKey:kSettingsQuickLocationEnabled]);
+    [CYControlReloader reloadLocationControl];
+    return ok;
+}
+
 static BOOL settings_key_is_dockrecents(NSString *key)
 {
     return [key isEqualToString:kSettingsDockRecentsCount] ||
@@ -10352,6 +10373,22 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
+    if ([key isEqualToString:kSettingsQuickLocationEnabled]) {
+        settings_mark_tweak_applied(kSettingsQuickLocationEnabled, NO);
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) return;
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                const BOOL on = [d boolForKey:kSettingsQuickLocationEnabled];
+                bool ok = on ? settings_apply_quicklocation(d) : settings_stop_quicklocation_registered(NO);
+                printf("[SETTINGS] live Quick Location Toggle %s result=%d\n", on ? "apply" : "stop", ok);
+            }
+            settings_notify_package_queue_changed_async();
+        });
+        return;
+    }
+
     if (settings_key_is_dockrecents(key) || [key isEqualToString:kSettingsFloatingDockDistance]) {
         if (settings_key_is_dockrecents(key)) [d setBool:YES forKey:kSettingsDockRecentsTouched];
         if (![d boolForKey:kSettingsFloatingDockEnabled]) return;
@@ -10954,6 +10991,7 @@ void settings_register_defaults(void)
         kSettingsCarrierAliasRules: @[],
         kSettingsCylinderEnabled: @NO,
         kSettingsCircleIconsEnabled: @NO,
+        kSettingsQuickLocationEnabled: @NO,
         kSettingsDockRecentsCount: @(DOCK_RECENTS_DEFAULT),
         kSettingsDockRecentsShowRecents: @YES,
         kSettingsDockRecentsShowLibrary: @YES,
@@ -11227,6 +11265,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
             BOOL runFoldFX = settings_enabled_tweak_should_run(d, kSettingsFoldFXEnabled, springBoardPendingOnly);
             BOOL runCircleIcons = settings_enabled_tweak_should_run(d, kSettingsCircleIconsEnabled, springBoardPendingOnly);
+            BOOL runQuickLocation = settings_enabled_tweak_should_run(d, kSettingsQuickLocationEnabled, springBoardPendingOnly);
             // Its switches outlive a respring, the iPad Dock doesn't.
             BOOL restoreDockRecents = !floatingDockEnabled && dockrecents_has_state();
             BOOL runIconLayout = settings_enabled_tweak_should_run(d, kSettingsIconLayoutBackupEnabled, springBoardPendingOnly);
@@ -11269,7 +11308,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runFoldFX || runCircleIcons || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runSpringBoardTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runFoldFX || runCircleIcons || runQuickLocation || restoreDockRecents || runIconLayout || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoSpringBoardTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
             if (oneConnection && needsSpringBoard && runPowercuff && !settings_tweak_needs_apply(kSettingsPowercuffEnabled)) {
                 runPowercuff = NO;   // a full run; it's still in effect
@@ -11317,6 +11356,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCylinder) total++;
             if (runFoldFX) total++;
             if (runCircleIcons) total++;
+            if (runQuickLocation) total++;
             if (runIconLayout) total++;
             if (restoreIconLayout) total++;
             if (runStageStrip) total++;
@@ -11346,6 +11386,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runCylinder) [enabledTweaks addObject:@"cylinder"];
             if (runFoldFX) [enabledTweaks addObject:@"plsdontcrack"];
             if (runCircleIcons) [enabledTweaks addObject:@"circle icons"];
+            if (runQuickLocation) [enabledTweaks addObject:@"quick-location"];
             if (runIconLayout) [enabledTweaks addObject:restoreIconLayout ? @"icon-layout-restore" : @"icon-layout-backup"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
@@ -12537,6 +12578,17 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     } else if ((runSBC || runLayoutExtras || restoreLayoutExtras || pagesMoved) &&
                                !settings_refit_foldfx(d)) {
                         [runWarnings addObject:@"PlsDontCrack"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runQuickLocation) {
+                        settings_progress(&step, total, "Setting up the location toggle");
+                        bool ok = settings_apply_quicklocation(d);
+                        printf("[SETTINGS] Quick Location Toggle result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Quick Location Toggle"];
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {

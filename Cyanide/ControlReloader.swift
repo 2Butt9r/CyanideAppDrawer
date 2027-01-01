@@ -11,12 +11,14 @@ import WidgetKit
 
 @objc(CYControlReloader)
 final class CYControlReloader: NSObject {
-    // Must match LocationServicesControl.kind in the CyanideControls extension.
+    // Must match the two kinds in LocationServicesControl.swift of the CyanideControls extension.
     private static let locationKind = "com.zeroxjf.ios-cyanide1.controls.location"
+    private static let quickLocationKind = "com.zeroxjf.ios-cyanide1.controls.location.quick"
 
     @objc static func reloadLocationControl() {
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadControls(ofKind: locationKind)
+            ControlCenter.shared.reloadControls(ofKind: quickLocationKind)
         }
     }
 }

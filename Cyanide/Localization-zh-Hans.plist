@@ -2031,6 +2031,26 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>选择哪些位置的图标变为圆形。关闭的文件夹上和 App 资源库分组中的小图标保持原本的形状。</string>
 		<key>A larger distance moves the Dock up, away from the bottom edge and its round corners.</key>
 		<string>距离越大，程序坞的位置越高，离屏幕底部边缘及其圆角越远。</string>
+		<key>Quick Location Toggle</key>
+		<string>快速定位开关</string>
+		<key>Location Services in Control Center, without opening Cyanide</key>
+		<string>在控制中心切换定位服务，无需打开 Cyanide</string>
+		<key>Setting up the location toggle</key>
+		<string>正在设置定位开关</string>
+		<key>Adds a Control Center button that turns Location Services on or off right away. Cyanide isn't opened and can be closed: SpringBoard is set up once to do it when the button asks. Nothing runs in between.
+
+Run Cyanide once, then hold an empty spot in Control Center, tap Add a Control and choose Quick Location Toggle under Cyanide. The older Location Services button stays; it opens Cyanide each time.
+
+It turns off location for all apps, like the switch in Settings. Another app that knows the signal could use the switch too, but no app gets access to your location that way.
+
+Applied in memory: after a respring the button does nothing until the next Cyanide run.</key>
+		<string>在控制中心添加一个按钮，可立即打开或关闭定位服务。无需打开 Cyanide，它也可以处于关闭状态：只需设置一次，SpringBoard 便会在按下按钮时完成切换。期间没有任何内容在运行。
+
+先运行一次 Cyanide，然后在控制中心按住空白处，轻点“添加控制”，在 Cyanide 下选择“快速定位开关”。原有的定位服务按钮会保留；它每次都会打开 Cyanide。
+
+它会为所有 App 关闭定位，与“设置”中的开关相同。知道该信号的其他 App 也能使用此开关，但不会因此获得你的位置。
+
+仅在内存中生效：注销后按钮不起作用，直到下次运行 Cyanide。</string>
 		<key>Recent apps</key>
 		<string>最近使用的 App</string>
 		<key>Show recent apps</key>

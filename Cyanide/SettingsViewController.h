@@ -163,6 +163,7 @@ extern NSString * const kSettingsFoldFXEffect;
 // iOS's own fold effect stays and both are seen; otherwise it is switched off.
 extern NSString * const kSettingsFoldFXKeepSystem;
 extern NSString * const kSettingsCircleIconsEnabled;
+extern NSString * const kSettingsQuickLocationEnabled;
 extern NSString * const kSettingsDockRecentsCount;
 extern NSString * const kSettingsDockRecentsShowRecents;
 extern NSString * const kSettingsDockRecentsShowLibrary;

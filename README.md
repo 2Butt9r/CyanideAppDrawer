@@ -101,6 +101,7 @@ these on iOS 27, see [jinsb](https://github.com/34306/jinsb), a separate app.
 | **Cylinder** | All 62 of Cylinder's page effects and nine more, played as you swipe between home screen pages |
 | **PlsDontCrack** | iPhone Duo: icons follow the hinge while the phone is folded or opened, with eight effects that replace iOS's own or combine with it |
 | **Circle Icons** | Round app and folder icons on the home screen and in the Dock, from slightly rounder to a full circle |
+| **Quick Location Toggle** | A Control Center button that turns Location Services on or off at once, without opening Cyanide |
 | **Icon Layout Backup** | Save where your icons are each time you open an app or lock the device, and bring them back after a respring or restart |
 | **Hide New App Dots** | No blue dot next to new or updated apps |
 | **Hide Dock Background** | No glass or blur behind the Dock icons |
@@ -198,7 +199,8 @@ Refresh** to Off, 1, 2, 5 or 10 seconds; it pauses while the viewer or app is
 in the background, and captures never overlap.
 
 **Location Services** can also be switched from a Control Center control
-(iOS 18) or a Shortcuts / Action button action (iOS 17 and later).
+(iOS 18) or a Shortcuts / Action button action (iOS 17 and later). Both open
+Cyanide; the **Quick Location Toggle** control doesn't.
 
 **Respring** and **Reboot** are also Control Center buttons (iOS 18) and
 Shortcuts / Siri / Action button actions (iOS 17 and later), and can be opened

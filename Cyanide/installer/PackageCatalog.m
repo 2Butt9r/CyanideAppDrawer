@@ -444,6 +444,18 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
                                           isNew:YES];
         circleIcons.settingsSection = kSecCircleIcons;
 
+        Package *quickLocation = [[Package alloc] initWithIdentifier:@"com.cyanide.quick-location"
+                                           name:@"Quick Location Toggle"
+                               shortDescription:@"Location Services in Control Center, without opening Cyanide"
+                                longDescription:@"Adds a Control Center button that turns Location Services on or off right away. Cyanide isn't opened and can be closed: SpringBoard is set up once to do it when the button asks. Nothing runs in between.\n\nRun Cyanide once, then hold an empty spot in Control Center, tap Add a Control and choose Quick Location Toggle under Cyanide. The older Location Services button stays; it opens Cyanide each time.\n\nIt turns off location for all apps, like the switch in Settings. Another app that knows the signal could use the switch too, but no app gets access to your location that way.\n\nApplied in memory: after a respring the button does nothing until the next Cyanide run."
+                                        version:@"1.0"
+                                         author:@"kolbicz"
+                                       category:@"SpringBoard"
+                                     symbolName:@"location.fill"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsQuickLocationEnabled
+                                          isNew:YES];
+
         Package *foldFX = [[Package alloc] initWithIdentifier:@"com.cyanide.plsdontcrack"
                                            name:@"PlsDontCrack"
                                shortDescription:@"Icons that move as you fold the iPhone Duo"
@@ -688,6 +700,7 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
             carrierAlias,
             cylinder,
             circleIcons,
+            quickLocation,
             iconLayoutBackup,
             foldFX,
             autoClose,
