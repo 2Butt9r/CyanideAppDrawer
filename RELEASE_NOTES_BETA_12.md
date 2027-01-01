@@ -2,7 +2,7 @@
 
 > ⚠️ **Still an early beta.** On iOS 27, a tweak run can crash or restart your device. Most tweaks last until the next respring or reboot, but tools that change files or settings, such as Block Updates, Supervision and MobileGestalt, stay on until you undo them. Back up anything important first.
 
-Beta 12 brings Control Center buttons that work without opening Cyanide, 120 Hz in apps and on the Home Screen, folders without glass, a Dock in your own color, and a rotation lock for landscape. Changing a tweak's options no longer means turning it off and on again.
+Beta 12 brings Control Center buttons that work without opening Cyanide, 120 Hz in apps and on the Home Screen, folders without glass, a Dock in your own color, and a rotation lock for landscape. Changing a tweak's options no longer means turning it off and on again. On iOS 27 betas and builds we don't list, Cyanide can now work out what it needs by itself.
 
 The app shows this beta as version 2.0.14. Beta 11 was 2.0.13.
 
@@ -50,6 +50,7 @@ The app shows this beta as version 2.0.14. Beta 11 was 2.0.13.
 - **iOS 27.0 beta 4 (`24A5390f`):** kernel access should work on more models, such as the iPhone 16 Pro ([#409](https://github.com/kolbicz/Cyanide-terminus/issues/409)) and the iPhone SE (3rd generation) ([#371](https://github.com/kolbicz/Cyanide-terminus/issues/371)). Not confirmed on a device yet.
 - **QuickLoader and repo scripts** no longer report success when a script tried something that iOS 27 doesn't allow ([#345](https://github.com/kolbicz/Cyanide-terminus/issues/345)).
 - **A second run that hangs at "Opening Duo SpringBoard session":** Cyanide now tries the connection again, and if it still doesn't get through, the run stops with an error instead of hanging. The log shows each step ([#399](https://github.com/kolbicz/Cyanide-terminus/issues/399)). Not confirmed on a device yet.
+- **Running again after you left Cyanide:** when iOS paused Cyanide in the background, its connection for the next run could stay broken until you closed the app. Cyanide now opens a new one when you come back. Not confirmed on a device yet.
 
 ## Supported devices
 
@@ -58,9 +59,9 @@ New in this beta:
 - **iPad Air 11-inch, M3, Wi-Fi (`iPad15,3`) on 27.0 beta 4 (`24A5390f`)** is listed as Supported ([#425](https://github.com/kolbicz/Cyanide-terminus/pull/425)). Not confirmed on a device yet.
 - **iPhone 11 Pro, 11 Pro Max and SE (2020) on the 27.0 release candidate (`24A435`)** are no longer blocked. They get kernel access and the tools that change files; tweaks are off at first. Not confirmed on a device yet.
 - **iPhone 12 mini and iPad Pro 11-inch, M1 (`iPad13,4`), on 27.2.1:** tweaks worked there with test builds of this beta.
-- **iOS 27 betas and builds we don't list:** Cyanide can now work out what it needs on the device. Tweaks only turn on if its check during the run passes. This is new, so a run may stop early or restart the device.
+- **iOS 27 betas and builds we don't list:** Cyanide can now work out what it needs on the device. Tweaks only turn on if its check during the run passes. We forced this on three listed devices, and the tweaks were applied: the iPhone 17 Pro Max and iPad Air (5th generation) with 27.0.1, and the iPhone 11 Pro with 27.2.1. It isn't confirmed on a beta or an unlisted build yet, so a run there may stop early or restart the device.
 
-Both the model and the exact iOS build must match, except where Cyanide can work out the values itself. The [support matrix](https://github.com/kolbicz/Cyanide-terminus/blob/main/SUPPORT-MATRIX.md) lists every device and build. iPads with an A12, A12X or A12Z chip still don't work. In Experimental mode, a run may fail or restart the device.
+Both the model and the exact iOS build must match, except where Cyanide can work out the values itself. The [support matrix](https://github.com/kolbicz/Cyanide-terminus/blob/main/SUPPORT-MATRIX.md) lists every device and build, and where testers confirmed them. iPads with an A12, A12X or A12Z chip still don't work. In Experimental mode, a run may fail or restart the device.
 
 ## Known problems
 
@@ -79,7 +80,7 @@ Both the model and the exact iOS build must match, except where Cyanide can work
 
 ## Help us confirm this beta
 
-These need testing most: Clear Backgrounds, the Dock color, Landscape Lock, importing an icon layout, badges with a size of their own, CC Reboot, CarPlay without Siri in a car, the new Circle Icons and iPad Dock options, Locked App Previews, Tendies Wallpapers, and Cylinder and PlsDontCrack on the iPhone Duo. Reports from the newly supported devices, from iOS 27 betas and from iPads in Experimental mode still help a lot; start there with a single tweak from SBCustomizer. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
+These need testing most: Clear Backgrounds, the Dock color, Landscape Lock, importing an icon layout, badges with a size of their own, CC Reboot, CarPlay without Siri in a car, Powercuff, the new Circle Icons and iPad Dock options, Locked App Previews, Tendies Wallpapers, and Cylinder and PlsDontCrack on the iPhone Duo. Reports from the newly supported devices, from iOS 27 betas and from iPads in Experimental mode still help a lot; start there with a single tweak from SBCustomizer. Open an [issue](https://github.com/kolbicz/Cyanide-terminus/issues/new/choose) with your model, build and newest Cyanide log, plus the panic log if it restarted. Check the log for personal details before you post it.
 
 ## Credits
 
