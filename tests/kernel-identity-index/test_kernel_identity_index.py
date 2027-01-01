@@ -84,6 +84,29 @@ class KernelIdentityIndexTests(unittest.TestCase):
             ("iPhone19,7", "24A435"), ("iPhone19,4", "24A94232"),
         })
 
+    def test_full_catalog_covers_reported_unpatched_builds(self):
+        rows = gkm.load_identity(self.rows)
+        by = {(r["machine"], r["build"]): r for r in rows}
+        self.assertEqual(len(rows), 1552)
+        self.assertEqual(sum(1 for r in rows if r["kernelUUID"]), 1542)
+        self.assertEqual(sum(1 for r in rows if r["xnuVersion"]), 1552)
+        for r in self.rows:
+            self.assertIn((r["machine"], r["build"]), by)
+        # Reported iPad beta builds that were absent from the 897-profile
+        # identity table are now present through the full catalog.
+        for machine, build in (
+                ("iPad13,16", "24A5430a"), ("iPad13,6", "24A5355q"),
+                ("iPad14,3", "24A5380h"), ("iPad14,8", "24A5370h"),
+                ("iPad14,8", "24B5110a"), ("iPad15,7", "24B5099f"),
+                ("iPad16,4", "24A5370h")):
+            e = by[(machine, build)]
+            self.assertTrue(e["kernelUUID"], (machine, build))
+            found = self.matches(machine, darwin=e["darwinVersion"],
+                                 xnu=e["xnuVersion"])
+            self.assertIn(build, found, (machine, build, found))
+        # The one reported 27.0 build absent from the offsets database.
+        self.assertNotIn(("iPad19,2", "24A7427"), by)
+
     def test_version_matching_returns_all_published_candidates(self):
         self.assertEqual(
             self.matches("iPhone12,3", darwin="27.0.0",
