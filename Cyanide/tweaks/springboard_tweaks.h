@@ -36,6 +36,9 @@ bool springboard_tweak_hide_page_dots_in_session(bool showSlider);
 bool springboard_tweak_disable_today_view_in_session(void);
 // The Home Screen pages have moved by one because of it since the last call.
 bool springboard_tweak_today_view_moved_pages(void);
+// Going home from an app opened in Spotlight shows the Home Screen, not the
+// search again, until the next respring. iPhone only: iPads never return to it.
+bool springboard_tweak_no_spotlight_return_in_session(void);
 
 // Extends the lock-screen idle timer (the short "dim then sleep" countdown
 // that is separate from Settings > Auto-Lock) to the given number of seconds.
@@ -62,6 +65,7 @@ typedef enum {
     DSTweakDockBackground,
     DSTweakPageDots,
     DSTweakTodayView,
+    DSTweakSpotlightReturn,
     DSTweakCount
 } DSTweak;
 

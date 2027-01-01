@@ -1713,6 +1713,14 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Don't Return to Spotlight</key>
+		<string>不再返回聚焦搜索</string>
+		<key>Go home from a search result, not back to the search</key>
+		<string>从搜索结果直接回到主屏幕，而不是搜索界面</string>
+		<key>When you open something from Spotlight and go home within a few seconds, iOS shows the search again. With this tweak you land on the Home Screen instead. What you typed stays in the search field. Turn it off to get the old behavior back; a respring also does.</key>
+		<string>从聚焦搜索打开内容后，如果在几秒内返回主屏幕，iOS 会再次显示搜索界面。启用此插件后会直接回到主屏幕。你输入的文字仍会保留在搜索栏中。关闭此插件即可恢复原有行为，注销后也会恢复。</string>
+		<key>iPads never return to Spotlight, so there is nothing to change here.</key>
+		<string>iPad 从不返回聚焦搜索，因此这里没有可更改的内容。</string>
 		<key>Apply Again</key>
 		<string>再次应用</string>
 		<key>Re-apply All</key>

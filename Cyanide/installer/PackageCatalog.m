@@ -537,6 +537,23 @@ static const NSInteger kSecFoldFX           = SectionFoldFX;
                                      enabledKey:kSettingsDSDisableTodayView
                                           isNew:YES],
 
+            ({
+                Package *spotlight = [[Package alloc] initWithIdentifier:@"com.cyanide.no-spotlight-return"
+                                                                    name:@"Don't Return to Spotlight"
+                                                        shortDescription:@"Go home from a search result, not back to the search"
+                                                         longDescription:@"When you open something from Spotlight and go home within a few seconds, iOS shows the search again. With this tweak you land on the Home Screen instead. What you typed stays in the search field. Turn it off to get the old behavior back; a respring also does."
+                                                                 version:version
+                                                                  author:@"kolbicz"
+                                                                category:@"SpringBoard"
+                                                              symbolName:@"magnifyingglass"
+                                                                    kind:PackageInstallKindToggle
+                                                              enabledKey:kSettingsDSNoSpotlightReturn
+                                                                   isNew:YES];
+                if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad)
+                    spotlight.installDisabledReason = @"iPads never return to Spotlight, so there is nothing to change here.";
+                spotlight;
+            }),
+
             [[Package alloc] initWithIdentifier:@"com.cyanide.disable-icon-flyin"
                                            name:@"Disable Icon Fly-In"
                                shortDescription:@"Skip the icon spring animation"
