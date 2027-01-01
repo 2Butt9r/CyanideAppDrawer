@@ -46,7 +46,7 @@ class AppTests(unittest.TestCase):
         change = change[:change.index("\n    }\n")]
         self.assertLess(change.index("setBool:YES forKey:kSettingsDockRecentsTouched"),
                         change.index("if (![d boolForKey:kSettingsFloatingDockEnabled]) return;"))
-        self.assertIn("settings_mark_tweak_applied(kSettingsFloatingDockEnabled, NO)", change)
+        self.assertNotIn("settings_mark_tweak_applied", change)     # queued again, stays applied: tests/queue-reapply
 
     def test_put_back_before_the_ipad_dock_goes(self):
         stop = body("static bool settings_stop_floatingdock(void)\n{")

@@ -85,6 +85,20 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Apply Again</key>
+		<string>Applica di nuovo</string>
+		<key>Re-apply All</key>
+		<string>Riapplica tutto</string>
+		<key>Re-apply Pending</key>
+		<string>Riapplicazione in sospeso</string>
+		<key>RE-APPLY PENDING</key>
+		<string>RIAPPLICAZIONE IN SOSPESO</string>
+		<key>Active; will be applied again</key>
+		<string>Attivo; verrà riapplicato</string>
+		<key>Active</key>
+		<string>Attivo</string>
+		<key>Already active, so Confirm leaves them alone. To apply them again too, tap Re-apply All in Packages.</key>
+		<string>Già attivi, quindi Conferma non li tocca. Per riapplicare anche questi, tocca Riapplica tutto in Pacchetti.</string>
 		<key>Crash logs and app caches</key>
 		<string>Log dei crash e cache delle app</string>
 		<key>Delete crash logs</key>
@@ -495,8 +509,8 @@ Il salvataggio si interrompe con un respring o un riavvio e riprende con la succ
 		<string>DISATTIVATO</string>
 		<key>Discard</key>
 		<string>Scarta</string>
-		<key>Discard all pending activation / deactivation changes.</key>
-		<string>Scarta tutte le attivazioni e disattivazioni in sospeso.</string>
+		<key>Active tweaks stay on. Tweaks waiting for activation are switched off, and planned deactivations are dropped.</key>
+		<string>I tweak attivi restano attivi. Quelli in attesa di attivazione vengono disattivati e le disattivazioni previste annullate.</string>
 		<key>Discard Changes</key>
 		<string>Scarta le modifiche</string>
 		<key>Discard Changes?</key>

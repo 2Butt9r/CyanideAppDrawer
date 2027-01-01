@@ -1932,7 +1932,10 @@ static BOOL settings_sbtools_has_changes(NSUserDefaults *d)
 void settings_sbtools_note(BOOL applied)
 {
     if (![NSUserDefaults.standardUserDefaults boolForKey:kSettingsSBToolsWithTweaks]) return;
-    settings_mark_tweak_applied(kSettingsSBToolsWithTweaks, applied);
+    if (applied || !settings_sbtools_has_changes(NSUserDefaults.standardUserDefaults))
+        settings_mark_tweak_applied(kSettingsSBToolsWithTweaks, applied);
+    else
+        settings_queue_tweak_again(kSettingsSBToolsWithTweaks);
     settings_notify_package_queue_changed_async();
 }
 
@@ -1970,6 +1973,30 @@ void settings_requeue_applied_tweaks_for_reapply(void)
     settings_notify_package_queue_changed_async();
     log_user("[SETTINGS] Re-queued %lu applied tweak(s) — apply again without a respring.\n",
              (unsigned long)keys.count);
+}
+
+// The same for one tweak: its settings changed, or "Apply Again" was tapped. It
+// waits for a run, and stays applied until then. One that isn't on, or isn't
+// applied yet, has nothing to queue again.
+void settings_queue_tweak_again(NSString *key)
+{
+    if (!key) return;
+    if ([NSUserDefaults.standardUserDefaults boolForKey:key] && settings_tweak_is_applied(key)) {
+        NSMutableSet *requested = settings_reapply_requested_set();
+        @synchronized (requested) { [requested addObject:key]; }
+    }
+    settings_notify_package_queue_changed_async();
+}
+
+// Out of the queue again (nil: all of them). Nothing is switched off: what is
+// applied stays applied, with the settings of its last run.
+void settings_unqueue_tweak_again(NSString *key)
+{
+    NSMutableSet *requested = settings_reapply_requested_set();
+    @synchronized (requested) {
+        if (key) [requested removeObject:key];
+        else     [requested removeAllObjects];
+    }
 }
 
 // Whether the re-apply button has anything to put back in the queue: an
@@ -9412,17 +9439,46 @@ static BOOL settings_key_is_sbc_configuration(NSString *key)
            [key isEqualToString:kSettingsSBCDockAppBundleID];
 }
 
+// The tweak an option belongs to; nil for a tweak's own switch and for anything
+// else. Live tweaks aren't here: they read their options while they run.
+static NSString *settings_tweak_key_for_option(NSString *key)
+{
+    if (settings_key_is_sbc_configuration(key)) return kSettingsSBCEnabled;
+    static NSDictionary<NSString *, NSString *> *tweaks;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        tweaks = @{
+            kSettingsLayoutHomeExtraLeft:    kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutHomeExtraRight:   kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutHomeExtraTop:     kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutHomeExtraBottom:  kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutDockExtraLeft:    kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutDockExtraRight:   kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutHomeScalePct:     kSettingsLayoutExtrasEnabled,
+            kSettingsLayoutDockScalePct:     kSettingsLayoutExtrasEnabled,
+            kSettingsDSPageDotsSlider:       kSettingsDSHidePageDots,
+            kSettingsDSDragCoefficientValue: kSettingsDSDragCoefficientEnabled,
+            kSettingsCylinderEffect:         kSettingsCylinderEnabled,
+            kSettingsFoldFXEffect:           kSettingsFoldFXEnabled,
+            kSettingsFoldFXKeepSystem:       kSettingsFoldFXEnabled,
+            kSettingsCircleIconsRoundness:   kSettingsCircleIconsEnabled,
+            kSettingsDockRecentsCount:       kSettingsFloatingDockEnabled,
+            kSettingsDockRecentsShowRecents: kSettingsFloatingDockEnabled,
+            kSettingsDockRecentsShowLibrary: kSettingsFloatingDockEnabled,
+            kSettingsPowercuffLevel:         kSettingsPowercuffEnabled,
+        };
+    });
+    return key ? tweaks[key] : nil;
+}
+
+// A changed option is not what the device has now, so its tweak waits for a run.
 static void settings_note_package_configuration_changed(NSString *key)
 {
-    if (settings_key_is_sbc_configuration(key)) {
-        // A configuration edit is new desired state, so invalidate the
-        // process-local marker and let the Installer show an apply action.
-        settings_mark_tweak_applied(kSettingsSBCEnabled, NO);
-        printf("[SETTINGS] SBC config changed via %s; marked layout apply pending\n",
-               key.UTF8String);
-        log_user("[SBCUSTOMIZER] Settings changed — layout apply is pending.\n");
-        settings_notify_package_queue_changed_async();
-    }
+    NSString *tweak = settings_tweak_key_for_option(key);
+    if (!tweak) return;
+    settings_queue_tweak_again(tweak);
+    printf("[SETTINGS] %s changed; %s needs apply=%d\n", key.UTF8String, tweak.UTF8String,
+           [NSUserDefaults.standardUserDefaults boolForKey:tweak] && settings_tweak_needs_apply(tweak));
 }
 
 static BOOL settings_key_is_quickloader(NSString *key)
@@ -10204,8 +10260,8 @@ static void settings_schedule_live_apply_for_key(NSString *key)
     }
 
     if (settings_key_is_cylinder(key)) {
-        // Off, or changed: not what SpringBoard has now.
-        settings_mark_tweak_applied(kSettingsCylinderEnabled, NO);
+        // A changed effect was queued by settings_note_package_configuration_changed.
+        if ([key isEqualToString:kSettingsCylinderEnabled]) settings_mark_tweak_applied(kSettingsCylinderEnabled, NO);
         settings_notify_package_queue_changed_async();
         if (!g_springboard_rc_ready) return;
         dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10221,8 +10277,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
     }
 
     if (settings_key_is_foldfx(key)) {
-        // Off, or changed: not what SpringBoard has now.
-        settings_mark_tweak_applied(kSettingsFoldFXEnabled, NO);
+        if ([key isEqualToString:kSettingsFoldFXEnabled]) settings_mark_tweak_applied(kSettingsFoldFXEnabled, NO);
         settings_notify_package_queue_changed_async();
         if (!g_springboard_rc_ready) return;
         dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10238,8 +10293,7 @@ static void settings_schedule_live_apply_for_key(NSString *key)
     }
 
     if ([key isEqualToString:kSettingsCircleIconsEnabled] || [key isEqualToString:kSettingsCircleIconsRoundness]) {
-        // Off, or changed: not what SpringBoard has now.
-        settings_mark_tweak_applied(kSettingsCircleIconsEnabled, NO);
+        if ([key isEqualToString:kSettingsCircleIconsEnabled]) settings_mark_tweak_applied(kSettingsCircleIconsEnabled, NO);
         settings_notify_package_queue_changed_async();
         if (!g_springboard_rc_ready) return;
         dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10257,9 +10311,6 @@ static void settings_schedule_live_apply_for_key(NSString *key)
     if (settings_key_is_dockrecents(key)) {
         [d setBool:YES forKey:kSettingsDockRecentsTouched];
         if (![d boolForKey:kSettingsFloatingDockEnabled]) return;
-        // Changed: not what SpringBoard has now.
-        settings_mark_tweak_applied(kSettingsFloatingDockEnabled, NO);
-        settings_notify_package_queue_changed_async();
         if (!g_springboard_rc_ready) return;
         // The stepper sends one change per tap; only the last one is applied.
         static uint64_t generation;
@@ -10541,12 +10592,6 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         }
     }
 
-
-    if ([key isEqualToString:kSettingsDSPageDotsSlider]) {
-        // Not what SpringBoard has now: the tweak waits for a run again.
-        settings_mark_tweak_applied(kSettingsDSHidePageDots, NO);
-        settings_notify_package_queue_changed_async();
-    }
 
     if (settings_key_is_springboard_tweak(key)) {
         if (!g_springboard_rc_ready) return;
@@ -18459,7 +18504,7 @@ static const NSInteger kPasscodePreviewRow = 1;
                                                                                   onChange:^(NSArray<NSDictionary *> *rules) {
             [NSUserDefaults.standardUserDefaults setObject:rules forKey:kSettingsCarrierAliasRules];
             // Applied right away if SpringBoard is reachable, else by the next run.
-            settings_mark_tweak_applied(kSettingsCarrierAliasEnabled, NO);
+            settings_queue_tweak_again(kSettingsCarrierAliasEnabled);
             settings_schedule_live_apply_for_key(kSettingsCarrierAliasEnabled);
             settings_notify_package_queue_changed_async();
             [weakSelf.tableView reloadData];
@@ -18479,7 +18524,7 @@ static const NSInteger kPasscodePreviewRow = 1;
             [d setObject:[bundleIDs componentsJoinedByString:@", "] forKey:kSettingsSwitcherAutoCloseBundles];
             // A new list needs a fresh apply: right away if SpringBoard is
             // reachable, else with the next run.
-            settings_mark_tweak_applied(kSettingsSwitcherAutoCloseEnabled, NO);
+            settings_queue_tweak_again(kSettingsSwitcherAutoCloseEnabled);
             settings_schedule_live_apply_for_key(kSettingsSwitcherAutoCloseEnabled);
             [weakSelf.tableView reloadData];
         }];
@@ -19545,8 +19590,7 @@ static NSString *settings_bundle_row_unavailable(NSDictionary *row)
 
 - (void)reloadThemerSectionAndQueue
 {
-    settings_mark_tweak_applied(kSettingsThemerEnabled, NO);
-    settings_notify_package_queue_changed_async();
+    settings_queue_tweak_again(kSettingsThemerEnabled);
     if (self.detailMode && self.underlyingSection == SectionThemer) {
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
                       withRowAnimation:UITableViewRowAnimationAutomatic];
@@ -20280,7 +20324,7 @@ static NSString *settings_bundle_row_unavailable(NSDictionary *row)
     BOOL applied = settings_tweak_is_applied(kSettingsLiveWPEnabled);
     log_user("[LIVEWP] import: applied=%d rc_ready=%d\n", applied, g_springboard_rc_ready);
     if (!applied || !g_springboard_rc_ready) {
-        settings_notify_package_queue_changed_async();
+        settings_queue_tweak_again(kSettingsLiveWPEnabled);
         return;
     }
 
@@ -20787,8 +20831,7 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
                 return;
             }
             if ([mode isEqualToString:@"snowboardlite"]) {
-                settings_mark_tweak_applied(kSettingsSnowBoardLiteEnabled, NO);
-                settings_notify_package_queue_changed_async();
+                settings_queue_tweak_again(kSettingsSnowBoardLiteEnabled);
                 if (self.detailMode && self.underlyingSection == SectionSnowBoardLite) {
                     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0]
                                   withRowAnimation:UITableViewRowAnimationAutomatic];
@@ -21272,8 +21315,7 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     [d setObject:kSnowBoardLiteThemeBuiltinIOS6 forKey:kSettingsSnowBoardLiteSelectedThemeID];
     [d synchronize];
-    settings_mark_tweak_applied(kSettingsSnowBoardLiteEnabled, NO);
-    settings_notify_package_queue_changed_async();
+    settings_queue_tweak_again(kSettingsSnowBoardLiteEnabled);
     [self reloadSectionOrAll:SectionSnowBoardLite];
 }
 
@@ -23453,8 +23495,7 @@ void cyanide_present_contact(UIViewController *host)
     // A new level is new desired state: without this, an Apply after the
     // first one skipped Powercuff (already applied) and the old level stayed.
     if ([d boolForKey:kSettingsPowercuffEnabled]) {
-        settings_mark_tweak_needs_apply(kSettingsPowercuffEnabled);
-        settings_notify_package_queue_changed_async();
+        settings_note_package_configuration_changed(kSettingsPowercuffLevel);
         log_user("[POWERCUFF] Level set to %s; apply to use it.\n", levels[sender.selectedSegmentIndex].UTF8String);
     }
 }

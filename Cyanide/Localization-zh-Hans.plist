@@ -1713,6 +1713,18 @@ Apple 已在 iOS 27.3 中修复了 Cyanide 所依赖的 Apple 神经网络引擎
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Apply Again</key>
+		<string>再次应用</string>
+		<key>Re-apply All</key>
+		<string>全部重新应用</string>
+		<key>Re-apply Pending</key>
+		<string>等待重新应用</string>
+		<key>RE-APPLY PENDING</key>
+		<string>等待重新应用</string>
+		<key>Active; will be applied again</key>
+		<string>已启用，将再次应用</string>
+		<key>Already active, so Confirm leaves them alone. To apply them again too, tap Re-apply All in Packages.</key>
+		<string>这些插件已启用，点按“确认”不会改动它们。如需一并重新应用，请在“软件包”中点按“全部重新应用”。</string>
 		<key>Crash logs and app caches</key>
 		<string>崩溃日志和 App 缓存</string>
 		<key>Delete crash logs</key>
@@ -2131,8 +2143,8 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>已停用</string>
 		<key>Discard</key>
 		<string>放弃</string>
-		<key>Discard all pending activation / deactivation changes.</key>
-		<string>放弃所有等待中的启用和停用更改。</string>
+		<key>Active tweaks stay on. Tweaks waiting for activation are switched off, and planned deactivations are dropped.</key>
+		<string>已启用的插件保持启用。等待启用的插件会被关闭，计划中的停用会被取消。</string>
 		<key>Discard Changes</key>
 		<string>放弃更改</string>
 		<key>Discard Changes?</key>
@@ -4298,8 +4310,6 @@ Originally from kolbicz/DarkSword-Tweaks.</key>
 		<string>QuickLoader 每次只能安装一个来自软件源的插件。请先应用或移除当前队列中的插件。</string>
 		<key>Some packages failed to apply — check the log above.</key>
 		<string>部分软件包未能应用。请查看上方日志。</string>
-		<key>Re-apply tweaks</key>
-		<string>重新应用插件</string>
 		<key>All Packages</key>
 		<string>所有软件包</string>
 		<key>1 pending change</key>
@@ -4318,12 +4328,6 @@ Queue packages from the Packages tab</key>
 		<string>已启用</string>
 		<key>Hide Home Bar must run by itself because it edits the system home-indicator asset and then needs a respring. Run it alone first, then apply other tweaks after the respring.</key>
 		<string>“隐藏底部横条”会修改系统的底部横条资源，之后需要注销，因此必须单独运行。请先单独运行它，注销后再应用其他插件。</string>
-		<key>These are already installed, not new pending changes. Confirming re-runs the chain so RemoteCall-backed tweaks come back after a force-quit. To stop one from running, deactivate it from the Packages tab, or use Reset All Packages in Settings → Quick Actions.</key>
-		<string>这些插件已经安装，并非新的待处理更改。确认后会重新运行漏洞利用链，让依赖 RemoteCall 的插件在强制退出后恢复工作。如果不想让某个插件继续运行，请在“软件包”标签页中将其停用，或使用“设置 → 快捷操作”中的“还原所有软件包”。</string>
-		<key>Enabled; will apply</key>
-		<string>已启用，即将应用</string>
-		<key>Active; will refresh</key>
-		<string>运行中，即将刷新</string>
 		<key>Hide Home Bar edits the system home-indicator asset and needs a respring after it applies. Remove the other pending changes, run Hide Home Bar by itself, then apply other tweaks after the respring.</key>
 		<string>“隐藏底部横条”会修改系统的底部横条资源，应用后需要注销。请移除其他待处理的更改，单独运行“隐藏底部横条”，注销后再应用其他插件。</string>
 		<key>Refresh this source before installing.</key>

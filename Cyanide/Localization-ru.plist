@@ -85,6 +85,20 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Apply Again</key>
+		<string>Применить снова</string>
+		<key>Re-apply All</key>
+		<string>Применить все снова</string>
+		<key>Re-apply Pending</key>
+		<string>Ожидает повторного применения</string>
+		<key>RE-APPLY PENDING</key>
+		<string>ОЖИДАЕТ ПОВТОРНОГО ПРИМЕНЕНИЯ</string>
+		<key>Active; will be applied again</key>
+		<string>Активен; будет применён снова</string>
+		<key>Active</key>
+		<string>Активен</string>
+		<key>Already active, so Confirm leaves them alone. To apply them again too, tap Re-apply All in Packages.</key>
+		<string>Уже активны, подтверждение их не затронет. Чтобы применить и их, нажмите «Применить все снова» в разделе «Пакеты».</string>
 		<key>Crash logs and app caches</key>
 		<string>Журналы сбоев и кэш приложений</string>
 		<key>Delete crash logs</key>
@@ -495,8 +509,8 @@ Saving stops with a respring or restart and starts again with the next Cyanide r
 		<string>ОТКЛЮЧЕНО</string>
 		<key>Discard</key>
 		<string>Отменить</string>
-		<key>Discard all pending activation / deactivation changes.</key>
-		<string>Отменить все ожидающие активации и деактивации.</string>
+		<key>Active tweaks stay on. Tweaks waiting for activation are switched off, and planned deactivations are dropped.</key>
+		<string>Активные твики останутся включёнными. Ожидающие активации будут выключены, а запланированные деактивации отменены.</string>
 		<key>Discard Changes</key>
 		<string>Отменить изменения</string>
 		<key>Discard Changes?</key>

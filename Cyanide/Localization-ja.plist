@@ -85,6 +85,20 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Apply Again</key>
+		<string>再適用</string>
+		<key>Re-apply All</key>
+		<string>すべて再適用</string>
+		<key>Re-apply Pending</key>
+		<string>再適用待ち</string>
+		<key>RE-APPLY PENDING</key>
+		<string>再適用待ち</string>
+		<key>Active; will be applied again</key>
+		<string>有効（再適用されます）</string>
+		<key>Active</key>
+		<string>有効</string>
+		<key>Already active, so Confirm leaves them alone. To apply them again too, tap Re-apply All in Packages.</key>
+		<string>すでに有効なため、確認しても変わりません。これらも再適用するには、パッケージで「すべて再適用」をタップしてください。</string>
 		<key>Crash logs and app caches</key>
 		<string>クラッシュログとアプリのキャッシュ</string>
 		<key>Delete crash logs</key>
@@ -495,8 +509,8 @@ respringや再起動の後にアイコンが動いていたら、ほかのもの
 		<string>無効</string>
 		<key>Discard</key>
 		<string>破棄</string>
-		<key>Discard all pending activation / deactivation changes.</key>
-		<string>保留中の有効化と無効化をすべて破棄します。</string>
+		<key>Active tweaks stay on. Tweaks waiting for activation are switched off, and planned deactivations are dropped.</key>
+		<string>有効なTweakはオンのままです。有効化待ちのTweakはオフになり、予定した無効化は取り消されます。</string>
 		<key>Discard Changes</key>
 		<string>変更を破棄</string>
 		<key>Discard Changes?</key>

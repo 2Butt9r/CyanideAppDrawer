@@ -257,9 +257,13 @@ void settings_turn_off_running_live_tweak(NSString *key);
 // look itself (YES) or it changed and is due again (NO).
 extern NSString * const kSettingsSBToolsWithTweaks;
 void settings_sbtools_note(BOOL applied);
-// Re-queue already-applied tweaks so they can be applied again without
-// relaunching Cyanide (relaunch-equivalent; clears only process-local applied
-// state). Fires PackageQueueDidChangeNotification so the queue/bar repopulate.
+// Queue one applied tweak again: its settings changed, or the user asked for it.
+// It stays applied. settings_unqueue_tweak_again takes it (nil: every one) out
+// of the queue without switching it off; the caller updates the queue.
+void settings_queue_tweak_again(NSString *key);
+void settings_unqueue_tweak_again(NSString *key);
+// The same for every applied tweak ("Re-apply All"). Both fire
+// PackageQueueDidChangeNotification so the queue/bar repopulate.
 void settings_requeue_applied_tweaks_for_reapply(void);
 // True only while tweaks are applied in the current session (queue emptied by an
 // in-session apply); false on a fresh relaunch where the queue already shows

@@ -85,6 +85,20 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Apply Again</key>
+		<string>Použít znovu</string>
+		<key>Re-apply All</key>
+		<string>Znovu použít vše</string>
+		<key>Re-apply Pending</key>
+		<string>Čeká na nové použití</string>
+		<key>RE-APPLY PENDING</key>
+		<string>ČEKÁ NA NOVÉ POUŽITÍ</string>
+		<key>Active; will be applied again</key>
+		<string>Aktivní; použije se znovu</string>
+		<key>Active</key>
+		<string>Aktivní</string>
+		<key>Already active, so Confirm leaves them alone. To apply them again too, tap Re-apply All in Packages.</key>
+		<string>Už jsou aktivní, potvrzení je nezmění. Chcete-li je také použít znovu, klepněte v Balíčcích na Znovu použít vše.</string>
 		<key>Crash logs and app caches</key>
 		<string>Záznamy o pádu a mezipaměti aplikací</string>
 		<key>Delete crash logs</key>
@@ -495,8 +509,8 @@ Ukládání končí respringem nebo restartem a znovu začne při dalším spuš
 		<string>Vypnuto</string>
 		<key>Discard</key>
 		<string>Zahodit</string>
-		<key>Discard all pending activation / deactivation changes.</key>
-		<string>Zahodit všechny čekající změny aktivace / deaktivace.</string>
+		<key>Active tweaks stay on. Tweaks waiting for activation are switched off, and planned deactivations are dropped.</key>
+		<string>Aktivní tweaky zůstanou zapnuté. Tweaky čekající na aktivaci se vypnou a plánované deaktivace se zahodí.</string>
 		<key>Discard Changes</key>
 		<string>Zahodit změny</string>
 		<key>Discard Changes?</key>

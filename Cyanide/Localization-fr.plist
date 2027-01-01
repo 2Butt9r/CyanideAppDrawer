@@ -85,6 +85,20 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Apply Again</key>
+		<string>Réappliquer</string>
+		<key>Re-apply All</key>
+		<string>Tout réappliquer</string>
+		<key>Re-apply Pending</key>
+		<string>Réapplication en attente</string>
+		<key>RE-APPLY PENDING</key>
+		<string>RÉAPPLICATION EN ATTENTE</string>
+		<key>Active; will be applied again</key>
+		<string>Actif ; sera réappliqué</string>
+		<key>Active</key>
+		<string>Actif</string>
+		<key>Already active, so Confirm leaves them alone. To apply them again too, tap Re-apply All in Packages.</key>
+		<string>Déjà actifs : Confirmer n’y touche pas. Pour les réappliquer aussi, touchez Tout réappliquer dans Paquets.</string>
 		<key>Crash logs and app caches</key>
 		<string>Journaux de plantage et caches des apps</string>
 		<key>Delete crash logs</key>
@@ -495,8 +509,8 @@ L’enregistrement s’arrête avec un respring ou un redémarrage et reprend à
 		<string>Désactivé</string>
 		<key>Discard</key>
 		<string>Abandonner</string>
-		<key>Discard all pending activation / deactivation changes.</key>
-		<string>Annuler toutes les activations et désactivations en attente.</string>
+		<key>Active tweaks stay on. Tweaks waiting for activation are switched off, and planned deactivations are dropped.</key>
+		<string>Les tweaks actifs le restent. Ceux en attente d’activation sont désactivés et les désactivations prévues sont abandonnées.</string>
 		<key>Discard Changes</key>
 		<string>Abandonner les modifications</string>
 		<key>Discard Changes?</key>

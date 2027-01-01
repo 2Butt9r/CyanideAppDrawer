@@ -85,6 +85,20 @@
 	</array>
 	<key>strings</key>
 	<dict>
+		<key>Apply Again</key>
+		<string>Tekrar uygula</string>
+		<key>Re-apply All</key>
+		<string>Tümünü tekrar uygula</string>
+		<key>Re-apply Pending</key>
+		<string>Tekrar uygulama bekliyor</string>
+		<key>RE-APPLY PENDING</key>
+		<string>TEKRAR UYGULAMA BEKLİYOR</string>
+		<key>Active; will be applied again</key>
+		<string>Etkin; tekrar uygulanacak</string>
+		<key>Active</key>
+		<string>Etkin</string>
+		<key>Already active, so Confirm leaves them alone. To apply them again too, tap Re-apply All in Packages.</key>
+		<string>Zaten etkinler, Onayla bunlara dokunmaz. Bunları da tekrar uygulamak için Paketler'de Tümünü tekrar uygula'ya dokun.</string>
 		<key>Crash logs and app caches</key>
 		<string>Çökme günlükleri ve uygulama önbellekleri</string>
 		<key>Delete crash logs</key>
@@ -495,8 +509,8 @@ Kaydetme, respring veya yeniden başlatmayla durur ve bir sonraki Cyanide çalı
 		<string>DEVRE DIŞI</string>
 		<key>Discard</key>
 		<string>Vazgeç</string>
-		<key>Discard all pending activation / deactivation changes.</key>
-		<string>Bekleyen tüm etkinleştirme ve devre dışı bırakma değişikliklerinden vazgeç.</string>
+		<key>Active tweaks stay on. Tweaks waiting for activation are switched off, and planned deactivations are dropped.</key>
+		<string>Etkin tweak'ler açık kalır. Etkinleştirilmeyi bekleyenler kapatılır, planlanan devre dışı bırakmalar iptal edilir.</string>
 		<key>Discard Changes</key>
 		<string>Değişikliklerden vazgeç</string>
 		<key>Discard Changes?</key>
