@@ -149,7 +149,8 @@ static uint32_t gOffPfd = 0xd0, gOffFlag = 0x454, gOffTextvp = 0x548, gOffLabel 
 static uint32_t gOffKstack = 0x150, gOffOfiles = 0x28, gOffCdir = 0x48;
 static uint32_t gOffFpGlob = 0x10, gOffFgData = 0x38, gOffVName = 0xb8;
 static uint32_t gOffVData = 0xe0, gOffVParent = 0xc0;
-static int gAmbigFile = 0, gAmbigKstack = 0;
+static int gAmbigFile = 0, gAmbigKstack = 0, gSparseKstack = 0,
+    gWeakKstack = 0;
 static uint64_t gHeapAllocOff = 0x400000;
 static uint64_t allocObj(void) { uint64_t a = simHeapBase + gHeapAllocOff; gHeapAllocOff += 0x2000; return a; }
 
@@ -393,7 +394,8 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
     w64(portSelf + 0x50, selfTask);
 
     // Four linked threads with blocked kernel-stack frame invariants at
-    // gOffKstack so the kstackptr multi-thread proof has >= 3 confirmations.
+    // gOffKstack. Real tasks can expose only one blocked frame, so the sparse
+    // mode leaves only the last thread with a valid saved state.
     uint64_t ths[4] = {th, allocObj(), allocObj(), allocObj()};
     uint32_t chain = (uint32_t)(t_tro - 0x10);
     for (int i = 0; i < 4; ++i) {
@@ -401,12 +403,25 @@ static void build_kernel(int selfIndex, uint64_t t_tro, uint32_t userStateOff,
         w64(ths[i] + chain + 8, i == 0 ? selfTask + 0x50 : ths[i-1]);
         uint64_t ks = allocObj();
         w64(ths[i] + gOffKstack, ks);
+        if (gSparseKstack && i != 3) continue;
         w64(ks + 0x50, ks - 0x100);
+        w64(ks + 0x58, simBase + 0x1000 + (uint64_t)i * 0x10);
         w64(ks + 0x60, ks - 0x200);
     }
     if (gAmbigKstack) {
         // A second candidate offset also holds a valid-looking kstack frame on
         // every thread -> multi-candidate ambiguity must fail closed.
+        for (int i = 0; i < 4; ++i) {
+            uint64_t ks2 = allocObj();
+            w64(ths[i] + 0x158, ks2);
+            w64(ks2 + 0x50, ks2 - 0x100);
+            w64(ks2 + 0x58, simBase + 0x2000 + (uint64_t)i * 0x10);
+            w64(ks2 + 0x60, ks2 - 0x200);
+        }
+    }
+    if (gWeakKstack) {
+        // A neighbouring field looks like an fp/sp frame but its saved-state
+        // LR is not a kernel text address. It must not win over kstackptr.
         for (int i = 0; i < 4; ++i) {
             uint64_t ks2 = allocObj();
             w64(ths[i] + 0x158, ks2);
@@ -428,9 +443,12 @@ int main(int argc, char **argv) {
     const char *mode = argv[1];
     int failures = 0;
 
+    const char *geometry = argc > 2 ? argv[2] : "";
     int is39 = strcmp(mode, "variant") == 0 ||
-               strcmp(mode, "mirror_userstate39") == 0;
-    int isM1 = strcmp(mode, "m1") == 0;
+               strcmp(mode, "mirror_userstate39") == 0 ||
+               strcmp(geometry, "39") == 0;
+    int isM1 = strcmp(mode, "m1") == 0 ||
+               strcmp(geometry, "m1") == 0;
     simBase = is39 ? 0xfffffff00700c000ULL : 0xfffffe000700c000ULL;
     int selfIndex = strcmp(mode, "firstnode") == 0 ? 0 : 2;
     uint64_t t_tro = is39 ? 0x410 : isM1 ? 0x408 : 0x420;
@@ -461,6 +479,8 @@ int main(int argc, char **argv) {
     if (strcmp(mode, "file_ambig") == 0) gAmbigFile = 1;
     if (strcmp(mode, "extra_refs") == 0) gPidListMode = 1;
     if (strcmp(mode, "bad_kstack") == 0) gAmbigKstack = 1;
+    if (strcmp(mode, "sparse_kstack") == 0) gSparseKstack = 1;
+    if (strcmp(mode, "weak_kstack") == 0) gWeakKstack = 1;
 
     build_kernel(selfIndex, t_tro, userStateOff, ctrlPort, ropOff, badAP, dupU);
     if (strcmp(mode, "slide_618") == 0 || strcmp(mode, "slide_6a0") == 0 ||
@@ -597,6 +617,16 @@ class DynamicTweaksTests(unittest.TestCase):
                      "slide_618", "slide_6a0", "file_alt", "file_ambig",
                      "extra_refs", "slide_494", "bad_kstack"):
             self.run_scenario(name)
+
+    def test_kstack_ptr_single_blocked_frame_and_lookalike(self):
+        # Build 153c050 failed live resolution on iPhone18,2/24A446,
+        # iPad13,17/24A446 and iPhone12,3/24B156 because the kstackptr proof
+        # required three blocked frames. Real tasks can expose only one. Cover
+        # the 42-bit, M1 and 39-bit layouts, plus a neighbouring frame-only
+        # lookalike slot that must not win over the kernel-text-validated one.
+        for geometry in ([], ["m1"], ["39"]):
+            self.run_scenario("sparse_kstack", geometry)
+            self.run_scenario("weak_kstack", geometry)
 
     def test_listed_and_force_live_offsets_and_report(self):
         self.run_scenario("listed")

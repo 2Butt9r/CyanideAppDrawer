@@ -224,20 +224,29 @@ static BOOL RCSnapPointer(const uint8_t *buf, size_t size, uint32_t fieldOff,
 // same frame relationship Cyanide already relies on in RCDuoA13TROSlot:
 // fp at kstack + (spOffset - 0x10) and saved sp at kstack + spOffset, with
 // sp < fp < kstack and all three inside the thread's kernel stack window.
-// Require one candidate offset to satisfy that relationship on >= 3 distinct
-// threads of our own task with zero confirmations on any other candidate.
+// A real kernel saved state also has an LR in the loaded kernel image; that
+// separates the kstackptr field from neighbouring machine_thread fields that
+// merely happen to contain a plausible fp/sp pair. Real tasks may expose only
+// one or two blocked kernel frames, so one confirmation is enough. Choose the
+// unique candidate with the most confirmations and fail closed on a tie.
 static BOOL RCResolveKstackPtrOffset(RCDemoLayout *layout, uint64_t firstThread,
                                      const uint8_t *firstBuf, size_t firstSize)
 {
     enum { RCKStackMin = 0x120, RCKStackMax = 0x178,
            RCKStackSlots = (RCKStackMax - RCKStackMin) / 8 + 1 };
     uint32_t counts[RCKStackSlots] = {0};
+    uint32_t textCounts[RCKStackSlots] = {0};
     uint64_t visited[32] = {0};
     size_t visitedCount = 0;
     uint64_t cur = firstThread;
     const uint32_t bits = layout->kernel_va_bits;
     const uint32_t chain = layout->thread_task_threads;
     const uint32_t spOff = layout->arm_kernel_saved_state_sp;
+    const KRWInfo info = krw_info();
+    const uint64_t kernelTextLo = info.kernelBase;
+    const uint64_t kernelTextHi = kernelTextLo + 0x08000000ULL;
+    const BOOL haveKernelText = kernelTextLo != 0 &&
+        kernelTextHi > kernelTextLo;
     if (!spOff || spOff < 0x10 || !chain) return NO;
 
     while (cur && visitedCount < 32) {
@@ -265,11 +274,19 @@ static BOOL RCResolveKstackPtrOffset(RCDemoLayout *layout, uint64_t firstThread,
             uint64_t fpRaw = 0, spRaw = 0;
             memcpy(&fpRaw, frames, sizeof(fpRaw));
             memcpy(&spRaw, frames + 0x10, sizeof(spRaw));
+            uint64_t lrRaw = 0;
+            memcpy(&lrRaw, frames + 8, sizeof(lrRaw));
             uint64_t fp = RCPointerForAccess(fpRaw, bits);
             uint64_t sp = RCPointerForAccess(spRaw, bits);
+            uint64_t lr = RCCanonicalize(lrRaw, bits);
             if (RCKernelPointer(fp, bits) && RCKernelPointer(sp, bits) &&
                 sp < fp && fp < kstack && (kstack - sp) <= 0x10000) {
                 counts[s]++;
+                if (haveKernelText && RCKernelPointer(lr, bits) &&
+                    lr >= kernelTextLo && lr < kernelTextHi &&
+                    (lr & 3) == 0) {
+                    textCounts[s]++;
+                }
             }
         }
 
@@ -283,17 +300,33 @@ static BOOL RCResolveKstackPtrOffset(RCDemoLayout *layout, uint64_t firstThread,
         cur = nextThread;
     }
 
-    uint32_t bestSlot = UINT32_MAX, bestCount = 0, othersNonZero = 0;
+    uint32_t bestSlot = UINT32_MAX, bestCount = 0;
+    BOOL useText = NO;
     for (uint32_t s = 0; s < RCKStackSlots; ++s) {
-        if (counts[s] > bestCount) {
+        if (textCounts[s] > bestCount) {
             bestSlot = s;
-            bestCount = counts[s];
+            bestCount = textCounts[s];
+            useText = YES;
         }
     }
-    if (bestSlot == UINT32_MAX || bestCount < 3) return NO;
-    for (uint32_t s = 0; s < RCKStackSlots; ++s)
-        if (s != bestSlot && counts[s] != 0) othersNonZero++;
-    if (othersNonZero != 0) return NO;
+    if (bestSlot == UINT32_MAX) {
+        for (uint32_t s = 0; s < RCKStackSlots; ++s) {
+            if (counts[s] > bestCount) {
+                bestSlot = s;
+                bestCount = counts[s];
+            }
+        }
+    }
+    if (bestSlot == UINT32_MAX || bestCount == 0) return NO;
+    // Prefer the kernel-text-validated score when any saved state provided
+    // one; otherwise fall back to frame-only counts. Either way the winner
+    // must be strictly unique. A one-off lookalike slot with fewer
+    // confirmations is ignored, while a tied competing slot still fails.
+    for (uint32_t s = 0; s < RCKStackSlots; ++s) {
+        if (s == bestSlot) continue;
+        const uint32_t other = useText ? textCounts[s] : counts[s];
+        if (other == bestCount) return NO;
+    }
     layout->thread_machine_kstackptr = RCKStackMin + bestSlot * 8;
     return YES;
 }
