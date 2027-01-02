@@ -665,6 +665,7 @@ NSString * const kSettingsCarrierAliasEnabled = @"CarrierAliasEnabled";
 NSString * const kSettingsCarrierAliasRules = @"CarrierAliasRules";
 NSString * const kSettingsCylinderEnabled = @"CylinderEnabled";
 NSString * const kSettingsCylinderEffect = @"CylinderEffect";
+NSString * const kSettingsCylinderJelly = @"CylinderJelly";
 NSString * const kSettingsAppDrawerEnabled = @"AppDrawerEnabled";
 NSString * const kSettingsFoldFXEnabled = @"FoldFXEnabled";
 NSString * const kSettingsFoldFXEffect = @"FoldFXEffect";
@@ -9774,7 +9775,7 @@ static BOOL settings_key_is_carrieralias(NSString *key)
 
 static BOOL settings_key_is_cylinder(NSString *key)
 {
-    return [key isEqualToString:kSettingsCylinderEnabled] || [key isEqualToString:kSettingsCylinderEffect];
+    return [key isEqualToString:kSettingsCylinderEnabled] || [key isEqualToString:kSettingsCylinderEffect] || [key isEqualToString:kSettingsCylinderJelly];
 }
 
 static BOOL settings_key_is_appdrawer(NSString *key)
@@ -9790,7 +9791,7 @@ static BOOL settings_key_is_foldfx(NSString *key)
 // It runs in SpringBoard on its own, so one apply is all there is to it.
 static bool settings_apply_cylinder(NSUserDefaults *d)
 {
-    bool ok = cylinder_apply_in_session([d stringForKey:kSettingsCylinderEffect]);
+    bool ok = cylinder_apply_in_session([d stringForKey:kSettingsCylinderEffect], [d boolForKey:kSettingsCylinderJelly]);
     settings_mark_tweak_applied(kSettingsCylinderEnabled, ok && [d boolForKey:kSettingsCylinderEnabled]);
     return ok;
 }
@@ -11274,6 +11275,7 @@ void settings_register_defaults(void)
         kSettingsCircleIconsFolders: @YES,
         kSettingsCircleIconsLibrary: @YES,
         kSettingsCylinderEffect: @"Cube",
+        kSettingsCylinderJelly: @NO,
         kSettingsAppDrawerEnabled: @NO,
         kSettingsFoldFXEnabled: @NO,
         kSettingsFoldFXEffect: @"Wings",
@@ -18940,8 +18942,65 @@ static const NSInteger kPasscodePreviewRow = 1;
     return @[
         @{ @"kind": @"info", @"title": cylinder_effect_summary(effect), @"subtitle": @"Plays while you swipe between home screen pages." },
         @{ @"kind": @"button", @"title": @"Choose Effect…", @"action": @"cylinder-pick" },
+        @{ @"kind": @"toggle", @"key": kSettingsCylinderJelly, @"title": @"Jelly settle (Beta 12)",
+           @"subtitle": @"Off (default): linear, pre-Beta 12. On: pages stay behind and settle with a jelly bounce." },
     ];
 }
+
+
+// App Drawer debug page: reads breadcrumb/signals SpringBoard wrote to its
+// defaults (com.apple.springboard), without respring/re-run.
+static NSString *appdrawer_debug_text(void)
+{
+    NSMutableString *out = [NSMutableString string];
+    NSArray<NSString *> *keys = @[@"cyanideAppDrawerDebugV1", @"cyanideAppDrawerDebugHistoryV1"];
+    for (NSString *key in keys) {
+        [out appendFormat:@"== %@ ==\n", key];
+        id val = nil; NSString *src = nil;
+        CFPropertyListRef cf = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.apple.springboard"));
+        if (cf) { val = CFBridgingRelease(cf); src = @"CFPreferences"; }
+        if (!val) {
+            NSUserDefaults *suite = [[NSUserDefaults alloc] initWithSuiteName:@"com.apple.springboard"];
+            val = [suite objectForKey:key]; if (val) src = @"suite";
+        }
+        if (!val) {
+            NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
+            val = plist[key]; if (val) src = @"plist file";
+            if (!plist) [out appendString:@"(plist file unreadable)\n"];
+        }
+        if (val) [out appendFormat:@"[%@] %@\n\n", src, val];
+        else [out appendString:@"(none found)\n\n"];
+    }
+    return out;
+}
+@interface AppDrawerDebugViewController : UIViewController
+@property (nonatomic, strong) UITextView *textView;
+@end
+@implementation AppDrawerDebugViewController
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"App Drawer Debug";
+    self.view.backgroundColor = [UIColor systemBackgroundColor];
+    self.textView = [[UITextView alloc] initWithFrame:self.view.bounds];
+    self.textView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.textView.editable = NO;
+    self.textView.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+    [self.view addSubview:self.textView];
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(shareLog)],
+        [[UIBarButtonItem alloc] initWithTitle:@"Copy" style:UIBarButtonItemStylePlain target:self action:@selector(copyLog)],
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshLog)],
+    ];
+    [self refreshLog];
+}
+- (void)refreshLog { self.textView.text = appdrawer_debug_text(); }
+- (void)copyLog { [UIPasteboard generalPasteboard].string = self.textView.text; }
+- (void)shareLog {
+    UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[self.textView.text ?: @""] applicationActivities:nil];
+    vc.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItems.firstObject;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+@end
 
 - (NSArray<NSDictionary *> *)appDrawerRows
 {
@@ -18949,12 +19008,16 @@ static const NSInteger kPasscodePreviewRow = 1;
     return @[
         @{ @"kind": @"info",
            @"title": applied ? @"Drawer: Installed" : @"Drawer: Stock Spotlight",
-           @"subtitle": @"Pull down on the Home Screen to open the drawer: 5 columns, most recently used first, long-press an app to pin it to the front. The engine lives in SpringBoard, so Cyanide can close after Run; a respring restores stock Spotlight." },
+           @"subtitle": @"Double-tap empty Home Screen background to open the stock App Library. The engine lives in SpringBoard, so Cyanide can close after Run; a respring restores stock." },
         @{ @"kind": @"button",
            @"title": @"Remove Drawer",
            @"subtitle": @"Removes the drawer from the active SpringBoard session when available and restores pull-down Spotlight.",
            @"action": @"appdrawer-restore",
            @"destructive": @YES },
+        @{ @"kind": @"button",
+           @"title": @"Debug Log",
+           @"subtitle": @"Last breadcrumb and signals from SpringBoard. No respring or re-run needed; copy or share from there.",
+           @"action": @"appdrawer-debug" },
     ];
 }
 
@@ -24892,6 +24955,10 @@ void cyanide_present_contact(UIViewController *host)
         NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
         if (![row[@"kind"] isEqualToString:@"button"]) return;
         NSString *action = row[@"action"];
+        if ([action isEqualToString:@"appdrawer-debug"]) {
+            [self.navigationController pushViewController:[[AppDrawerDebugViewController alloc] init] animated:YES];
+            return;
+        }
         if ([action isEqualToString:@"appdrawer-restore"]) {
             NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
             [d setBool:NO forKey:kSettingsAppDrawerEnabled];

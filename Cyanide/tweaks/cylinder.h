@@ -18,7 +18,7 @@
 NSString *cylinder_effect_summary(NSString *setting);
 
 // Both need an open SpringBoard session.
-bool cylinder_apply_in_session(NSString *setting);
+bool cylinder_apply_in_session(NSString *setting, bool jelly);
 bool cylinder_stop_in_session(void);
 void cylinder_forget_remote_state(void);
 

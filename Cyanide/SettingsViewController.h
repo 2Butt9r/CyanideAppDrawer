@@ -170,6 +170,7 @@ extern NSString * const kSettingsCarrierAliasEnabled;
 extern NSString * const kSettingsCarrierAliasRules;
 extern NSString * const kSettingsCylinderEnabled;
 extern NSString * const kSettingsCylinderEffect;
+extern NSString * const kSettingsCylinderJelly;
 extern NSString * const kSettingsFoldFXEnabled;
 extern NSString * const kSettingsFoldFXEffect;
 // iOS's own fold effect stays and both are seen; otherwise it is switched off.

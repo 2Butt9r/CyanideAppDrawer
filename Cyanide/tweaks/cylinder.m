@@ -89,7 +89,9 @@
 #define CYL_CHUNK 16384
 // Seconds from the end of a swipe to `tidy`. Longer than between swipes in a row: it
 // has all pages to look at, and would hold up the start of the next one.
-#define CYL_TIDY_DELAY 1.2
+// Jelly (Beta 12): keep pages behind + long tidy. Off = pre-Beta12 linear.
+static bool gCylJelly = false;
+#define CYL_TIDY_DELAY (gCylJelly ? 1.2 : 0.3)
 // With two home screens, only the one whose screen is on may have the icons of every
 // page: with both, or with less than half a second between the one losing them and the
 // other getting them, SpringBoard leaves widgets empty.
@@ -455,7 +457,7 @@ static NSDictionary<NSNumber *, CAAnimation *> *cyl_bake(NSArray<NSString *> *ef
         const CylCrossing how = whole.page ? cyl_crossing(@[whole.page]) : CylCrossBack;
         cyl_cross(whole.page.move, visible, how);
         cyl_cross(whole.page.fade, visible, how);
-        cyl_keep_behind(whole.page.move);
+        if (gCylJelly) cyl_keep_behind(whole.page.move);
         for (long page = layout.firstPage; page <= layout.lastPage + CYL_SPARE_PAGES; page++)
             table[@((double)(page + first))] = cyl_animation(whole.page, page, w, visible);
         return table;
@@ -1603,8 +1605,9 @@ static bool cyl_apply_home(NSArray<NSString *> *effects, const CylHome *home)
     return true;
 }
 
-bool cylinder_apply_in_session(NSString *setting)
+bool cylinder_apply_in_session(NSString *setting, bool jelly)
 {
+    gCylJelly = jelly;
     NSArray<NSString *> *effects = cyl_chosen(setting);
     CylHome homes[8];
     int count = cyl_find_homes(homes, 8);
