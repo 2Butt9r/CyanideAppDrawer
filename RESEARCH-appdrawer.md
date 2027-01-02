@@ -43,3 +43,12 @@
    https://headers.alexandra.lu/ios/17.0/header/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome/SBFloatingDockViewController.h
 10. **Cyanide 原理**：Terminus ANE kernel r/w + RemoteCall 在 SpringBoard
     執行 tweak code，記憶體內、respring 還原，非越獄。
+
+## v35 research (2027-01-02, before coding)
+- iOS 17.0 SBIconController.h: presentLibraryForIconManager:windowScene:animated:, presentLibraryFromOverlayControllerAnimated:completion:, isAppLibraryAllowed/Supported, mainDisplayWindowScene all exist. https://headers.alexandra.lu/ios/17.0/header/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard/SBIconController.h
+- Device iOS 27.0.1 probes: present=0 overlay=0 scene=0 allowed=0 supported=1 mgrVisible=1 mgrOverscroll=1 mgrOverlayVC=1. So ctrl present path removed/renamed on iOS 27; iOS 17 header does not apply.
+- Crash root cause: JSExport protocol declares the absent selector, JS truthiness check passes, calling it resprings SpringBoard (crumb stock-open-pre, no stock-open-* after). Fix: gate stock calls on native r_responds probes passed to JS.
+- Cyanide Disable App Library (springboard_tweaks.m): forces isAppLibrarySupported/Allowed zero, setMainDisplayLibraryViewVisible 0, trailing controller nil, _updateOverscrollModalLibraryForScrollToPresented 0, canPresent 0. So mgr visible/overscroll true while Disable on fights detached state; research v29: setVisible does not present by itself. Dropped both calls.
+- SBFloatingDockViewController presentLibraryAnimated:completion: + libraryPresenter exist iOS 17 header, but iPhone FloatingDock only with iPad Dock tweak; not used. https://headers.alexandra.lu/ios/17.0/header/System/Library/PrivateFrameworks/SpringBoardHome.framework/SpringBoardHome/SBFloatingDockViewController.h
+- SBTweaker Hide App Library removes page (substrate hooks, iOS 15+); no present-path evidence. https://github.com/kolbicz/SBTweaker
+- v35 fallback: standard UIKit modal present of existing SBLibraryViewController from home VC, guarded parent/presenting nil, breadcrumb before call. Unverified on device.
