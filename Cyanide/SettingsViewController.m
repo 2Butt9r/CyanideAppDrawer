@@ -16840,6 +16840,60 @@ static int hotspot_write_both_verified(int32_t target, int32_t *ttl_out, int32_t
     return (ttl == target && hlim == target) ? 0 : -1;
 }
 
+// App Drawer debug page: reads breadcrumb/signals SpringBoard wrote to its
+// defaults (com.apple.springboard), without respring/re-run.
+static NSString *appdrawer_debug_text(void)
+{
+    NSMutableString *out = [NSMutableString string];
+    NSArray<NSString *> *keys = @[@"cyanideAppDrawerDebugV1", @"cyanideAppDrawerDebugHistoryV1"];
+    for (NSString *key in keys) {
+        [out appendFormat:@"== %@ ==\n", key];
+        id val = nil; NSString *src = nil;
+        CFPropertyListRef cf = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.apple.springboard"));
+        if (cf) { val = CFBridgingRelease(cf); src = @"CFPreferences"; }
+        if (!val) {
+            NSUserDefaults *suite = [[NSUserDefaults alloc] initWithSuiteName:@"com.apple.springboard"];
+            val = [suite objectForKey:key]; if (val) src = @"suite";
+        }
+        if (!val) {
+            NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
+            val = plist[key]; if (val) src = @"plist file";
+            if (!plist) [out appendString:@"(plist file unreadable)\n"];
+        }
+        if (val) [out appendFormat:@"[%@] %@\n\n", src, val];
+        else [out appendString:@"(none found)\n\n"];
+    }
+    return out;
+}
+@interface AppDrawerDebugViewController : UIViewController
+@property (nonatomic, strong) UITextView *textView;
+@end
+@implementation AppDrawerDebugViewController
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"App Drawer Debug";
+    self.view.backgroundColor = [UIColor systemBackgroundColor];
+    self.textView = [[UITextView alloc] initWithFrame:self.view.bounds];
+    self.textView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.textView.editable = NO;
+    self.textView.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+    [self.view addSubview:self.textView];
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(shareLog)],
+        [[UIBarButtonItem alloc] initWithTitle:@"Copy" style:UIBarButtonItemStylePlain target:self action:@selector(copyLog)],
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshLog)],
+    ];
+    [self refreshLog];
+}
+- (void)refreshLog { self.textView.text = appdrawer_debug_text(); }
+- (void)copyLog { [UIPasteboard generalPasteboard].string = self.textView.text; }
+- (void)shareLog {
+    UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[self.textView.text ?: @""] applicationActivities:nil];
+    vc.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItems.firstObject;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+@end
+
 @implementation SettingsViewController
 
 // Init-watchdog wedge (RemoteCall.m): an injection deadlocked uninterruptibly
@@ -18947,60 +19001,6 @@ static const NSInteger kPasscodePreviewRow = 1;
     ];
 }
 
-
-// App Drawer debug page: reads breadcrumb/signals SpringBoard wrote to its
-// defaults (com.apple.springboard), without respring/re-run.
-static NSString *appdrawer_debug_text(void)
-{
-    NSMutableString *out = [NSMutableString string];
-    NSArray<NSString *> *keys = @[@"cyanideAppDrawerDebugV1", @"cyanideAppDrawerDebugHistoryV1"];
-    for (NSString *key in keys) {
-        [out appendFormat:@"== %@ ==\n", key];
-        id val = nil; NSString *src = nil;
-        CFPropertyListRef cf = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.apple.springboard"));
-        if (cf) { val = CFBridgingRelease(cf); src = @"CFPreferences"; }
-        if (!val) {
-            NSUserDefaults *suite = [[NSUserDefaults alloc] initWithSuiteName:@"com.apple.springboard"];
-            val = [suite objectForKey:key]; if (val) src = @"suite";
-        }
-        if (!val) {
-            NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
-            val = plist[key]; if (val) src = @"plist file";
-            if (!plist) [out appendString:@"(plist file unreadable)\n"];
-        }
-        if (val) [out appendFormat:@"[%@] %@\n\n", src, val];
-        else [out appendString:@"(none found)\n\n"];
-    }
-    return out;
-}
-@interface AppDrawerDebugViewController : UIViewController
-@property (nonatomic, strong) UITextView *textView;
-@end
-@implementation AppDrawerDebugViewController
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.title = @"App Drawer Debug";
-    self.view.backgroundColor = [UIColor systemBackgroundColor];
-    self.textView = [[UITextView alloc] initWithFrame:self.view.bounds];
-    self.textView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.textView.editable = NO;
-    self.textView.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
-    [self.view addSubview:self.textView];
-    self.navigationItem.rightBarButtonItems = @[
-        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(shareLog)],
-        [[UIBarButtonItem alloc] initWithTitle:@"Copy" style:UIBarButtonItemStylePlain target:self action:@selector(copyLog)],
-        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshLog)],
-    ];
-    [self refreshLog];
-}
-- (void)refreshLog { self.textView.text = appdrawer_debug_text(); }
-- (void)copyLog { [UIPasteboard generalPasteboard].string = self.textView.text; }
-- (void)shareLog {
-    UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[self.textView.text ?: @""] applicationActivities:nil];
-    vc.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItems.firstObject;
-    [self presentViewController:vc animated:YES completion:nil];
-}
-@end
 
 - (NSArray<NSDictionary *> *)appDrawerRows
 {
