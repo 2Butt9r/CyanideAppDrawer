@@ -16844,6 +16844,14 @@ static int hotspot_write_both_verified(int32_t target, int32_t *ttl_out, int32_t
 // defaults (com.apple.springboard), without respring/re-run.
 static NSString *appdrawer_debug_text(void)
 {
+    // v37: Cyanide is sandboxed; SpringBoard's preferences file needs the
+    // same file access preference_switches uses (hotd0g grant / sbx escape).
+    // Without it the plist read fails and the page showed "unreadable".
+    if (!file_access_opens(@"/private/var/mobile/Library/Preferences")) {
+        (void)file_access_ensure_path(@"/private/var/mobile/Library/Preferences");
+        if (!file_access_opens(@"/private/var/mobile/Library/Preferences"))
+            (void)terminus_sbx_escape(nil);
+    }
     NSMutableString *out = [NSMutableString string];
     NSArray<NSString *> *keys = @[@"cyanideAppDrawerDebugV1", @"cyanideAppDrawerDebugHistoryV1"];
     for (NSString *key in keys) {
@@ -16856,7 +16864,7 @@ static NSString *appdrawer_debug_text(void)
             val = [suite objectForKey:key]; if (val) src = @"suite";
         }
         if (!val) {
-            NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
+            NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:@"/private/var/mobile/Library/Preferences/com.apple.springboard.plist"];
             val = plist[key]; if (val) src = @"plist file";
             if (!plist) [out appendString:@"(plist file unreadable)\n"];
         }
@@ -16885,7 +16893,13 @@ static NSString *appdrawer_debug_text(void)
     ];
     [self refreshLog];
 }
-- (void)refreshLog { self.textView.text = appdrawer_debug_text(); }
+- (void)refreshLog {
+    self.textView.text = @"Reading…";
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *text = appdrawer_debug_text();
+        dispatch_async(dispatch_get_main_queue(), ^{ self.textView.text = text; });
+    });
+}
 - (void)copyLog { [UIPasteboard generalPasteboard].string = self.textView.text; }
 - (void)shareLog {
     UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[self.textView.text ?: @""] applicationActivities:nil];
