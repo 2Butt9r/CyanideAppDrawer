@@ -2141,7 +2141,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 37,\n"
+    "    v: 38,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2150,6 +2150,9 @@ static const char *kAppDrawerJS =
     "    lastGesture: adLastGesture,\n"
     "    stockStep: (typeof adStockStep !== 'undefined') ? adStockStep : null,\n"
     "    stockLibrary: (typeof adLibraryVC !== 'undefined' && !!adLibraryVC),\n"
+    "    tapState: (typeof adHomeTap !== 'undefined' && adHomeTap) ? adHomeTap.state : null,\n"
+    "    tapEnabled: (typeof adHomeTap !== 'undefined' && adHomeTap) ? !!adHomeTap.isEnabled : null,\n"
+    "    tapAttached: (typeof adHomeTap !== 'undefined' && adHomeTap) ? !!adHomeTap.view : null,\n"
     "    drawerHidden: adWinHidden(adDrawer),\n"
     "    windowHidden: (typeof adDrawerWindow !== 'undefined')\n"
     "      ? adWinHidden(adDrawerWindow) : null,\n"
@@ -2217,7 +2220,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    var entry = {\n"
-    "      v: 37,\n"
+    "      v: 38,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -3101,7 +3104,7 @@ static const char *kAppDrawerJS =
     "  adLoadState();\n"
     "  adLayoutTiles();\n"
     "  adFinishClosed();\n"
-    "  adBreadcrumb('install-v37', true);\n"
+    "  adBreadcrumb('install-v38', true);\n"
     "})();\n";
 /*AD_JS_END*/
 
@@ -3160,6 +3163,84 @@ static uint64_t ad_make_pan_recognizer(uint64_t inv, bool swipeUp)
 }
 
 
+
+// v38: upstream Double-Tap to Lock pattern (springboard_tweaks.m
+// ds_install_home_tap): the tap recognizer on the home view needs
+// Apple's own shouldReceiveTouch filter as delegate -- a cloned
+// SBHomeScreenController whose _longPressToEditGestureRecognizer
+// ivar points at our recognizer. Without it our recognizer
+// receives every touch on the home view (icon taps, page-scroll
+// pans), competing with the system scroll pan (sliding stuck
+// half-way, v37) and double-taps on background never cleanly
+// recognized (history only install-v37, lastGesture empty).
+// With the filter, only background touches reach the recognizer,
+// exactly like Apple's long-press-to-edit. Returns filter object
+// (caller must retain: delegate is weak) or 0 if unavailable.
+static bool ad_set_object_ivar(uint64_t obj, uint64_t cls,
+                               const char *name, uint64_t value)
+{
+    uint64_t str = r_alloc_str(name);
+    uint64_t ivar = str ? r_dlsym_call(R_TIMEOUT,
+        "class_getInstanceVariable", cls, str, 0, 0, 0, 0, 0, 0) : 0;
+    if (str) r_free(str);
+    if (!ivar) return false;
+    r_dlsym_call(R_TIMEOUT, "object_setIvar", obj, ivar, value,
+                 0, 0, 0, 0, 0);
+    return r_last_call_ok();
+}
+
+static uint64_t ad_install_tap_filter(uint64_t gr, uint64_t hostView,
+                                      uint64_t iconManager)
+{
+    uint64_t scene = r_main_window_scene();
+    uint64_t real = (r_is_objc_ptr(scene) &&
+                     r_responds(scene, "homeScreenController"))
+        ? r_msg2_main(scene, "homeScreenController", 0, 0, 0, 0) : 0;
+    uint64_t cls = r_class("SBHomeScreenController");
+    if (!r_is_objc_ptr(real) || !r_is_objc_ptr(cls) ||
+        !r_responds(real, "gestureRecognizer:shouldReceiveTouch:") ||
+        !r_responds(real, "iconManager") ||
+        !r_responds(real, "windowScene")) {
+        printf("[AD] tap filter: home controller unavailable\n");
+        return 0;
+    }
+    uint64_t apple = r_ivar_value(real,
+                                  "_longPressToEditGestureRecognizer");
+    uint64_t mgr = r_is_objc_ptr(iconManager) ? iconManager
+        : r_msg2_main(real, "iconManager", 0, 0, 0, 0);
+    uint64_t winScene = r_msg2_main(real, "windowScene", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(apple) || !r_is_objc_ptr(mgr) ||
+        !r_is_objc_ptr(winScene) ||
+        r_msg2_main(apple, "delegate", 0, 0, 0, 0) != real ||
+        r_msg2_main(apple, "view", 0, 0, 0, 0) != hostView) {
+        printf("[AD] tap filter: Apple long-press not as expected "
+               "apple=%#llx mgr=%#llx scene=%#llx\n",
+               (unsigned long long)apple,
+               (unsigned long long)mgr,
+               (unsigned long long)winScene);
+        return 0;
+    }
+    uint64_t filter = r_dlsym_call(R_TIMEOUT, "class_createInstance",
+                                   cls, 0, 0, 0, 0, 0, 0, 0);
+    if (!r_is_objc_ptr(filter) ||
+        !ad_set_object_ivar(filter, cls, "_iconManager", mgr) ||
+        !ad_set_object_ivar(filter, cls, "_windowScene", winScene) ||
+        !ad_set_object_ivar(filter, cls,
+                            "_longPressToEditGestureRecognizer", gr) ||
+        r_ivar_value(filter, "_longPressToEditGestureRecognizer") != gr) {
+        printf("[AD] tap filter: setup failed\n");
+        return 0;
+    }
+    r_msg2_main(gr, "setDelegate:", filter, 0, 0, 0);
+    if (r_msg2_main(gr, "delegate", 0, 0, 0, 0) != filter) {
+        printf("[AD] tap filter: delegate not accepted\n");
+        return 0;
+    }
+    printf("[AD] tap filter installed filter=%#llx\n",
+           (unsigned long long)filter);
+    return filter;
+}
+
 // v32: double-tap recognizer on home window. cancels/delays off
 // so single icon taps and page swipes are never delayed/stolen;
 // a moving touch simply fails the tap.
@@ -3198,10 +3279,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView35" },
-        { "UIButton", "CyanideADJSButton35" },
-        { "UIScrollView", "CyanideADJSScroll35" },
-        { "UILabel", "CyanideADJSLabel35" },
+        { "UIView", "CyanideADJSView38" },
+        { "UIButton", "CyanideADJSButton38" },
+        { "UIScrollView", "CyanideADJSScroll38" },
+        { "UILabel", "CyanideADJSLabel38" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -3295,7 +3376,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp35",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp38",
                                         appCls, kAppProps, 2,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -3415,7 +3496,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow35",
+                                        "CyanideADJSWindow38",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -3455,10 +3536,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // v11: context windows (switcher/home/cc/cover) hidden/alpha.
     {
         struct { uint64_t obj; const char *proto; } ctxWins[] = {
-            { switcherWindow, "CyanideADJSSwitcherWin35" },
-            { homeWindow, "CyanideADJSHomeWin35" },
-            { ccWindow, "CyanideADJSCCWin35" },
-            { coverWindow, "CyanideADJSCoverWin35" },
+            { switcherWindow, "CyanideADJSSwitcherWin38" },
+            { homeWindow, "CyanideADJSHomeWin38" },
+            { ccWindow, "CyanideADJSCCWin38" },
+            { coverWindow, "CyanideADJSCoverWin38" },
         };
         static const ADJSPropSpec kCtxProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -3532,7 +3613,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan35",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan38",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 4);
         } else {
@@ -3552,7 +3633,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(swipeCls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSwipe35",
+                                        "CyanideADJSSwipe38",
                                         swipeCls, kSwipeProps, 1,
                                         kSwipeMethods, 2);
         }
@@ -3562,6 +3643,8 @@ static bool ad_install_exports(uint64_t jsExportProto,
         uint64_t tapCls = r_class("UITapGestureRecognizer");
         static const ADJSPropSpec kTapProps[] = {
             { "state", "q", NULL, NULL },
+            { "isEnabled", "B", NULL, NULL },
+            { "view", "@", NULL, NULL },
         };
         static const ADJSMethodSpec kTapMethods[] = {
             { "locationInView:", "{CGPoint=dd}24@0:8@16" },
@@ -3569,8 +3652,8 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(tapCls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSTap35",
-                                        tapCls, kTapProps, 1,
+                                        "CyanideADJSTap38",
+                                        tapCls, kTapProps, 3,
                                         kTapMethods, 2);
         } else {
             ok = false;
@@ -3584,7 +3667,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink35",
+                                        "CyanideADJSDisplayLink38",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -3614,7 +3697,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setBeginTime:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSLayer35",
+                                        "CyanideADJSLayer38",
                                         layerCls, kLayerProps, 3,
                                         kLayerMethods, 5);
         }
@@ -3636,7 +3719,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         uint64_t basicCls = r_class("CABasicAnimation");
         if (r_is_objc_ptr(basicCls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSBasicAnim35",
+                                        "CyanideADJSBasicAnim38",
                                         basicCls, kAnimProps, 5,
                                         kAnimMethods, 5);
         }
@@ -3662,7 +3745,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setInitialVelocity:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSpringAnim35",
+                                        "CyanideADJSSpringAnim38",
                                         springCls, kSpringProps, 7,
                                         kSpringMethods, 6);
         }
@@ -3676,7 +3759,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace35", cls,
+                                        "CyanideADJSWorkspace38", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3695,7 +3778,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
               "v36@0:8@16B24@28" },
         };
         if (r_is_objc_ptr(cls)) {
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSHome35",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSHome38",
                                         cls, kHomeProps, 1, kHomeMethods, 1);
         }
     }
@@ -3712,7 +3795,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSLibrary35", cls,
+                                        "CyanideADJSLibrary38", cls,
                                         kLibProps, 5, NULL, 0);
         }
     }
@@ -3727,7 +3810,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSIconMgr35", cls,
+                                        "CyanideADJSIconMgr38", cls,
                                         NULL, 0, kMgrMethods, 2);
         }
     }
@@ -3749,7 +3832,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSIconCtrl35", cls,
+                                        "CyanideADJSIconCtrl38", cls,
                                         kCtrlProps, 3, kCtrlMethods, 3);
         }
         {
@@ -4340,6 +4423,27 @@ bool appdrawer_apply_in_session(void)
         if (pi == 1) r_msg2_main(pan, "setEnabled:", 0, 0, 0, 0);
         r_msg2_main(panSpecs[pi].host, "addGestureRecognizer:",
                     pan, 0, 0, 0);
+        if (pi == 0) {
+            // v38: Apple shouldReceiveTouch filter delegate +
+            // attachment read-back (upstream ds_view_has_recognizer
+            // pattern); retain filter in panTargets (weak delegate).
+            uint64_t filter = ad_install_tap_filter(
+                pan, panSpecs[pi].host, iconManager);
+            if (r_is_objc_ptr(filter) && r_is_objc_ptr(panTargets)) {
+                r_msg2_main(panTargets, "addObject:", filter, 0, 0, 0);
+            }
+            uint64_t attachedView = r_msg2_main(pan, "view", 0, 0, 0, 0);
+            uint64_t taps = r_msg2_main(pan, "numberOfTapsRequired",
+                                        0, 0, 0, 0);
+            uint64_t enabled = r_msg2_main(pan, "isEnabled", 0, 0, 0, 0);
+            printf("[AD] tap verify attached=%d taps=%llu enabled=%llu "
+                   "filter=%d\n",
+                   attachedView == panSpecs[pi].host ? 1 : 0,
+                   (unsigned long long)taps,
+                   (unsigned long long)enabled,
+                   r_is_objc_ptr(filter) ? 1 : 0);
+            fflush(stdout);
+        }
         if (r_is_objc_ptr(panTargets)) {
             r_msg2_main(panTargets, "addObject:", pan, 0, 0, 0);
             r_msg2_main(panTargets, "addObject:", panInv, 0, 0, 0);
