@@ -2,8 +2,10 @@
 //  appdrawer.m
 //  Cyanide
 //
-//  App Drawer v31: custom sheet window (v26 CA-scrub baseline +
-//  v29 gesture watchdog) on Beta 12 base (Force 120 Hz). Stock
+//  App Drawer v32: custom sheet window (v26 CA-scrub baseline +
+//  v29 gesture watchdog) on Beta 12 base. Butter 2027-01-02:
+//  Force 120 Hz useless; double-tap home background opens drawer,
+//  stock App Library stays hidden (Disable App Library on). Stock
 //  App Library path (v28-v30) abandoned: no effect on device.
 //  Android-style app drawer opened by swiping up from
 //  the Dock (v12; pull-down Spotlight triggering abandoned after
@@ -2136,7 +2138,7 @@ static const char *kAppDrawerJS =
     "\n"
     "function adWriteSignals() {\n"
     "  var signals = {\n"
-    "    v: 31,\n"
+    "    v: 32,\n"
     "    tick: adTickCount,\n"
     "    state: adDragging ? 'drag-' + adDragging\n"
     "      : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2210,7 +2212,7 @@ static const char *kAppDrawerJS =
     "  adLastCrumbMs = now;\n"
     "  try {\n"
     "    adDefaults.setObjectForKey(JSON.stringify({\n"
-    "      v: 31,\n"
+    "      v: 32,\n"
     "      crumb: phase,\n"
     "      state: adDragging ? 'drag-' + adDragging\n"
     "        : (adAnim ? 'anim' : (adOpen ? 'open' : 'closed')),\n"
@@ -2393,6 +2395,7 @@ static const char *kAppDrawerJS =
     "}\n"
     "function adRestorePans() {\n"
     "  adSetPanEnabled(typeof adHomePan !== 'undefined' ? adHomePan : null, !adOpen);\n"
+    "  adSetPanEnabled(typeof adHomeTap !== 'undefined' ? adHomeTap : null, !adOpen);\n"
     "  adSetPanEnabled(typeof adDrawerPan !== 'undefined' ? adDrawerPan : null, adOpen);\n"
     "}\n"
     "\n"
@@ -2644,6 +2647,41 @@ static const char *kAppDrawerJS =
     "    }\n"
     "  } catch (e) {}\n"
     "  return null;\n"
+    "}\n"
+    "\n"
+    "// v32 (Butter 2027-01-02): double-tap home background opens\n"
+    "// the drawer; no finger-following pan to stick half-way, snap\n"
+    "// spring is native CA. Dock pan no longer installed.\n"
+    "function adHomeDoubleTapEvent() {\n"
+    "  if (typeof adHomeTap === 'undefined' || !adHomeTap) return 'no-tap';\n"
+    "  if (adOpen || adDragging || adAnim || adPendingLaunch) {\n"
+    "    return 'ignored-state';\n"
+    "  }\n"
+    "  if (adLastFrontBid &&\n"
+    "      adLastFrontBid !== 'com.apple.springboard') {\n"
+    "    return 'ignored-front';\n"
+    "  }\n"
+    "  if (!adGestureContextOK()) {\n"
+    "    adLastGesture = 'double-tap-ignored-context';\n"
+    "    return 'ignored-context';\n"
+    "  }\n"
+    "  var view = (typeof adHomeWindow !== 'undefined' && adHomeWindow)\n"
+    "    ? adHomeWindow : adDrawer;\n"
+    "  var loc = adPanPoint(adHomeTap, 'locationInView', view);\n"
+    "  // Background only: exclude Dock zone (bottom 150pt) and\n"
+    "  // status-bar strip; icon double-taps launch the app and the\n"
+    "  // tick gate hides the drawer behind it.\n"
+    "  if (loc && (loc.y > adHeight() - 150 || loc.y < 60)) {\n"
+    "    adLastGesture = 'double-tap-ignored-zone';\n"
+    "    return 'ignored-zone';\n"
+    "  }\n"
+    "  adBreadcrumb('double-tap-pre', true);\n"
+    "  adBeginPresenting();\n"
+    "  adApplyOffset(adHeight());\n"
+    "  adLastGesture = 'home-double-tap-open';\n"
+    "  adBreadcrumb(adLastGesture, true);\n"
+    "  adStartSnap(adOpenOffset(), -1000);\n"
+    "  return adLastGesture;\n"
     "}\n"
     "\n"
     "function adHomePanEvent() {\n"
@@ -3053,6 +3091,28 @@ static uint64_t ad_make_pan_recognizer(uint64_t inv, bool swipeUp)
     return gr;
 }
 
+
+// v32: double-tap recognizer on home window. cancels/delays off
+// so single icon taps and page swipes are never delayed/stolen;
+// a moving touch simply fails the tap.
+static uint64_t ad_make_tap_recognizer(uint64_t inv)
+{
+    uint64_t cls = ad_class_cached("UITapGestureRecognizer");
+    uint64_t alloc = r_is_objc_ptr(cls)
+        ? r_msg2_main(cls, "alloc", 0, 0, 0, 0) : 0;
+    uint64_t gr = r_is_objc_ptr(alloc)
+        ? r_msg2_main(alloc, "initWithTarget:action:",
+                      inv, ad_invoke_sel(), 0, 0)
+        : 0;
+    if (!r_is_objc_ptr(gr)) return 0;
+    r_msg2_main(gr, "setCancelsTouchesInView:", 0, 0, 0, 0);
+    r_msg2_main(gr, "setDelaysTouchesBegan:", 0, 0, 0, 0);
+    r_msg2_main(gr, "setDelaysTouchesEnded:", 0, 0, 0, 0);
+    r_msg2_main(gr, "setNumberOfTapsRequired:", 2, 0, 0, 0);
+    r_msg2_main(gr, "setNumberOfTouchesRequired:", 1, 0, 0, 0);
+    return gr;
+}
+
 static bool ad_install_exports(uint64_t jsExportProto,
                                uint64_t spotlightVC, uint64_t homeVC,
                                uint64_t uiApp, uint64_t dimmingWindow,
@@ -3068,10 +3128,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // Export view properties on each concrete class the script touches;
     // JSExport inheritance through the superclass chain is not assumed.
     struct { const char *cls; const char *proto; } viewClasses[] = {
-        { "UIView", "CyanideADJSView31" },
-        { "UIButton", "CyanideADJSButton31" },
-        { "UIScrollView", "CyanideADJSScroll31" },
-        { "UILabel", "CyanideADJSLabel31" },
+        { "UIView", "CyanideADJSView32" },
+        { "UIButton", "CyanideADJSButton32" },
+        { "UIScrollView", "CyanideADJSScroll32" },
+        { "UILabel", "CyanideADJSLabel32" },
     };
     // v4: no struct-returning methods. v2/v3 exported
     // convertRect:toView: (CGRect arg + return) and SpringBoard died
@@ -3165,7 +3225,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "launchApplicationWithIdentifier:suspended:",
                   "B28@0:8@16B24" },
             };
-            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp31",
+            (void)ad_export_js_protocol(jsExportProto, "CyanideADJSApp32",
                                         appCls, kAppProps, 2,
                                         kAppMethods, 1);
             printf("[AD] launch export responds=%d\n",
@@ -3285,7 +3345,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWindow31",
+                                        "CyanideADJSWindow32",
                                         cls, kWindowProps, 3,
                                         kWindowMethods, 5);
         }
@@ -3325,10 +3385,10 @@ static bool ad_install_exports(uint64_t jsExportProto,
     // v11: context windows (switcher/home/cc/cover) hidden/alpha.
     {
         struct { uint64_t obj; const char *proto; } ctxWins[] = {
-            { switcherWindow, "CyanideADJSSwitcherWin31" },
-            { homeWindow, "CyanideADJSHomeWin31" },
-            { ccWindow, "CyanideADJSCCWin31" },
-            { coverWindow, "CyanideADJSCoverWin31" },
+            { switcherWindow, "CyanideADJSSwitcherWin32" },
+            { homeWindow, "CyanideADJSHomeWin32" },
+            { ccWindow, "CyanideADJSCCWin32" },
+            { coverWindow, "CyanideADJSCoverWin32" },
         };
         static const ADJSPropSpec kCtxProps[] = {
             { "hidden", "B", "isHidden", NULL },
@@ -3402,7 +3462,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
             { "setEnabled:", "v24@0:8B16" },
         };
         if (r_is_objc_ptr(panCls)) {
-            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan31",
+            ok &= ad_export_js_protocol(jsExportProto, "CyanideADJSPan32",
                                         panCls, kPanProps, 1,
                                         kPanMethods, 4);
         } else {
@@ -3422,9 +3482,28 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(swipeCls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSwipe31",
+                                        "CyanideADJSSwipe32",
                                         swipeCls, kSwipeProps, 1,
                                         kSwipeMethods, 2);
+        }
+    }
+    // v32: double-tap recognizer export (same narrow surface).
+    {
+        uint64_t tapCls = r_class("UITapGestureRecognizer");
+        static const ADJSPropSpec kTapProps[] = {
+            { "state", "q", NULL, NULL },
+        };
+        static const ADJSMethodSpec kTapMethods[] = {
+            { "locationInView:", "{CGPoint=dd}24@0:8@16" },
+            { "setEnabled:", "v24@0:8B16" },
+        };
+        if (r_is_objc_ptr(tapCls)) {
+            ok &= ad_export_js_protocol(jsExportProto,
+                                        "CyanideADJSTap32",
+                                        tapCls, kTapProps, 1,
+                                        kTapMethods, 2);
+        } else {
+            ok = false;
         }
     }
     // v19: CADisplayLink setPaused: for 120 Hz snap animation.
@@ -3435,7 +3514,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setPaused:", "v24@0:8B16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSDisplayLink31",
+                                        "CyanideADJSDisplayLink32",
                                         dlCls, NULL, 0,
                                         kDisplayLinkMethods, 1);
         }
@@ -3465,7 +3544,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setBeginTime:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSLayer31",
+                                        "CyanideADJSLayer32",
                                         layerCls, kLayerProps, 3,
                                         kLayerMethods, 5);
         }
@@ -3487,7 +3566,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         uint64_t basicCls = r_class("CABasicAnimation");
         if (r_is_objc_ptr(basicCls)) {
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSBasicAnim31",
+                                        "CyanideADJSBasicAnim32",
                                         basicCls, kAnimProps, 5,
                                         kAnimMethods, 5);
         }
@@ -3513,7 +3592,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
                 { "setInitialVelocity:", "v24@0:8d16" },
             };
             (void)ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSSpringAnim31",
+                                        "CyanideADJSSpringAnim32",
                                         springCls, kSpringProps, 7,
                                         kSpringMethods, 6);
         }
@@ -3527,7 +3606,7 @@ static bool ad_install_exports(uint64_t jsExportProto,
         };
         if (r_is_objc_ptr(cls)) {
             ok &= ad_export_js_protocol(jsExportProto,
-                                        "CyanideADJSWorkspace31", cls,
+                                        "CyanideADJSWorkspace32", cls,
                                         NULL, 0, kWorkspaceMethods, 1);
         }
         printf("[AD] workspace export responds=%d\n",
@@ -3995,9 +4074,12 @@ bool appdrawer_apply_in_session(void)
                r_is_objc_ptr(dockView) ? 1 : 0);
         fflush(stdout);
     }
+    // v32: Dock pan removed (stuck-gesture source); double-tap
+    // on home window opens, drawer pan still closes.
+    (void)homePanHost;
     struct { const char *fn; const char *global; uint64_t host; }
         panSpecs[2] = {
-            { "adHomePanEvent", "adHomePan", homePanHost },
+            { "adHomeDoubleTapEvent", "adHomeTap", homeWindow },
             { "adDrawerPanEvent", "adDrawerPan", ui.drawer },
         };
     for (int pi = 0; pi < 2; pi++) {
@@ -4016,7 +4098,8 @@ bool appdrawer_apply_in_session(void)
         uint64_t panInv = ad_invocation(panFn, "callWithArguments:",
                                         &panArg, 1);
         uint64_t pan = r_is_objc_ptr(panInv)
-            ? ad_make_pan_recognizer(panInv, false) : 0;
+            ? (pi == 0 ? ad_make_tap_recognizer(panInv)
+                       : ad_make_pan_recognizer(panInv, false)) : 0;
         if (!r_is_objc_ptr(pan)) {
             printf("[AD] pan %s creation failed\n", panSpecs[pi].fn);
             ad_release(panInv);
